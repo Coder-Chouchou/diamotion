@@ -1,0 +1,239 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "ualink-dl-fig-2-5-flit-flow",
+  "title": "Figure 2-5 · Flit packing flow chart",
+  "source": "UALink 200G DL/PL Spec v2.0 · §2.3 · p.19–21",
+  "summary": "按 4B 扇区打包：先装 ALT 与遗留，再两拍装最多 2 个 TL Flit，溢出转下段。",
+  "original": "original.png",
+  "sourceText": "source.txt",
+  "layout": {
+    "engine": "faithful",
+    "pad": 24
+  },
+  "fontSize": 14,
+  "sourceItems": [
+    "Start Packing a segment",
+    "DL ALT sector?",
+    "Add DL ALT sector",
+    "Carry over?",
+    "Add previous TL Flit",
+    "TL Flit[0] ?",
+    "Add TL Flit[0]",
+    "Zero fill remaining ½ segment",
+    "TL Flit[0] complete?",
+    "unallocated sector",
+    "TL Flit[1]?",
+    "Add TL Flit[1]",
+    "Zero fill remaining segment",
+    "TL Flit[1] complete?",
+    "Save carry over For next segment",
+    "Done segment (carry over = 0)",
+    "Done segment",
+    "Y",
+    "N"
+  ],
+  "kinds": {
+    "start":    { "slot": 3, "name": "打包入口 (Start)" },
+    "decision": { "slot": 1, "name": "条件判断 (Decision)" },
+    "pack":     { "slot": 6, "name": "装入扇区 (Pack)" },
+    "zerofill": { "slot": 5, "name": "补零填充 (Zero Fill)" },
+    "carry":    { "slot": 2, "name": "跨段遗留 (Carry Over)" },
+    "done":     { "slot": 4, "name": "本段结束 (Done)" },
+    "flow":     { "slot": "neutral", "legend": false }
+  },
+  "glossary": {
+    "Start\nPacking a segment": "开始打包一个新的 DL Flit segment（由若干 4B sector 组成）",
+    "DL ALT sector?": "检查本段是否有待发送的 4B DL 控制消息（Alternative sector），优先级最高",
+    "Add DL ALT sector": "将 4B DL 控制消息放入本段第 1 个（编号最小）扇区",
+    "Carry over?": "检查上一段是否有未装完而遗留到本段的 TL Flit 剩余扇区",
+    "Add previous TL Flit": "将上一段遗留的 TL Flit 剩余扇区按顺序装入本段",
+    "TL Flit[0] ?": "第 1 个时钟拍检查是否已有待装入的 64B（16 扇区）TL Flit[0]",
+    "Add TL Flit[0]": "按扇区顺序将 TL Flit[0] 装入当前段",
+    "Zero fill remaining\n½ segment": "第 1 拍无 TL Flit[0] 时，将前半段未分配扇区补零，直接跳到余量检查",
+    "TL Flit[0]\ncomplete?": "判断 TL Flit[0] 的全部 16 个扇区是否已在本段装完",
+    "unallocated\nsector": "判断当前段是否至少还剩 1 个未分配扇区，才允许开始装入下一个 TL Flit",
+    "TL Flit[1]?": "第 2 个时钟拍检查是否已有待装入的 TL Flit[1]",
+    "Add TL Flit[1]": "按扇区顺序将 TL Flit[1] 装入当前段剩余扇区",
+    "Zero fill remaining\nsegment": "第 2 拍无 TL Flit[1] 时，将本段剩余未分配扇区全部补零",
+    "TL Flit[1]\ncomplete?": "判断 TL Flit[1] 是否已在本段完整装完",
+    "Save carry over\nFor next segment": "本段空间不足时，保存当前 TL Flit 剩余未装入的扇区留给下一段续装",
+    "Done segment\n(carry over = 0)": "本段打包完成，且无任何未装完的 TL Flit 遗留",
+    "Done segment": "本段打包完成（已有剩余扇区保存至 carry over 留给下一段）"
+  },
+  "elements": [
+    { "id": "start", "shape": "pill", "kind": "start", "label": "Start\nPacking a segment", "x": 113, "y": 54, "w": 198, "h": 60 },
+    { "id": "dAlt", "shape": "diamond", "kind": "decision", "label": "DL ALT sector?", "x": 116, "y": 148, "w": 192, "h": 96 },
+    { "id": "aAlt", "shape": "box", "kind": "pack", "label": "Add DL ALT sector", "x": 124, "y": 282, "w": 176, "h": 52 },
+    { "id": "dCarry", "shape": "diamond", "kind": "decision", "label": "Carry over?", "x": 116, "y": 386, "w": 192, "h": 96 },
+    { "id": "aPrev", "shape": "box", "kind": "carry", "label": "Add previous TL Flit", "x": 124, "y": 520, "w": 176, "h": 52 },
+    { "id": "dFlit0", "shape": "diamond", "kind": "decision", "label": "TL Flit[0] ?", "x": 116, "y": 624, "w": 192, "h": 96 },
+    { "id": "aFlit0", "shape": "box", "kind": "pack", "label": "Add TL Flit[0]", "x": 124, "y": 758, "w": 176, "h": 52 },
+
+    { "id": "aZeroHalf", "shape": "box", "kind": "zerofill", "label": "Zero fill remaining\n½ segment", "x": 358, "y": 643, "w": 176, "h": 58 },
+
+    { "id": "dFlit0Done", "shape": "diamond", "kind": "decision", "label": "TL Flit[0]\ncomplete?", "x": 586, "y": 100, "w": 192, "h": 96 },
+    { "id": "dUnalloc", "shape": "diamond", "kind": "decision", "label": "unallocated\nsector", "x": 586, "y": 260, "w": 192, "h": 96 },
+    { "id": "dFlit1", "shape": "diamond", "kind": "decision", "label": "TL Flit[1]?", "x": 586, "y": 402, "w": 192, "h": 96 },
+    { "id": "aFlit1", "shape": "box", "kind": "pack", "label": "Add TL Flit[1]", "x": 594, "y": 538, "w": 176, "h": 52 },
+    { "id": "dFlit1Done", "shape": "diamond", "kind": "decision", "label": "TL Flit[1]\ncomplete?", "x": 586, "y": 626, "w": 192, "h": 96 },
+    { "id": "doneNoCarry2", "shape": "pill", "kind": "done", "label": "Done segment\n(carry over = 0)", "x": 586, "y": 786, "w": 192, "h": 62 },
+
+    { "id": "doneNoCarry1", "shape": "pill", "kind": "done", "label": "Done segment\n(carry over = 0)", "x": 848, "y": 277, "w": 192, "h": 62 },
+    { "id": "aZeroRem", "shape": "box", "kind": "zerofill", "label": "Zero fill remaining\nsegment", "x": 856, "y": 421, "w": 176, "h": 58 },
+    { "id": "aSaveCarry", "shape": "box", "kind": "carry", "label": "Save carry over\nFor next segment", "x": 1006, "y": 704, "w": 176, "h": 58 },
+    { "id": "doneCarry", "shape": "pill", "kind": "done", "label": "Done segment", "x": 1006, "y": 790, "w": 176, "h": 58 },
+
+    { "id": "eStartAlt", "type": "link", "kind": "flow", "from": "start.bottom", "to": "dAlt.top", "arrow": "end" },
+    { "id": "eAltY", "type": "link", "kind": "pack", "from": "dAlt.bottom", "to": "aAlt.top", "arrow": "end", "label": "Y", "labelPos": [228, 258] },
+    { "id": "eAltN", "type": "link", "kind": "flow", "from": "dAlt.right", "to": "dCarry.top", "points": [[342, 196], [342, 362], [212, 362]], "arrow": "end", "label": "N", "labelPos": [324, 182] },
+    { "id": "eAltToCarry", "type": "link", "kind": "pack", "from": "aAlt.bottom", "to": "dCarry.top", "arrow": "end" },
+
+    { "id": "eCarryY", "type": "link", "kind": "carry", "from": "dCarry.bottom", "to": "aPrev.top", "arrow": "end", "label": "Y", "labelPos": [228, 496] },
+    { "id": "eCarryN", "type": "link", "kind": "flow", "from": "dCarry.right", "to": "dFlit0.top", "points": [[342, 434], [342, 600], [212, 600]], "arrow": "end", "label": "N", "labelPos": [324, 420] },
+    { "id": "ePrevToF0", "type": "link", "kind": "carry", "from": "aPrev.bottom", "to": "dFlit0.top", "arrow": "end" },
+
+    { "id": "eF0Y", "type": "link", "kind": "pack", "from": "dFlit0.bottom", "to": "aFlit0.top", "arrow": "end", "label": "Y", "labelPos": [228, 734] },
+    { "id": "eF0N", "type": "link", "kind": "zerofill", "from": "dFlit0.right", "to": "aZeroHalf.left", "arrow": "end", "label": "N", "labelPos": [326, 658] },
+    { "id": "eF0ToDone", "type": "link", "kind": "pack", "from": "aFlit0.bottom", "to": "dFlit0Done.top", "points": [[212, 852], [56, 852], [56, 18], [682, 18]], "arrow": "end" },
+    { "id": "eZeroHalfUnalloc", "type": "link", "kind": "zerofill", "from": "aZeroHalf.top", "to": "dUnalloc.top", "points": [[446, 228], [682, 228]], "arrow": "end" },
+
+    { "id": "eF0DoneY", "type": "link", "kind": "pack", "from": "dFlit0Done.bottom", "to": "dUnalloc.top", "arrow": "end", "label": "Y", "labelPos": [698, 210] },
+    { "id": "eF0DoneN", "type": "link", "kind": "carry", "from": "dFlit0Done.right", "to": "aSaveCarry.top", "points": [[1094, 148]], "arrow": "end", "label": "N", "labelPos": [796, 134] },
+
+    { "id": "eUnallocY", "type": "link", "kind": "pack", "from": "dUnalloc.bottom", "to": "dFlit1.top", "arrow": "end", "label": "Y", "labelPos": [698, 372] },
+    { "id": "eUnallocN", "type": "link", "kind": "done", "from": "dUnalloc.right", "to": "doneNoCarry1.left", "arrow": "end", "label": "N", "labelPos": [798, 294] },
+
+    { "id": "eF1Y", "type": "link", "kind": "pack", "from": "dFlit1.bottom", "to": "aFlit1.top", "arrow": "end", "label": "Y", "labelPos": [698, 514] },
+    { "id": "eF1N", "type": "link", "kind": "zerofill", "from": "dFlit1.right", "to": "aZeroRem.left", "arrow": "end", "label": "N", "labelPos": [798, 436] },
+    { "id": "eZeroRemDone", "type": "link", "kind": "zerofill", "from": "aZeroRem.top", "to": "doneNoCarry1.bottom", "arrow": "end" },
+    { "id": "eF1ToDone", "type": "link", "kind": "pack", "from": "aFlit1.bottom", "to": "dFlit1Done.top", "arrow": "end" },
+
+    { "id": "eF1DoneY", "type": "link", "kind": "done", "from": "dFlit1Done.bottom", "to": "doneNoCarry2.top", "arrow": "end", "label": "Y", "labelPos": [698, 740] },
+    { "id": "eF1DoneN", "type": "link", "kind": "carry", "from": "dFlit1Done.right", "to": "aSaveCarry.top", "points": [[1094, 674]], "arrow": "end", "label": "N", "labelPos": [798, 660] },
+
+    { "id": "eSaveDone", "type": "link", "kind": "done", "from": "aSaveCarry.bottom", "to": "doneCarry.top", "arrow": "end" },
+    { "id": "eCarryLoop", "type": "link", "kind": "carry", "dashed": true, "from": "aSaveCarry.left", "to": "dCarry.left", "points": [[900, 733], [900, 898], [16, 898], [16, 434]], "arrow": "end" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "label": "主线流程",
+      "steps": [
+        {
+          "title": "先看全貌：两拍装完一个段",
+          "say": "DL 打包器按 **4B 扇区**工作：先装优先头部与遗留，再在两个时钟拍里最多装入 **2 个 TL Flit**。"
+        },
+        {
+          "title": "最高优先：DL ALT 占首扇区",
+          "say": "每段开头先查 **DL ALT sector**（4B 控制消息）；若有，立刻放到本段第 1 个扇区。",
+          "focus": ["start", "dAlt", "aAlt", "eStartAlt", "eAltY"],
+          "context": ["eAltToCarry", "dCarry"],
+          "flow": ["eStartAlt", "eAltY"],
+          "tokens": [{ "via": ["eStartAlt", "eAltY", "eAltToCarry"], "from": "start", "text": "4B ALT" }],
+          "notes": [{ "at": "aAlt", "text": "占 1 扇区 (4B)", "side": "right" }],
+          "quote": "DL Alternative sectors have priority, if an DL alternative sector is indicated then it is placed in the first sector of the segment, before the current TL Flit, or carry over from a previous TL Flit."
+        },
+        {
+          "title": "接着续装上段遗留 (Carry over)",
+          "say": "再查上一段有无未装完的 **TL Flit 遗留**；若有，按扇区顺序优先续装进本段。",
+          "focus": ["dCarry", "aPrev", "eCarryY", "ePrevToF0"],
+          "flow": ["eCarryY", "ePrevToF0"],
+          "tokens": [{ "via": ["eCarryY", "ePrevToF0"], "from": "dCarry", "text": "遗留扇区" }],
+          "notes": [{ "at": "aPrev", "text": "按扇区序续装", "side": "top", "dx": -82, "dy": -4 }],
+          "quote": "If there is carry over from the previous Segment pack it in sector order and continue."
+        },
+        {
+          "title": "第 1 拍：装 TL Flit[0] 或补零半段",
+          "say": "第 1 拍有 **TL Flit[0]** 就开始装（64B=16 扇区）；没到位则**补零前半段**并跳到余量检查。",
+          "focus": ["dFlit0", "aFlit0", "aZeroHalf", "eF0Y", "eF0N"],
+          "flow": ["eF0Y", "eF0N"],
+          "notes": [
+            { "at": "aFlit0", "text": "64B = 16 扇区", "side": "right" },
+            { "at": "aZeroHalf", "text": "无数据→补零半段", "side": "top" }
+          ],
+          "quote": "If TL Flit[0] is available, on this clock tick, then start packing it in sector order into the current segment and continue, else zero unallocated sectors to the end of the half segment and goto (6)."
+        },
+        {
+          "title": "TL Flit[0] 装不完就存 carry over",
+          "say": "若 **TL Flit[0]** 装完就继续看余量；**装不完**则把剩余扇区存入 carry over 并结束本段。",
+          "focus": ["dFlit0Done", "aSaveCarry", "doneCarry", "eF0DoneN", "eSaveDone"],
+          "context": ["aFlit0", "eF0ToDone"],
+          "flow": ["eF0ToDone", "eF0DoneN", "eSaveDone"],
+          "tokens": [{ "via": ["eF0ToDone", "eF0DoneN", "eSaveDone"], "from": "aFlit0", "text": "溢出" }],
+          "notes": [{ "at": "aSaveCarry", "text": "剩余转给下段", "side": "left" }],
+          "quote": "If TL Flit[0] completes packing continue, else save remaining TL Flit[0] in carry over and done."
+        },
+        {
+          "title": "检查空扇区：满段直接无遗留结束",
+          "say": "进入第 2 拍前查 **unallocated sector**：至少剩 1 扇区才可续装，否则直接 **carry over = 0** 结束。",
+          "focus": ["dUnalloc", "doneNoCarry1", "eUnallocN", "eUnallocY"],
+          "flow": ["eUnallocN"],
+          "notes": [{ "at": "doneNoCarry1", "text": "刚好满段·无遗留", "side": "top" }],
+          "quote": [
+            "There shall be at least one unallocated sector in the segment to start adding a TL Flit.",
+            "If there are unallocated sectors continue, else done."
+          ]
+        },
+        {
+          "title": "第 2 拍：装 TL Flit[1] 或补零收工",
+          "say": "有空位时看第 2 拍 **TL Flit[1]**：到位就装入，没到位则**剩余扇区补零**并无遗留结束。",
+          "focus": ["dFlit1", "aFlit1", "aZeroRem", "eF1Y", "eF1N"],
+          "context": ["doneNoCarry1", "eZeroRemDone"],
+          "flow": ["eF1Y", "eF1N", "eZeroRemDone"],
+          "tokens": [{ "via": ["eF1N", "eZeroRemDone"], "from": "dFlit1", "text": "补零" }],
+          "quote": "If TL Flit[1] is available, on this clock tick, then start packing it in sector order into the current segment else zero remaining unallocated sectors and done."
+        },
+        {
+          "title": "收尾：装完归零，溢出回传下段",
+          "say": "**TL Flit[1]** 装完即无遗留结束；装不完存入 **carry over**，沿回环送入下段 Carry over 判断。",
+          "focus": ["dFlit1Done", "doneNoCarry2", "aSaveCarry", "eF1DoneY", "eF1DoneN", "eCarryLoop"],
+          "flow": ["eF1DoneN", "eCarryLoop"],
+          "tokens": [{ "via": ["eF1DoneN", "eCarryLoop"], "from": "dFlit1Done", "text": "下段遗留" }],
+          "notes": [{ "at": "doneNoCarry2", "text": "无遗留结束", "side": "left" }],
+          "quote": "If TL Flit[1] packing is completed then done, else save remaining TL Flit[1] in carry over and done."
+        }
+      ]
+    },
+    {
+      "id": "onthefly",
+      "label": "空拍与跨段",
+      "steps": [
+        {
+          "title": "低延迟边收边装：第 1 拍空拍",
+          "say": "为降低发送延迟，打包器**边收边装 (on the fly)**：第 1 拍无数据也不死等，直接跳过。",
+          "focus": ["start", "dAlt", "dCarry", "dFlit0"],
+          "flow": ["eStartAlt", "eAltN", "eCarryN"],
+          "quote": "TL Flits shall be packed on the fly to reduce transmitter latency, the first tick of the packer may not have a TL Flit[0] to pack, the remaining ½ segment is zero filled, the 2'nd tick of the packer may have a TL Flit[1] available, and that starts to pack, if sectors are available."
+        },
+        {
+          "title": "补零前半段，直达余量检查",
+          "say": "无 ALT、无遗留、无 **TL Flit[0]** 时补零前半段，绕过 Flit[0] 完成判断直达 **unallocated sector**。",
+          "focus": ["dFlit0", "aZeroHalf", "dUnalloc", "eF0N", "eZeroHalfUnalloc"],
+          "flow": ["eF0N", "eZeroHalfUnalloc"],
+          "tokens": [{ "via": ["eF0N", "eZeroHalfUnalloc"], "from": "dFlit0", "text": "补零½段" }],
+          "notes": [{ "at": "aZeroHalf", "text": "绕过 Flit[0] 判断", "side": "bottom" }],
+          "quote": "else zero unallocated sectors to the end of the half segment and goto (6)."
+        },
+        {
+          "title": "第 2 拍装 TL Flit[1]，空间不足溢出",
+          "say": "后半段有空扇区时第 2 拍装入 **TL Flit[1]**；因只剩半段空间装不完，触发 **carry over**。",
+          "focus": ["dUnalloc", "dFlit1", "aFlit1", "dFlit1Done", "aSaveCarry", "eF1DoneN"],
+          "flow": ["eUnallocY", "eF1Y", "eF1ToDone", "eF1DoneN"],
+          "tokens": [{ "via": ["eUnallocY", "eF1Y", "eF1ToDone", "eF1DoneN"], "from": "dUnalloc", "text": "TL Flit[1]" }],
+          "mark": { "dFlit1Done": "danger" },
+          "tag": "推断 · 示意"
+        },
+        {
+          "title": "回流下一段：开头优先续装遗留",
+          "say": "未装完的扇区经回环传给下一段 **Carry over?**，下段开头优先将其续装完毕。",
+          "focus": ["aSaveCarry", "eCarryLoop", "dCarry", "aPrev", "eCarryY"],
+          "flow": ["eCarryLoop", "eCarryY"],
+          "tokens": [{ "via": ["eCarryLoop", "eCarryY"], "from": "aSaveCarry", "text": "下段续装" }],
+          "mark": { "aPrev": "ok" },
+          "quote": "If a TL Flit does not pack into the current segment the remainder is carried over to the next segment."
+        }
+      ]
+    }
+  ]
+}

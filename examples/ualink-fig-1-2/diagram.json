@@ -1,0 +1,172 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "ualink-common-fig-1-2",
+  "title": "Figure 1-2 · Accelerator communication over a direct link and over a Switch",
+  "source": "UALink Common Spec v2.0 · §1.2 · p.23",
+  "summary": "Acc 互连有两种：UALink 直连，或经 UALink Switch；更大规模走以太网。",
+  "original": "original.png",
+  "sourceText": "source.txt",
+  "sourceItems": [
+    "Ethernet Switch Fabric",
+    "Ethernet",
+    "NIC",
+    "PCIe",
+    "Host",
+    "Acc",
+    "OS-Domain",
+    "UALink",
+    "ULS",
+    "Direct Connected",
+    "Switch Connected"
+  ],
+  "layout": {
+    "engine": "faithful",
+    "pad": 28
+  },
+  "fontSize": 16,
+  "kinds": {
+    "ualink":   { "slot": 1, "name": "UALink" },
+    "pcie":     { "slot": 2, "name": "PCIe" },
+    "ethernet": { "slot": 3, "name": "Ethernet" },
+    "local":    { "slot": 4, "name": "Host–Acc 节点内连接（原文未命名）" },
+    "accel":    { "slot": 6 },
+    "host":     { "slot": "neutral" }
+  },
+  "glossary": {
+    "Host": "主机处理器（CPU），运行操作系统",
+    "Acc": "Accelerator，加速器（例如 GPU）",
+    "NIC": "Network Interface Card，网卡：把 Host 接入以太网",
+    "ULS": "UALink Switch，UALink 交换机",
+    "OS-Domain": "同一个操作系统管理的范围；规范称之为 Accelerator System Node",
+    "Ethernet Switch Fabric": "以太网交换网络",
+    "ualink": "UALink 链路：Acc 与 Acc / Switch 之间的连接",
+    "pcie": "PCIe：Host 与 NIC 之间的连接",
+    "ethernet": "以太网线缆：NIC 与以太网交换网之间",
+    "local": "图中并行线：节点内部 Host 与 Acc 的连接，原文未命名"
+  },
+  "elements": [
+    { "id": "eth", "label": "Ethernet Switch Fabric", "kind": "host", "x": 340, "y": 20, "w": 460, "h": 44 },
+
+    { "id": "nicL1", "label": "NIC", "kind": "host", "x": 76,  "y": 148, "w": 88, "h": 40 },
+    { "id": "nicL2", "label": "NIC", "kind": "host", "x": 356, "y": 148, "w": 88, "h": 40 },
+    { "id": "nicR1", "label": "NIC", "kind": "host", "x": 696, "y": 148, "w": 88, "h": 40 },
+    { "id": "nicR2", "label": "NIC", "kind": "host", "x": 976, "y": 148, "w": 88, "h": 40 },
+
+    { "id": "osL1", "type": "group", "label": "OS-Domain", "labelPos": "bottom",       "pad": { "top": 42, "right": 20, "bottom": 46, "left": 20 }, "contains": ["hostL1", "accL1"] },
+    { "id": "osL2", "type": "group", "label": "OS-Domain", "labelPos": "bottom",       "pad": { "top": 42, "right": 20, "bottom": 46, "left": 20 }, "contains": ["hostL2", "accL2"] },
+    { "id": "osR1", "type": "group", "label": "OS-Domain", "labelPos": "bottom-left",  "pad": { "top": 42, "right": 20, "bottom": 46, "left": 20 }, "contains": ["hostR1", "accR1"] },
+    { "id": "osR2", "type": "group", "label": "OS-Domain", "labelPos": "bottom-right", "pad": { "top": 42, "right": 20, "bottom": 46, "left": 20 }, "contains": ["hostR2", "accR2"] },
+
+    { "id": "hostL1", "label": "Host", "kind": "host", "x": 54,  "y": 272, "w": 132, "h": 66 },
+    { "id": "hostL2", "label": "Host", "kind": "host", "x": 334, "y": 272, "w": 132, "h": 66 },
+    { "id": "hostR1", "label": "Host", "kind": "host", "x": 674, "y": 272, "w": 132, "h": 66 },
+    { "id": "hostR2", "label": "Host", "kind": "host", "x": 954, "y": 272, "w": 132, "h": 66 },
+
+    { "id": "accL1", "label": "Acc", "shape": "chip", "kind": "accel", "x": 44,  "y": 392, "w": 152, "h": 116 },
+    { "id": "accL2", "label": "Acc", "shape": "chip", "kind": "accel", "x": 324, "y": 392, "w": 152, "h": 116 },
+    { "id": "accR1", "label": "Acc", "shape": "chip", "kind": "accel", "x": 664, "y": 392, "w": 152, "h": 116 },
+    { "id": "accR2", "label": "Acc", "shape": "chip", "kind": "accel", "x": 944, "y": 392, "w": 152, "h": 116 },
+    { "id": "uls",   "label": "ULS", "shape": "chip", "kind": "accel", "x": 804, "y": 608, "w": 152, "h": 116 },
+
+    { "id": "tagDirect", "label": "Direct Connected", "shape": "tag", "kind": "host", "x": 166, "y": 592, "w": 188, "h": 38 },
+    { "id": "tagSwitch", "label": "Switch Connected", "shape": "tag", "kind": "host", "x": 786, "y": 752, "w": 188, "h": 38 },
+
+    { "id": "ethL1", "type": "link", "kind": "ethernet", "from": "eth.bottom:0.05", "to": "nicL1.top", "points": [[310, 98], [190, 110]], "curve": true, "label": "Ethernet", "labelPos": [210, 84] },
+    { "id": "ethL2", "type": "link", "kind": "ethernet", "from": "eth.bottom:0.22", "to": "nicL2.top", "points": [[430, 98], [408, 118]], "curve": true },
+    { "id": "ethR1", "type": "link", "kind": "ethernet", "from": "eth.bottom:0.78", "to": "nicR1.top", "points": [[710, 98], [732, 118]], "curve": true },
+    { "id": "ethR2", "type": "link", "kind": "ethernet", "from": "eth.bottom:0.95", "to": "nicR2.top", "points": [[830, 98], [950, 110]], "curve": true },
+
+    { "id": "pcieL1", "type": "link", "kind": "pcie", "from": "nicL1.bottom", "to": "hostL1.top", "label": "PCIe", "labelPos": [148, 251] },
+    { "id": "pcieL2", "type": "link", "kind": "pcie", "from": "nicL2.bottom", "to": "hostL2.top" },
+    { "id": "pcieR1", "type": "link", "kind": "pcie", "from": "nicR1.bottom", "to": "hostR1.top", "label": "PCIe", "labelPos": [768, 251] },
+    { "id": "pcieR2", "type": "link", "kind": "pcie", "from": "nicR2.bottom", "to": "hostR2.top" },
+
+    { "id": "busL1", "type": "link", "kind": "local", "style": "bus", "lanes": 6, "laneGap": 3.2, "from": "hostL1.bottom", "to": "accL1.top" },
+    { "id": "busL2", "type": "link", "kind": "local", "style": "bus", "lanes": 6, "laneGap": 3.2, "from": "hostL2.bottom", "to": "accL2.top" },
+    { "id": "busR1", "type": "link", "kind": "local", "style": "bus", "lanes": 6, "laneGap": 3.2, "from": "hostR1.bottom", "to": "accR1.top" },
+    { "id": "busR2", "type": "link", "kind": "local", "style": "bus", "lanes": 6, "laneGap": 3.2, "from": "hostR2.bottom", "to": "accR2.top" },
+
+    { "id": "ualD",  "type": "link", "kind": "ualink", "from": "accL1.right",  "to": "accL2.left",     "label": "UALink", "labelPos": [260, 470] },
+    { "id": "ualR1", "type": "link", "kind": "ualink", "from": "accR1.bottom", "to": "uls.top:0.25",   "label": "UALink", "labelPos": [880, 584] },
+    { "id": "ualR2", "type": "link", "kind": "ualink", "from": "accR2.bottom", "to": "uls.top:0.75" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "label": "主线",
+      "steps": [
+        {
+          "title": "先看全貌",
+          "say": "这张图回答一个问题：**Acc 和 Acc 之间怎么连？**左边直连，右边经交换机，顶上还有一张以太网。"
+        },
+        {
+          "title": "一个虚线框 = 一个节点",
+          "say": "虚线框是一个 **OS-Domain**：里面的 Host 和 Acc 归同一个操作系统管，规范叫它 Accelerator System Node。",
+          "focus": ["osL2"],
+          "notes": [{ "at": "osL2", "text": "1 个系统节点", "side": "right" }],
+          "quote": "An Accelerator System Node may be comprised of one or more host processors, one or more Accelerators, and devices under a single OS domain."
+        },
+        {
+          "title": "左边：一根线直连",
+          "say": "两块 Acc 用一根 **UALink** 直接相连，中间不经过交换机。",
+          "focus": ["osL1", "osL2", "ualD", "tagDirect"],
+          "flow": ["ualD"],
+          "tokens": [{ "via": ["ualD"], "from": "accL1" }],
+          "quote": "An Accelerator can communicate to another Accelerator either through a direct UALink link or through a UALink Switch."
+        },
+        {
+          "title": "这根线跨了两个节点",
+          "say": "它连接的是两个不同的虚线框。不同节点的 Acc 之间通信叫 **cross-domain**，同一节点内的叫 in-domain。",
+          "focus": ["osL1", "osL2", "ualD"],
+          "flow": ["ualD"],
+          "notes": [{ "at": "ualD", "text": "cross-domain", "side": "top" }],
+          "quote": "Communication between Accelerators in differing system nodes is referred to as cross-domain communication."
+        },
+        {
+          "title": "右边：都接到交换机",
+          "say": "每块 Acc 只拉一根 **UALink** 到 **ULS**（UALink Switch），Acc 之间的通信经过它。",
+          "focus": ["osR1", "osR2", "ualR1", "ualR2", "uls", "tagSwitch"],
+          "flow": ["ualR1", "ualR2"],
+          "tokens": [{ "via": ["ualR1", "ualR2"], "from": "accR1" }],
+          "notes": [{ "at": "uls", "text": "UALink Switch", "side": "left" }],
+          "quote": "An Accelerator can communicate to another Accelerator either through a direct UALink link or through a UALink Switch."
+        },
+        {
+          "title": "交换机撑起 1024 卡",
+          "say": "有了 UALink Switch，一个 scale-up Pod 最多可达 **1024** 块 Acc，按 load/store 模型直接访问。",
+          "focus": ["uls"],
+          "context": ["ualR1", "ualR2"],
+          "notes": [{ "at": "uls", "text": "≤ 1024 Acc", "side": "left" }],
+          "quote": "UALink Switches shall enable a direct load/store access model for a scale-up Accelerator Pod with up to 1024 Accelerators."
+        },
+        {
+          "title": "顶上：另一张网",
+          "say": "Host 可以经 PCIe 挂一块 **NIC**，接入以太网交换网，把集群扩展到数千块 Acc（**scale-out**）。",
+          "focus": ["eth", "nicR1", "nicR2", "pcieR1", "pcieR2", "ethR1"],
+          "context": ["ethR2"],
+          "flow": ["pcieR1", "ethR1", "ethR2", "pcieR2"],
+          "tokens": [{ "via": ["pcieR1", "ethR1", "ethR2", "pcieR2"], "from": "hostR1" }],
+          "notes": [{ "at": "eth", "text": "scale-out", "side": "left" }],
+          "quote": [
+            "An Ethernet switched network shall enable the data center scale-out cluster of many thousands of Accelerators through Ethernet switches.",
+            "This may be enabled through a front-side NIC attached to the host."
+          ]
+        },
+        {
+          "title": "结论：两张网各管一层",
+          "say": "**UALink** 负责 scale-up：一个 Pod 内最多 1024 块 Acc；**Ethernet** 负责 scale-out：数千块以上。",
+          "focus": ["ualD", "ualR1", "ualR2", "uls", "eth"],
+          "notes": [
+            { "at": "uls", "text": "scale-up ≤1024", "side": "left" },
+            { "at": "eth", "text": "scale-out 数千+", "side": "left" }
+          ],
+          "quote": [
+            "UALink Switches shall enable a direct load/store access model for a scale-up Accelerator Pod with up to 1024 Accelerators.",
+            "An Ethernet switched network shall enable the data center scale-out cluster of many thousands of Accelerators through Ethernet switches."
+          ]
+        }
+      ]
+    }
+  ]
+}

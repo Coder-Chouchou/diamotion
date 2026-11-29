@@ -1,0 +1,46 @@
+/* Theme: midnight — dark, soft glow, rounder shapes. Apply with class="dg-theme-midnight" on any ancestor. */
+.dg-theme-midnight {
+  --dg-page: #07090d;
+  --dg-font: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --dg-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+  --dg-bg: #0d1117;
+  --dg-surface: #11161d;
+  --dg-surface-2: #161c25;
+  --dg-border: #242c38;
+  --dg-ink: #e6edf3;
+  --dg-ink-2: #9aa7b4;
+  --dg-ink-3: #5f6b78;
+
+  --dg-neutral: #7d8896;
+  --dg-c1: #58a6ff;
+  --dg-c2: #ffa657;
+  --dg-c3: #7ee787;
+  --dg-c4: #ff7b72;
+  --dg-c5: #d2a8ff;
+  --dg-c6: #39c5bb;
+
+  --dg-accent: #f2cc60;
+  --dg-danger: #ff5d5d;
+  --dg-ok: #3fb950;
+  --dg-on-solid: #0d1117;
+
+  --dg-fill-mix: 16%;
+  --dg-stroke-mix: 85%;
+  --dg-chip-mix: 28%;
+  --dg-dim: 0.16;
+  --dg-radius: 10px;
+  --dg-stroke-w: 1.5;
+  --dg-link-w: 3;
+  --dg-focus-w: 3;
+  --dg-focus-shadow: drop-shadow(0 0 7px rgba(242, 204, 96, .55));
+  --dg-label-weight: 600;
+
+  --dg-dur: 420ms;
+  --dg-ease: cubic-bezier(.16, 1, .3, 1);
+  --dg-token-bg: #f2cc60;
+  --dg-token-ink: #0d1117;
+  --dg-note-bg: #161c25;
+  --dg-note-ink: #f2cc60;
+  --dg-group-stroke: #5f6b78;
+}

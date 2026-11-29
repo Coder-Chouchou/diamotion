@@ -1,0 +1,380 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "ualink-chiplet-fig-4-3-credits",
+  "title": "Figure 4-3 · Credits Loops in Chiplet-Based UALink Architecture",
+  "source": "UALink Chiplet Spec v1.01 · §4.3 · p.19–21",
+  "summary": "两颗 SiP 间的 Chiplet 数据通路靠 5 条流控环逐级反压，保住重传与不丢包。",
+  "original": "original.png",
+  "sourceText": "source.txt",
+  "sourceItems": [
+    "Accelerator SiP",
+    "Switch SiP",
+    "Accelerator die",
+    "Chiplet",
+    "Accelerator",
+    "ULPI",
+    "TX TL",
+    "Fliterizer",
+    "UCIe D2D",
+    "TX DL",
+    "PL+SERDES",
+    "RX DL",
+    "RX TL",
+    "Switch",
+    "UPLI Credit Loop",
+    "UCIe rdy/val",
+    "Fliterizer Credit Loop",
+    "DL Replay",
+    "TL Credit Loop",
+    "Data Flow"
+  ],
+  "layout": {
+    "engine": "faithful",
+    "pad": 24
+  },
+  "fontSize": 14,
+  "kinds": {
+    "ualink":   { "slot": 1, "name": "Defined in UALink" },
+    "chiplet":  { "slot": 4, "name": "Defined in this specification" },
+    "ucie":     { "slot": 3, "name": "UCIe defined" },
+    "data":     { "slot": 6, "name": "Data Flow" },
+    "endpoint": { "slot": "neutral" },
+    "block":    { "slot": 5 }
+  },
+  "glossary": {
+    "Accelerator SiP": "加速器系统级封装，内含主算力 Accelerator die 与外置 UALink Chiplet",
+    "Switch SiP": "交换机系统级封装，含接收侧 Chiplet 与主芯片（原图亦标注 Accelerator die）",
+    "ULPI": "原图方框拼写为 ULPI（实际指 UPLI，UALink Protocol Layer Interface）",
+    "TX TL": "发送端 Transaction Layer（事务层），发起 TL 级端到端流控",
+    "RX TL": "接收端 Transaction Layer（事务层），需缓存覆盖整条双 SiP 往返延迟",
+    "Fliterizer": "把 UALink 事务流封装/拆分为 UCIe Flit 的桥接模块，并负责跨 UCIe 传递反压",
+    "UCIe D2D": "UCIe Die-to-Die 封装内高速互连接口",
+    "TX DL": "发送端 Data Link Layer（数据链路层），含 ≥42 个 640B Flit 的重传缓存",
+    "RX DL": "接收端 Data Link Layer，对端 UCIe 重训时丢弃并标坏 CRC，靠 DL Replay 恢复",
+    "PL+SERDES": "Physical Layer 与高速串行收发器（200G SerDes）",
+    "UPLI Credit Loop": "UPLI 与 TX TL 之间的信用流控环（UALink TL 规范定义）",
+    "TL Credit Loop": "RX TL 到 TX TL 的端到端事务层信用流控环（UALink TL 规范定义）",
+    "DL Replay": "RX DL 到 TX DL 的链路级重传机制，默认超时 10ms（UALink DL 规范定义）",
+    "UCIe rdy/val": "UCIe 3.0 的 ready/valid 握手反压信号，重训时压住入口",
+    "Fliterizer Credit Loop": "本 Chiplet 规范新增：跨 UCIe 链路将 Chiplet 反压传回主芯片 Fliterizer"
+  },
+  "elements": [
+    {
+      "id": "accSip",
+      "type": "group",
+      "label": "Accelerator SiP",
+      "labelPos": "top",
+      "pad": { "top": 42, "right": 14, "bottom": 18, "left": 14 },
+      "contains": ["accDie", "accChiplet"]
+    },
+    {
+      "id": "accDie",
+      "type": "group",
+      "label": "Accelerator die",
+      "labelPos": "top",
+      "pad": { "top": 126, "right": 14, "bottom": 132, "left": 14 },
+      "contains": ["acc", "ulpi1", "txTl", "flit1", "ucie1"]
+    },
+    {
+      "id": "accChiplet",
+      "type": "group",
+      "label": "Chiplet",
+      "labelPos": "top",
+      "pad": { "top": 126, "right": 14, "bottom": 132, "left": 14 },
+      "contains": ["ucie2", "flit2", "txDl", "pl1"]
+    },
+
+    {
+      "id": "swSip",
+      "type": "group",
+      "label": "Switch SiP",
+      "labelPos": "top",
+      "pad": { "top": 42, "right": 14, "bottom": 18, "left": 14 },
+      "contains": ["swChiplet", "swDie"]
+    },
+    {
+      "id": "swChiplet",
+      "type": "group",
+      "label": "Chiplet",
+      "labelPos": "top",
+      "pad": { "top": 126, "right": 14, "bottom": 132, "left": 14 },
+      "contains": ["pl2", "rxDl", "flit3", "ucie3"]
+    },
+    {
+      "id": "swDie",
+      "type": "group",
+      "label": "Accelerator die",
+      "labelPos": "top",
+      "pad": { "top": 126, "right": 14, "bottom": 132, "left": 14 },
+      "contains": ["ucie4", "flit4", "rxTl", "ulpi2", "sw"]
+    },
+
+    { "id": "acc",   "label": "Accelerator", "shape": "box", "kind": "endpoint", "vertical": true, "x": 0,    "y": 164, "w": 64, "h": 176 },
+    { "id": "ulpi1", "label": "ULPI",        "shape": "box", "kind": "block",    "vertical": true, "x": 84,   "y": 164, "w": 42, "h": 176 },
+    { "id": "txTl",  "label": "TX TL",       "shape": "box", "kind": "block",    "vertical": true, "x": 146,  "y": 164, "w": 42, "h": 176 },
+    { "id": "flit1", "label": "Fliterizer",  "shape": "box", "kind": "block",    "vertical": true, "x": 208,  "y": 164, "w": 42, "h": 176 },
+    { "id": "ucie1", "label": "UCIe D2D",    "shape": "box", "kind": "block",    "vertical": true, "x": 270,  "y": 164, "w": 42, "h": 176 },
+
+    { "id": "ucie2", "label": "UCIe D2D",    "shape": "box", "kind": "block",    "vertical": true, "x": 354,  "y": 164, "w": 42, "h": 176 },
+    { "id": "flit2", "label": "Fliterizer",  "shape": "box", "kind": "block",    "vertical": true, "x": 416,  "y": 164, "w": 42, "h": 176 },
+    { "id": "txDl",  "label": "TX DL",       "shape": "box", "kind": "block",    "vertical": true, "x": 478,  "y": 164, "w": 42, "h": 176 },
+    { "id": "pl1",   "label": "PL+SERDES",   "shape": "box", "kind": "block",    "vertical": true, "x": 540,  "y": 164, "w": 42, "h": 176 },
+
+    { "id": "pl2",   "label": "PL+SERDES",   "shape": "box", "kind": "block",    "vertical": true, "x": 742,  "y": 164, "w": 42, "h": 176 },
+    { "id": "rxDl",  "label": "RX DL",       "shape": "box", "kind": "block",    "vertical": true, "x": 804,  "y": 164, "w": 42, "h": 176 },
+    { "id": "flit3", "label": "Fliterizer",  "shape": "box", "kind": "block",    "vertical": true, "x": 866,  "y": 164, "w": 42, "h": 176 },
+    { "id": "ucie3", "label": "UCIe D2D",    "shape": "box", "kind": "block",    "vertical": true, "x": 928,  "y": 164, "w": 42, "h": 176 },
+
+    { "id": "ucie4", "label": "UCIe D2D",    "shape": "box", "kind": "block",    "vertical": true, "x": 1012, "y": 164, "w": 42, "h": 176 },
+    { "id": "flit4", "label": "Fliterizer",  "shape": "box", "kind": "block",    "vertical": true, "x": 1074, "y": 164, "w": 42, "h": 176 },
+    { "id": "rxTl",  "label": "RX TL",       "shape": "box", "kind": "block",    "vertical": true, "x": 1136, "y": 164, "w": 42, "h": 176 },
+    { "id": "ulpi2", "label": "ULPI",        "shape": "box", "kind": "block",    "vertical": true, "x": 1198, "y": 164, "w": 42, "h": 176 },
+    { "id": "sw",    "label": "Switch",      "shape": "box", "kind": "endpoint", "vertical": true, "x": 1260, "y": 164, "w": 64, "h": 176 },
+
+    { "id": "d1",  "type": "link", "kind": "data", "from": "acc.right",   "to": "ulpi1.left", "arrow": "end" },
+    { "id": "d2",  "type": "link", "kind": "data", "from": "ulpi1.right", "to": "txTl.left",  "arrow": "end" },
+    { "id": "d3",  "type": "link", "kind": "data", "from": "txTl.right",  "to": "flit1.left", "arrow": "end" },
+    { "id": "d4",  "type": "link", "kind": "data", "from": "flit1.right", "to": "ucie1.left", "arrow": "end" },
+    { "id": "d5",  "type": "link", "kind": "data", "from": "ucie1.right", "to": "ucie2.left", "arrow": "end" },
+    { "id": "d6",  "type": "link", "kind": "data", "from": "ucie2.right", "to": "flit2.left", "arrow": "end" },
+    { "id": "d7",  "type": "link", "kind": "data", "from": "flit2.right", "to": "txDl.left",  "arrow": "end" },
+    { "id": "d8",  "type": "link", "kind": "data", "from": "txDl.right",  "to": "pl1.left",   "arrow": "end" },
+
+    { "id": "serdes", "type": "link", "kind": "data", "from": "pl1.right", "to": "pl2.left", "arrow": "end" },
+
+    { "id": "d10", "type": "link", "kind": "data", "from": "pl2.right",   "to": "rxDl.left",  "arrow": "end" },
+    { "id": "d11", "type": "link", "kind": "data", "from": "rxDl.right",  "to": "flit3.left", "arrow": "end" },
+    { "id": "d12", "type": "link", "kind": "data", "from": "flit3.right", "to": "ucie3.left", "arrow": "end" },
+    { "id": "d13", "type": "link", "kind": "data", "from": "ucie3.right", "to": "ucie4.left", "arrow": "end" },
+    { "id": "d14", "type": "link", "kind": "data", "from": "ucie4.right", "to": "flit4.left", "arrow": "end" },
+    { "id": "d15", "type": "link", "kind": "data", "from": "flit4.right", "to": "rxTl.left",  "arrow": "end" },
+    { "id": "d16", "type": "link", "kind": "data", "from": "rxTl.right",  "to": "ulpi2.left", "arrow": "end" },
+    { "id": "d17", "type": "link", "kind": "data", "from": "ulpi2.right", "to": "sw.left",    "arrow": "end" },
+
+    {
+      "id": "upliLoop",
+      "type": "link",
+      "kind": "ualink",
+      "from": "txTl.top",
+      "to": "ulpi1.top",
+      "points": [[167, 118], [105, 118]],
+      "arrow": "end",
+      "label": "UPLI Credit Loop",
+      "labelPos": [136, 98]
+    },
+    {
+      "id": "ucieL",
+      "type": "link",
+      "kind": "ucie",
+      "from": "ucie1.top",
+      "to": "flit1.top",
+      "points": [[291, 118], [229, 118]],
+      "arrow": "end",
+      "label": "UCIe rdy/val",
+      "labelPos": [260, 98]
+    },
+    {
+      "id": "dlReplay",
+      "type": "link",
+      "kind": "ualink",
+      "from": "rxDl.top",
+      "to": "txDl.top",
+      "points": [[825, 108], [499, 108]],
+      "arrow": "end",
+      "label": "DL Replay",
+      "labelPos": [662, 90]
+    },
+    {
+      "id": "flitLoop",
+      "type": "link",
+      "kind": "chiplet",
+      "from": "flit2.bottom",
+      "to": "flit1.bottom",
+      "points": [[437, 386], [229, 386]],
+      "arrow": "end",
+      "label": "Fliterizer Credit Loop",
+      "labelPos": [333, 406]
+    },
+    {
+      "id": "ucieR",
+      "type": "link",
+      "kind": "ucie",
+      "from": "ucie3.bottom",
+      "to": "rxDl.bottom",
+      "points": [[949, 386], [825, 386]],
+      "arrow": "end",
+      "label": "UCIe rdy/val",
+      "labelPos": [887, 406]
+    },
+    {
+      "id": "tlLoop",
+      "type": "link",
+      "kind": "ualink",
+      "from": "rxTl.bottom",
+      "to": "txTl.bottom",
+      "points": [[1157, 452], [167, 452]],
+      "arrow": "end",
+      "label": "TL Credit Loop",
+      "labelPos": [662, 434]
+    },
+    {
+      "id": "dataFlow",
+      "type": "link",
+      "kind": "data",
+      "route": [[0, 524], [1324, 524]],
+      "arrow": "end",
+      "label": "Data Flow",
+      "labelPos": [662, 544]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "loops",
+      "label": "5 条流控环",
+      "steps": [
+        {
+          "title": "先看全貌：两颗 SiP 与 5 条环",
+          "say": "左侧 **Accelerator SiP** 向右发数据，经 SerDes 进右侧 **Switch SiP**；沿途由 5 类流控环分工防溢出。"
+        },
+        {
+          "title": "正向数据流贯穿两颗 SiP",
+          "say": "数据先在封装内跨 **UCIe D2D** 进入 Chiplet，再经 **PL+SERDES** 发到对端 Switch SiP。",
+          "focus": ["serdes", "d5", "d13", "dataFlow"],
+          "context": ["acc", "ulpi1", "txTl", "flit1", "ucie1", "ucie2", "flit2", "txDl", "pl1", "pl2", "rxDl", "flit3", "ucie3", "ucie4", "flit4", "rxTl", "ulpi2", "sw", "d1", "d2", "d3", "d4", "d6", "d7", "d8", "d10", "d11", "d12", "d14", "d15", "d16", "d17"],
+          "flow": ["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "serdes", "d10", "d11", "d12", "d13", "d14", "d15", "d16", "d17", "dataFlow"],
+          "tokens": [{ "via": ["d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "serdes", "d10", "d11", "d12", "d13", "d14", "d15", "d16", "d17"], "from": "acc", "text": "Flit" }],
+          "quote": "The following diagram shows the flow control of UALink chiplets. There are 5 credit loops involved in chiplet-based architecture."
+        },
+        {
+          "title": "环 1：UPLI 管住源头入口",
+          "say": "**UPLI Credit Loop** 位于发送侧主芯片内，负责在 UPLI 接口与 **TX TL** 之间按信用限流。",
+          "focus": ["upliLoop", "txTl", "ulpi1"],
+          "context": ["accDie"],
+          "flow": ["upliLoop"],
+          "tokens": [{ "via": ["upliLoop"], "from": "txTl" }],
+          "notes": [{ "at": "upliLoop", "text": "UALink 定义" }],
+          "quote": "Required credit loop between UPLI and TL"
+        },
+        {
+          "title": "环 2：UCIe rdy/val 本地反压",
+          "say": "两侧封装内的 **UCIe D2D** 通过 **rdy/val** 在重训或重试期间直接反压入口模块。",
+          "focus": ["ucieL", "ucieR", "ucie1", "ucie3"],
+          "context": ["flit1", "rxDl"],
+          "flow": ["ucieL", "ucieR"],
+          "tokens": [
+            { "via": ["ucieL"], "from": "ucie1" },
+            { "via": ["ucieR"], "from": "ucie3" }
+          ],
+          "notes": [{ "at": "ucieR", "text": "UCIe 3.0 反压" }],
+          "quote": "UCIe can backpressure ingress side during retrain/retry"
+        },
+        {
+          "title": "环 3：Fliterizer 跨 UCIe 传反压",
+          "say": "**Fliterizer Credit Loop** 是 Chiplet 规范新增环路，把 Chiplet 侧的反压跨 UCIe 传回主芯片。",
+          "focus": ["flitLoop", "flit2", "flit1"],
+          "context": ["accSip", "d5"],
+          "flow": ["flitLoop"],
+          "tokens": [{ "via": ["flitLoop"], "from": "flit2" }],
+          "notes": [{ "at": "flitLoop", "text": "本规范新增" }],
+          "quote": "Backpressure propagated across UCIe link"
+        },
+        {
+          "title": "环 4：DL Replay 兜底跨芯片重传",
+          "say": "对端 UCIe 重训时 **RX DL** 丢弃来包但链路保持 Up，由 **TX DL** 重传缓存补发，超时默认 10ms。",
+          "focus": ["dlReplay", "rxDl", "txDl"],
+          "context": ["pl1", "pl2", "serdes"],
+          "flow": ["dlReplay"],
+          "tokens": [{ "via": ["dlReplay"], "from": "rxDl" }],
+          "notes": [{ "at": "dlReplay", "text": "默认超时 10ms" }],
+          "quote": [
+            "RX DL discards incoming DL Flits; DL remains DL Up while UCIe enters retrain/retry; TX DL Replay buffer replays discarded Flits",
+            "The default timeout for DL Replay is 10ms"
+          ]
+        },
+        {
+          "title": "环 5：TL Credit 覆盖全程往返",
+          "say": "**TL Credit Loop** 横跨两颗 SiP 做端到端事务流控，**RX TL** 缓存必须扛住完整往返延迟。",
+          "focus": ["tlLoop", "rxTl", "txTl"],
+          "context": ["accSip", "swSip"],
+          "flow": ["tlLoop"],
+          "tokens": [{ "via": ["tlLoop"], "from": "rxTl" }],
+          "notes": [{ "at": "tlLoop", "text": "端到端 RTT" }],
+          "quote": "End-to-end credits for TL; RX TL buffering must accommodate entire roundtrip delay between two SiP"
+        }
+      ]
+    },
+    {
+      "id": "retrain",
+      "label": "UCIe 重训级联",
+      "steps": [
+        {
+          "title": "1. Switch 侧 UCIe 进入重训",
+          "say": "假设 **Switch SiP** 内的 UCIe 链路发生异常并进入 **retrain**，看反压如何逐级向上传导。",
+          "focus": ["d13", "ucie3", "ucie4"],
+          "context": ["swSip"],
+          "mark": { "ucie3": "danger", "ucie4": "danger" },
+          "notes": [{ "at": "ucie3", "text": "UCIe 重训", "tone": "danger" }],
+          "quote": "Switch SiP UCIe link 1 enters retrain"
+        },
+        {
+          "title": "2. UCIe 立刻拉低 ready 反压 RX DL",
+          "say": "Switch 侧 TX UCIe 撤回 ready 信号，通过 **UCIe rdy/val** 直接反压 **RX DL**。",
+          "focus": ["ucieR", "ucie3", "rxDl"],
+          "context": ["swChiplet"],
+          "flow": ["ucieR"],
+          "tokens": [{ "via": ["ucieR"], "from": "ucie3" }],
+          "mark": { "ucie3": "danger" },
+          "notes": [{ "at": "ucieR", "text": "ready 拉低" }],
+          "quote": "Switch SiP TX UCIe backpressures RX DL (UCIe ready is de-asserted)"
+        },
+        {
+          "title": "3. RX DL 丢包并标坏 CRC",
+          "say": "重训期间 **RX DL** 直接丢弃收到的 DL Flit 并标记为 **bad CRC**，避免撑爆本地缓存。",
+          "focus": ["rxDl", "serdes", "d10"],
+          "context": ["swChiplet", "txDl"],
+          "flow": ["serdes", "d10"],
+          "mark": { "rxDl": "danger", "ucie3": "danger" },
+          "notes": [{ "at": "rxDl", "text": "丢包标坏CRC", "tone": "danger" }],
+          "quote": [
+            "RX DL drops incoming DL flits; UCIe retrain occurs.",
+            "DL marks incoming flits as bad CRC"
+          ]
+        },
+        {
+          "title": "4. 重训完成后触发 TX DL 重传",
+          "say": "Switch 侧 UCIe 恢复 **ready** 后，RX DL 恢复接收，**Accelerator SiP** 侧 TX DL 发起重传。",
+          "focus": ["dlReplay", "txDl", "rxDl", "ucie3"],
+          "context": ["serdes", "pl1", "pl2"],
+          "flow": ["dlReplay", "serdes"],
+          "tokens": [{ "via": ["dlReplay"], "from": "rxDl" }],
+          "mark": { "ucie3": "ok", "ucie4": "ok" },
+          "notes": [{ "at": "txDl", "text": "重传 ≥42 Flit" }],
+          "quote": [
+            "Switch SiP UCIe link retrain completes (UCIe ready is asserted)",
+            "Accelerator SiP begins TX DL replays"
+          ]
+        },
+        {
+          "title": "5. 重传反压一路传回源头停发",
+          "say": "重传期间 TX DL 经 **Fliterizer** 跨 UCIe 传回反压，最终由 **UPLI/TX TL** 暂停加速器发包。",
+          "focus": ["flitLoop", "upliLoop", "txDl", "flit2", "flit1", "txTl"],
+          "context": ["accSip", "ulpi1"],
+          "flow": ["flitLoop", "upliLoop"],
+          "tokens": [
+            { "via": ["flitLoop"], "from": "flit2" },
+            { "via": ["upliLoop"], "from": "txTl" }
+          ],
+          "notes": [
+            { "at": "flitLoop", "text": "跨UCIe反压" },
+            { "at": "upliLoop", "text": "暂停源头发包" }
+          ],
+          "quote": [
+            "During replay, TX DL backpressures the Fliterizer which uses ready/credit signaling to backpressure the associated Accelerator die's fliterizers",
+            "UPLI/TX TL credit loop is used to stop accelerator traffic during UCIe retrain"
+          ]
+        }
+      ]
+    }
+  ]
+}

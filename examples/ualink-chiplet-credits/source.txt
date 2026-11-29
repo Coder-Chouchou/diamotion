@@ -1,0 +1,245 @@
+<!-- p.19 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink Chiplet Specification 
+ 
+Detailed Architecture 
+19 
+ 
+© 2026 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+UCIe SB
+UALink Capability 
+Structure
+MPG
+Access 
+Control
+Access Control 
+Capability Structure
+Chiplet Capability 
+Structure
+Management 
+Element 0
+DL
+PL
+UCIe<->TL
+200G
+Reset 
+Control
+Thermal 
+Control
+UCIe MB
+JTAG
+Security Clearance 
+Capability Structure
+Standard 
+UCIe
+Open Drain Detection 
+Capability Register
+Fast Throttle 
+Capability Register
+Emergency Shutdown 
+Capability Register
+UCIe D2D
+Chiplet Boundary
+Chiplet Capability 
+Structures (Reset, 
+RAS, Security, etc.)
+ 
+Figure 4-2:  UALink Station Block Diagram 
+ 
+4.3 Flow Control 
+The following diagram shows the flow control of UALink chiplets. There are 5 credit loops involved 
+in chiplet-based architecture.  
+
+<!-- p.20 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink Chiplet Specification 
+ 
+Detailed Architecture 
+20 
+ 
+© 2026 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+Accelerator
+ULPI
+TX TL
+Fliterizer
+UCIe D2D
+UCIe D2D
+Fliterizer
+TX DL
+PL+SERDES
+RX TL
+Fliterizer
+UCIe D2D
+UCIe D2D
+Fliterizer
+RX DL
+Switch
+ TL Credit Loop
+UPLI Credit Loop
+ULPI
+Fliterizer Credit 
+Loop
+DL Replay
+Data Flow
+UCIe rdy/val
+UCIe rdy/val
+Accelerator die
+Chiplet
+Chiplet
+Accelerator die
+PL+SERDES
+Accelerator SiP
+Switch SiP
+Defined in UALink
+Defined in this specification
+UCIe defined
+ 
+Figure 4-3:  Credits Loops 
+The credit loops are described in the following table: 
+Credit Loop 
+Description 
+Specification/Section 
+UPLI Credit Loop 
+Required credit loop between UPLI and TL 
+UALink TL specification 
+TL Credit Loop 
+End-to-end credits for TL; RX TL buffering must 
+accommodate entire roundtrip delay between two SiP 
+UALink TL specification 
+UALink DL Replay 
+RX DL discards incoming DL Flits; DL remains DL Up while 
+UCIe enters retrain/retry; TX DL Replay buffer replays 
+discarded Flits 
+UALink DL specification (DL Link 
+Level Replay) 
+UCIe rdy/val 
+UCIe can backpressure ingress side during retrain/retry 
+UCIe 3.0 specification 
+Fliterizer Credit loop 
+Backpressure propagated across UCIe link 
+Section 4.4.2.2 
+Table 4-1:  Credit Loop Descriptions 
+Note: The default timeout for DL Replay is 10ms (as provided by the UALink 1.0 specification). The 
+chiplet must be able to retrain in this time or the UALink connection will reset. 
+ 
+In the following flow control example, Switch SIP chiplet experiences a UCIe retrain event. 
+Note:  In the following flow control example, the UALink TX pacing is not considered. The DL FIFO 
+described UALink v1.0, section 6.5.1 is not considered as part of the chiplet flow control solution. 
+Step 
+Description 
+1 
+Switch SiP UCIe link 1 enters retrain 
+2 
+Switch SiP TX UCIe backpressures RX DL (UCIe ready is de-asserted) 
+3 
+RX DL drops incoming DL flits; UCIe retrain occurs. 
+- 
+DL marks incoming flits as bad CRC 
+4 
+Switch SiP UCIe link retrain completes (UCIe ready is asserted) 
+5 
+RX DL can begin processing incoming flits from the Accelerator SiP’s TX DL 
+6 
+Accelerator SiP begins TX DL replays 
+7 
+During replay, TX DL backpressures the Fliterizer which uses ready/credit signaling to backpressure the associated 
+Accelerator die’s fliterizers 
+- Ready/credit signaling is supported by the UALink UCIe flit format (see section 4.4.2.3) 
+
+<!-- p.21 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink Chiplet Specification 
+ 
+Detailed Architecture 
+21 
+ 
+© 2026 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+8 
+UPLI/TX TL credit loop is used to stop accelerator traffic during UCIe retrain 
+Table 4-2:  UCIe Retrain Flow Control 
+ 
+Accelerator
+ULPI
+TX TL
+Fliterizer
+UCIe D2D
+UCIe D2D
+Fliterizer
+TX DL
+PL+SERDES
+RX TL
+Fliterizer
+UCIe D2D
+UCIe D2D
+Fliterizer
+RX DL
+Switch
+ TL Credit Loop
+UPLI Credit Loop
+ULPI
+Fliterizer Credit 
+Loop
+DL Replay
+Data Flow
+UCIe rdy/val
+UCIe rdy/val
+Accelerator die
+Chiplet
+Chiplet
+Accelerator die
+PL+SERDES
+Accelerator SiP
+Switch SiP
+D
+Defined in UALink
+Defined in this specification
+Buffer
+UCIe defined
+B
+A
+C
+1
+2
+3
+DL Flit F-1
+DL Flit F
+DL Flit F+1
+RX DL dropped flits
+4
+5
+6
+DL Flit F-1
+DL Flit F
+DL Flit F+1
+TX Replayed flits
+7
+8
+ 
+Figure 4-4:  Flow Control Example 
+ 
+4.3.1 
+Buffering Requirements 
+The following table gives the buffering requirements for the buffers (labelled as A, B, C, D) shown in 
+Figure 4-4.  
+Buffer 
+Description 
+Value 
+A 
+TL->TL Credit Loop Buffer 
+Dependent on system implementation. This buffer is not located on the 
+chiplet and is not specified. 
+B 
+TX DL Buffer 
+>= 42 DL flits 
+Minimum support for 1000 ns of RTT (Ack Latency + Release Latency + 
+2x channel latency). Each DL flit is 640 bytes. 
+C 
+Fliterizer Buffer 
+Note: This buffer could be combined with the 
+DL TX Pacing FIFO, and the implementation is 
+vendor-defined. 
+>=32 UCIe flits of data per TL port 
+This supports a roundtrip UCIe latency of >32ns. Each UCIe flit 
+(excluding headers) is 250 bytes. 
+D 
+UPLI / TX TL Credit Buffer 
+Buffer sizes depend on accelerator NOC->UPLI capabilities. This buffer is 
+not located on the chiplet and is not specified. 
+

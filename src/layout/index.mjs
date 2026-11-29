@@ -1,0 +1,65 @@
+// Pluggable layout engine registry and entry point.
+// Built-ins ('faithful', 'manual', 'elk') are registered by default; 'elk' loads elkjs lazily.
+import { getLayoutMode, needsLayout } from '../core/model.mjs';
+import { layoutFaithful } from './engines/faithful.mjs';
+import { layoutManual } from './engines/manual.mjs';
+import { layoutElk } from './engines/elk.mjs';
+
+export { getLayoutMode, needsLayout };
+
+const engines = new Map();
+
+export function registerLayoutEngine(name, fn) {
+  if (typeof name !== 'string' || !name.trim()) {
+    throw new Error('registerLayoutEngine: name must be a non-empty string');
+  }
+  if (typeof fn !== 'function') {
+    throw new Error(`registerLayoutEngine("${name}"): engine must be a function`);
+  }
+  engines.set(name, fn);
+}
+
+export function getLayoutEngine(name) {
+  return engines.get(name) || null;
+}
+
+export function listLayoutEngines() {
+  return [...engines.keys()];
+}
+
+registerLayoutEngine('faithful', layoutFaithful);
+registerLayoutEngine('manual', layoutManual);
+registerLayoutEngine('elk', layoutElk);
+
+function resolveEngineName(d) {
+  if (typeof d.layout === 'string') return d.layout;
+  if (typeof d.layout === 'object' && d.layout !== null && typeof d.layout.engine === 'string') {
+    return d.layout.engine;
+  }
+  return getLayoutMode(d);
+}
+
+/**
+ * Deep-clones `d` and dispatches to the resolved layout engine ('faithful', 'manual', 'elk',
+ * or any custom engine registered via `registerLayoutEngine`).
+ * Returns a resolved diagram object directly consumable by dg-player.js.
+ */
+export async function layoutDiagram(d, ctx = {}) {
+  if (!d || typeof d !== 'object') {
+    throw new Error('layoutDiagram: input must be an object');
+  }
+  const out = structuredClone(d);
+  const engineName = resolveEngineName(out);
+  const engine = engines.get(engineName);
+  if (!engine) {
+    throw new Error(
+      `layoutDiagram: unknown layout engine "${engineName}" (registered: ${listLayoutEngines().join(', ')})`
+    );
+  }
+  const layoutCtx = {
+    engineName,
+    config: typeof out.layout === 'object' && out.layout !== null ? out.layout : {},
+    ...ctx,
+  };
+  return await engine(out, layoutCtx);
+}

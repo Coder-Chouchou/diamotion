@@ -1,0 +1,325 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "ualink-dl-fig-2-24-fsm",
+  "title": "Figure 2-24 · DL Link State",
+  "source": "UALink 200G DL/PL v2.0 · §2.7.1 · p.57–59",
+  "summary": "DL 五态机：从 DL Fault 经 Idle、NOP 爬升到 DL Up，支持降宽休眠与故障回退。",
+  "original": "original.png",
+  "sourceText": "source.txt",
+  "sourceItems": [
+    "DL Up",
+    "Tx all Flits",
+    "DL NOP",
+    "Tx only NOP Flits",
+    "DL Idle",
+    "Tx Idle",
+    "DL Fault",
+    "Tx Fault",
+    "DL PwrDn",
+    "Tx PwrDn",
+    "RS fault | Reset",
+    "RS !fault",
+    "Enable",
+    "Rx Flits",
+    "Rx Idle"
+  ],
+  "layout": {
+    "engine": "faithful",
+    "pad": 28
+  },
+  "fontSize": 16,
+  "kinds": {
+    "active": { "slot": 3, "name": "Link Up（正常传输）" },
+    "bringup": { "slot": 1, "name": "建链过渡（Link Down）" },
+    "fault": { "slot": 4, "name": "故障 / 复位态" },
+    "power": { "slot": 2, "name": "降宽低功耗态" },
+    "trigger": { "slot": "neutral" }
+  },
+  "glossary": {
+    "DL Fault": "复位态与故障兜底态：任一状态遇 RS 故障均回此态，重置重传逻辑与缓冲",
+    "DL Idle": "空闲态：发送 Idle，链路仍为 Down；从 DL Up 回落至此会清空重传缓冲",
+    "DL NOP": "握手态：仅发送 NOP DL Flit，发满 10 个且连收 2 个 DL Flit 后升至 DL Up",
+    "DL Up": "就绪态：链路 Up，正常发送全部 DL Flit；支持故障延迟容忍与链路折半",
+    "DL PwrDn": "节能折半态：发送 PwrDn 控制帧（≥10发+1收）后将 PMD 收发器置入低功耗",
+    "RS fault | Reset": "来自协调子层（RS）的本地/远端故障指示或系统复位事件"
+  },
+  "elements": [
+    {
+      "id": "dl_up",
+      "type": "node",
+      "kind": "active",
+      "shape": "pill",
+      "label": "DL Up",
+      "x": 460,
+      "y": 24,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_nop",
+      "type": "node",
+      "kind": "bringup",
+      "shape": "pill",
+      "label": "DL NOP",
+      "x": 460,
+      "y": 194,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_idle",
+      "type": "node",
+      "kind": "bringup",
+      "shape": "pill",
+      "label": "DL Idle",
+      "x": 460,
+      "y": 364,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_fault",
+      "type": "node",
+      "kind": "fault",
+      "shape": "pill",
+      "label": "DL Fault",
+      "x": 460,
+      "y": 534,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_pwrdn",
+      "type": "node",
+      "kind": "power",
+      "shape": "pill",
+      "label": "DL PwrDn",
+      "x": 16,
+      "y": 294,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "reset_in",
+      "type": "node",
+      "kind": "trigger",
+      "shape": "tag",
+      "label": "RS fault | Reset",
+      "x": 184,
+      "y": 616,
+      "w": 156,
+      "h": 36
+    },
+
+    { "id": "lbl_tx_up", "type": "label", "attach": "dl_up", "x": 650, "y": 62, "anchor": "start", "size": 16, "text": "Tx all Flits" },
+    { "id": "lbl_tx_nop", "type": "label", "attach": "dl_nop", "x": 650, "y": 232, "anchor": "start", "size": 16, "text": "Tx only NOP Flits" },
+    { "id": "lbl_tx_idle", "type": "label", "attach": "dl_idle", "x": 650, "y": 402, "anchor": "start", "size": 16, "text": "Tx Idle" },
+    { "id": "lbl_tx_fault", "type": "label", "attach": "dl_fault", "x": 650, "y": 572, "anchor": "start", "size": 16, "text": "Tx Fault" },
+    { "id": "lbl_tx_pwrdn", "type": "label", "attach": "dl_pwrdn", "x": 204, "y": 332, "anchor": "start", "size": 16, "text": "Tx PwrDn" },
+
+    {
+      "id": "t_reset",
+      "type": "link",
+      "kind": "fault",
+      "from": "reset_in.right",
+      "to": "dl_fault.left:0.88",
+      "arrow": "end"
+    },
+    {
+      "id": "t_nofault",
+      "type": "link",
+      "kind": "bringup",
+      "from": "dl_fault.left:0.42",
+      "to": "dl_idle.left:0.78",
+      "points": [[412, 540], [384, 486], [412, 434]],
+      "curve": true,
+      "arrow": "end",
+      "label": "RS !fault",
+      "labelPos": [442, 486]
+    },
+    {
+      "id": "t_enable",
+      "type": "link",
+      "kind": "bringup",
+      "from": "dl_idle.left:0.32",
+      "to": "dl_nop.left:0.56",
+      "points": [[412, 362], [384, 308], [412, 252]],
+      "curve": true,
+      "arrow": "end",
+      "label": "Enable",
+      "labelPos": [436, 308]
+    },
+    {
+      "id": "t_rxflits",
+      "type": "link",
+      "kind": "active",
+      "from": "dl_nop.left:0.42",
+      "to": "dl_up.left:0.76",
+      "points": [[412, 200], [384, 146], [412, 92]],
+      "curve": true,
+      "arrow": "end",
+      "label": "Rx Flits",
+      "labelPos": [438, 146]
+    },
+    {
+      "id": "t_rxidle",
+      "type": "link",
+      "kind": "fault",
+      "from": "dl_up.left:0.32",
+      "to": "dl_idle.left:0.54",
+      "points": [[392, 68], [336, 160], [334, 272], [388, 368]],
+      "curve": true,
+      "dashed": true,
+      "arrow": "end",
+      "label": "Rx Idle",
+      "labelPos": [290, 224]
+    },
+    {
+      "id": "t_pwrdn",
+      "type": "link",
+      "kind": "power",
+      "from": "dl_up.left:0.15",
+      "to": "dl_pwrdn.top:0.48",
+      "points": [[386, 10], [250, 42], [134, 140], [92, 228]],
+      "curve": true,
+      "arrow": "end"
+    },
+    {
+      "id": "t_unfold",
+      "type": "link",
+      "kind": "power",
+      "from": "dl_pwrdn.bottom:0.48",
+      "to": "dl_fault.left:0.72",
+      "points": [[116, 434], [218, 524], [346, 574]],
+      "curve": true,
+      "arrow": "end"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "label": "正常建链",
+      "steps": [
+        {
+          "title": "先看全貌：DL 链路五态机",
+          "say": "数据链路层靠 5 个状态管理建链与降宽：从底部 **DL Fault** 逐级升至顶部 **DL Up**，右侧标注各态发送输出。"
+        },
+        {
+          "title": "复位兜底：DL Fault",
+          "say": "复位或 RS 报本地/远端故障时，任何状态都回到 **DL Fault**，并重置**重传逻辑与缓冲**。",
+          "focus": ["reset_in", "t_reset", "dl_fault"],
+          "flow": ["t_reset"],
+          "tokens": [{ "via": ["t_reset"], "from": "reset_in", "text": "Reset" }],
+          "mark": { "dl_fault": "danger" },
+          "notes": [{ "at": "dl_fault", "text": "重置 Replay", "side": "bottom" }],
+          "quote": [
+            "DL Fault is the reset state and can be entered from any state if a local or remote fault is indicated via the Link Fault Signaling state machine in the RS.",
+            "The replay logic shall be reset to its initial state, including the replay buffer, under any of the following conditions."
+          ]
+        },
+        {
+          "title": "故障清除：转入 DL Idle",
+          "say": "一旦 RS 不再报故障（**RS !fault**），进入 **DL Idle** 持续发送 Idle；此时链路仍未就绪。",
+          "focus": ["dl_fault", "t_nofault", "dl_idle"],
+          "flow": ["t_nofault"],
+          "tokens": [{ "via": ["t_nofault"], "from": "dl_fault", "text": "!fault" }],
+          "notes": [{ "at": "dl_idle", "text": "链路仍 Down", "side": "bottom" }],
+          "quote": [
+            "The next state is DL Idle if the RS is not indicating any fault condition.",
+            "The transmitter shall send Idle. The DL is link down in this state, when operating without Link Resiliency."
+          ]
+        },
+        {
+          "title": "高层使能：发 NOP 握手",
+          "say": "固件显式写位 **Enable** 后切到 **DL NOP**，只发 NOP Flit，重传机此时不期待 ACK。",
+          "focus": ["dl_idle", "t_enable", "dl_nop"],
+          "flow": ["t_enable"],
+          "tokens": [{ "via": ["t_enable"], "from": "dl_idle", "text": "Enable" }],
+          "notes": [{ "at": "dl_nop", "text": "仅发 NOP Flit", "side": "bottom" }],
+          "quote": [
+            "The next state is DL NOP if enabled via a higher layer. The enablement shall occur explicitly before each transition, i.e. F/W writes a register bit each time.",
+            "The transmitter will send only NOP DL Flits."
+          ]
+        },
+        {
+          "title": "收齐 Flit：链路正式 Up",
+          "say": "发满 10 个 NOP 且连收 **2 个 DL Flit** 后进入 **DL Up**，开始正常发送全部 Flit。",
+          "focus": ["dl_nop", "t_rxflits", "dl_up"],
+          "flow": ["t_rxflits"],
+          "tokens": [{ "via": ["t_rxflits"], "from": "dl_nop", "text": "2 Flits" }],
+          "mark": { "dl_up": "ok" },
+          "notes": [{ "at": "dl_up", "text": "Link Up", "side": "bottom" }],
+          "quote": [
+            "The next state is DL Up if ten NOP DL Flits have been sent and two consecutive DL flits are received, the received DL Flits may be NOP Flits or payload Flits.",
+            "The transmitter will send DL Flits. ... The DL is link up in this state."
+          ]
+        },
+        {
+          "title": "收到 Idle 或出错：回落 Idle",
+          "say": "连收 **4 个 Idle 控制帧**、错误隔离或超时会退回 **DL Idle**，并重置重传缓冲。",
+          "focus": ["dl_up", "t_rxidle", "dl_idle"],
+          "flow": ["t_rxidle"],
+          "tokens": [{ "via": ["t_rxidle"], "from": "dl_up", "text": "4×Idle" }],
+          "mark": { "dl_idle": "danger" },
+          "notes": [{ "at": "dl_idle", "text": "重置 Replay", "side": "bottom" }],
+          "quote": [
+            "The next state is DL Idle if four consecutive Idle control Flits are received by the RS and 10us have passed since the RS indicated local fault.",
+            "When the DL, or one DL in the case of link Resiliency, enters this state from DL Up the replay logic shall be reset to its initial state, including the replay buffer."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pwrdn",
+      "label": "降宽与恢复",
+      "steps": [
+        {
+          "title": "折半协商或收帧：进 DL PwrDn",
+          "say": "协商**降为 ½ 宽**或收到 **PwrDn 控制帧**后，待关闭的物理层从 DL Up 转入 DL PwrDn。",
+          "focus": ["dl_up", "t_pwrdn", "dl_pwrdn"],
+          "flow": ["t_pwrdn"],
+          "tokens": [{ "via": ["t_pwrdn"], "from": "dl_up", "text": "PwrDn" }],
+          "notes": [{ "at": "dl_pwrdn", "text": "发 PwrDn 帧", "side": "bottom" }],
+          "quote": [
+            "The Next state is DL PwrDn at the successful completion of Link Width Negotiation to reduce the Link to ½ width",
+            "The Next state is DL PwrDn if a PwrDn Control Flit is received."
+          ]
+        },
+        {
+          "title": "收发握手后：PMD 进入低功耗",
+          "say": "发出至少 **10 个**且收到 **1 个** PwrDn 控制帧后，物理层将 PMD 收发器置入低功耗。",
+          "focus": ["dl_pwrdn"],
+          "context": ["dl_up", "t_pwrdn"],
+          "mark": { "dl_pwrdn": "off" },
+          "notes": [{ "at": "dl_pwrdn", "text": "PMD 休眠", "side": "bottom" }],
+          "quote": "If the Transmitter has sent at least 10 PwrDn Control Flits and received one PwrDn Control Flits, then the PL places the PMD Tx and Rx in a low power state, see Section 2.9."
+        },
+        {
+          "title": "恢复全宽或故障：回到 DL Fault",
+          "say": "活跃链路完成**恢复全宽**协商，或活跃子状态机故障/离开 DL Up 时，退回 **DL Fault**。",
+          "focus": ["dl_pwrdn", "t_unfold", "dl_fault"],
+          "flow": ["t_unfold"],
+          "tokens": [{ "via": ["t_unfold"], "from": "dl_pwrdn", "text": "Restore" }],
+          "notes": [{ "at": "dl_fault", "text": "重走建链", "side": "bottom" }],
+          "quote": [
+            "The next state is DL Fault at the successful completion of Link Width Negotiation to restore the Link to full width, see 6.4.3.3.",
+            "The next state is DL Fault if the active \"sub\" State Machine is not in DL Up."
+          ]
+        },
+        {
+          "title": "自动切入 NOP：重返 DL Up",
+          "say": "退出 DL PwrDn 后经 DL Idle 自动进入 **DL NOP**（当另一子链路已在 DL Up），最终恢复 **DL Up**。",
+          "focus": ["dl_fault", "dl_idle", "dl_nop", "dl_up", "t_nofault", "t_enable"],
+          "context": ["t_rxflits"],
+          "flow": ["t_nofault", "t_enable", "t_rxflits"],
+          "tokens": [
+            { "via": ["t_nofault", "t_enable", "t_rxflits"], "from": "dl_fault", "text": "Unfold", "dur": 3.6 }
+          ],
+          "mark": { "dl_up": "ok" },
+          "quote": "The next state is DL NOP if this is the first time this state has been entered since DL PwrDn was exited, after successful completion of Link Width Negotiation to restore the Link to full width, and another DL is in the DL Up state."
+        }
+      ]
+    }
+  ]
+}

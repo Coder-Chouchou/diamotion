@@ -1,0 +1,353 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "ualink-dl-fig-2-24-static",
+  "title": "Figure 2-24 · DL Link State",
+  "source": "UALink 200G DL/PL v2.0 · §2.7.1 · p.57–59",
+  "original": "original.png",
+  "sourceText": "source.txt",
+  "sourceItems": [
+    "DL Up",
+    "Tx all Flits",
+    "DL NOP",
+    "Tx only NOP Flits",
+    "DL Idle",
+    "Tx Idle",
+    "DL Fault",
+    "Tx Fault",
+    "DL PwrDn",
+    "Tx PwrDn",
+    "RS fault | Reset",
+    "RS !fault",
+    "Enable",
+    "Rx Flits",
+    "Rx Idle"
+  ],
+  "layout": {
+    "engine": "faithful",
+    "pad": 28
+  },
+  "fontSize": 16,
+  "kinds": {
+    "active": {
+      "slot": 3,
+      "name": "Link Up（正常传输）"
+    },
+    "bringup": {
+      "slot": 1,
+      "name": "建链过渡（Link Down）"
+    },
+    "fault": {
+      "slot": 4,
+      "name": "故障 / 复位态"
+    },
+    "power": {
+      "slot": 2,
+      "name": "降宽低功耗态"
+    },
+    "trigger": {
+      "slot": "neutral"
+    }
+  },
+  "glossary": {
+    "DL Fault": "复位态与故障兜底态：任一状态遇 RS 故障均回此态，重置重传逻辑与缓冲",
+    "DL Idle": "空闲态：发送 Idle，链路仍为 Down；从 DL Up 回落至此会清空重传缓冲",
+    "DL NOP": "握手态：仅发送 NOP DL Flit，发满 10 个且连收 2 个 DL Flit 后升至 DL Up",
+    "DL Up": "就绪态：链路 Up，正常发送全部 DL Flit；支持故障延迟容忍与链路折半",
+    "DL PwrDn": "节能折半态：发送 PwrDn 控制帧（≥10发+1收）后将 PMD 收发器置入低功耗",
+    "RS fault | Reset": "来自协调子层（RS）的本地/远端故障指示或系统复位事件"
+  },
+  "elements": [
+    {
+      "id": "dl_up",
+      "type": "node",
+      "kind": "active",
+      "shape": "pill",
+      "label": "DL Up",
+      "x": 460,
+      "y": 24,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_nop",
+      "type": "node",
+      "kind": "bringup",
+      "shape": "pill",
+      "label": "DL NOP",
+      "x": 460,
+      "y": 194,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_idle",
+      "type": "node",
+      "kind": "bringup",
+      "shape": "pill",
+      "label": "DL Idle",
+      "x": 460,
+      "y": 364,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_fault",
+      "type": "node",
+      "kind": "fault",
+      "shape": "pill",
+      "label": "DL Fault",
+      "x": 460,
+      "y": 534,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "dl_pwrdn",
+      "type": "node",
+      "kind": "power",
+      "shape": "pill",
+      "label": "DL PwrDn",
+      "x": 16,
+      "y": 294,
+      "w": 172,
+      "h": 64
+    },
+    {
+      "id": "reset_in",
+      "type": "node",
+      "kind": "trigger",
+      "shape": "tag",
+      "label": "RS fault | Reset",
+      "x": 184,
+      "y": 616,
+      "w": 156,
+      "h": 36
+    },
+    {
+      "id": "lbl_tx_up",
+      "type": "label",
+      "attach": "dl_up",
+      "x": 650,
+      "y": 62,
+      "anchor": "start",
+      "size": 16,
+      "text": "Tx all Flits"
+    },
+    {
+      "id": "lbl_tx_nop",
+      "type": "label",
+      "attach": "dl_nop",
+      "x": 650,
+      "y": 232,
+      "anchor": "start",
+      "size": 16,
+      "text": "Tx only NOP Flits"
+    },
+    {
+      "id": "lbl_tx_idle",
+      "type": "label",
+      "attach": "dl_idle",
+      "x": 650,
+      "y": 402,
+      "anchor": "start",
+      "size": 16,
+      "text": "Tx Idle"
+    },
+    {
+      "id": "lbl_tx_fault",
+      "type": "label",
+      "attach": "dl_fault",
+      "x": 650,
+      "y": 572,
+      "anchor": "start",
+      "size": 16,
+      "text": "Tx Fault"
+    },
+    {
+      "id": "lbl_tx_pwrdn",
+      "type": "label",
+      "attach": "dl_pwrdn",
+      "x": 204,
+      "y": 332,
+      "anchor": "start",
+      "size": 16,
+      "text": "Tx PwrDn"
+    },
+    {
+      "id": "t_reset",
+      "type": "link",
+      "kind": "fault",
+      "from": "reset_in.right",
+      "to": "dl_fault.left:0.88",
+      "arrow": "end"
+    },
+    {
+      "id": "t_nofault",
+      "type": "link",
+      "kind": "bringup",
+      "from": "dl_fault.left:0.42",
+      "to": "dl_idle.left:0.78",
+      "points": [
+        [
+          412,
+          540
+        ],
+        [
+          384,
+          486
+        ],
+        [
+          412,
+          434
+        ]
+      ],
+      "curve": true,
+      "arrow": "end",
+      "label": "RS !fault",
+      "labelPos": [
+        442,
+        486
+      ]
+    },
+    {
+      "id": "t_enable",
+      "type": "link",
+      "kind": "bringup",
+      "from": "dl_idle.left:0.32",
+      "to": "dl_nop.left:0.56",
+      "points": [
+        [
+          412,
+          362
+        ],
+        [
+          384,
+          308
+        ],
+        [
+          412,
+          252
+        ]
+      ],
+      "curve": true,
+      "arrow": "end",
+      "label": "Enable",
+      "labelPos": [
+        436,
+        308
+      ]
+    },
+    {
+      "id": "t_rxflits",
+      "type": "link",
+      "kind": "active",
+      "from": "dl_nop.left:0.42",
+      "to": "dl_up.left:0.76",
+      "points": [
+        [
+          412,
+          200
+        ],
+        [
+          384,
+          146
+        ],
+        [
+          412,
+          92
+        ]
+      ],
+      "curve": true,
+      "arrow": "end",
+      "label": "Rx Flits",
+      "labelPos": [
+        438,
+        146
+      ]
+    },
+    {
+      "id": "t_rxidle",
+      "type": "link",
+      "kind": "fault",
+      "from": "dl_up.left:0.32",
+      "to": "dl_idle.left:0.54",
+      "points": [
+        [
+          392,
+          68
+        ],
+        [
+          336,
+          160
+        ],
+        [
+          334,
+          272
+        ],
+        [
+          388,
+          368
+        ]
+      ],
+      "curve": true,
+      "dashed": true,
+      "arrow": "end",
+      "label": "Rx Idle",
+      "labelPos": [
+        290,
+        224
+      ]
+    },
+    {
+      "id": "t_pwrdn",
+      "type": "link",
+      "kind": "power",
+      "from": "dl_up.left:0.15",
+      "to": "dl_pwrdn.top:0.48",
+      "points": [
+        [
+          386,
+          10
+        ],
+        [
+          250,
+          42
+        ],
+        [
+          134,
+          140
+        ],
+        [
+          92,
+          228
+        ]
+      ],
+      "curve": true,
+      "arrow": "end"
+    },
+    {
+      "id": "t_unfold",
+      "type": "link",
+      "kind": "power",
+      "from": "dl_pwrdn.bottom:0.48",
+      "to": "dl_fault.left:0.72",
+      "points": [
+        [
+          116,
+          434
+        ],
+        [
+          218,
+          524
+        ],
+        [
+          346,
+          574
+        ]
+      ],
+      "curve": true,
+      "arrow": "end"
+    }
+  ]
+}

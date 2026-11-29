@@ -1,0 +1,25 @@
+Ultra Accelerator Link Consortium Inc. (UALink) - UALink Common Specification  
+Rev 2.0 
+ 
+ 
+Introduction 
+23 
+ 
+© 2025-2026 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+ 
+1.2 Accelerator System Node 
+An Accelerator System Node may be comprised of one or more host processors, one or more 
+Accelerators, and devices under a single OS domain. An Accelerator can communicate to another 
+Accelerator either through a direct UALink link or through a UALink Switch. Communication 
+between Accelerators inside a system node is called in-domain communication, i.e. within an OS-
+domain. Communication between Accelerators in differing system nodes is referred to as cross-
+domain communication. 
+ 
+Figure 1-2 Accelerator communication over a direct link and over a Switch 
+UALink Switches shall enable a direct load/store access model for a scale-up Accelerator Pod with 
+up to 1024 Accelerators. An Ethernet switched network shall enable the data center scale-out 
+cluster of many thousands of Accelerators through Ethernet switches. This may be enabled through 
+a front-side NIC attached to the host. 
+ 
+ 
+Evaluation Copy

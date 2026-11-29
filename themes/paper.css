@@ -1,0 +1,46 @@
+/* Theme: paper — light engineering-manual look. Apply with class="dg-theme-paper" on any ancestor. */
+.dg-theme-paper {
+  --dg-page: #f3f4f6;
+  --dg-font: "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --dg-font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --dg-bg: #ffffff;
+  --dg-surface: #ffffff;
+  --dg-surface-2: #f7f8fa;
+  --dg-border: #e3e5e9;
+  --dg-ink: #15181d;
+  --dg-ink-2: #555c68;
+  --dg-ink-3: #9aa1ac;
+
+  --dg-neutral: #8f969f;
+  --dg-c1: #3a6fd6;   /* blue   */
+  --dg-c2: #e8792b;   /* orange */
+  --dg-c3: #6aad3d;   /* green  */
+  --dg-c4: #d9423a;   /* red    */
+  --dg-c5: #8b5fd1;   /* purple */
+  --dg-c6: #2f6f68;   /* teal   */
+
+  --dg-accent: #2563eb;
+  --dg-danger: #dc2626;
+  --dg-ok: #15803d;
+  --dg-on-solid: #ffffff;
+
+  --dg-fill-mix: 14%;
+  --dg-stroke-mix: 65%;
+  --dg-chip-mix: 55%;
+  --dg-dim: 0.2;
+  --dg-radius: 4px;
+  --dg-stroke-w: 1.6;
+  --dg-link-w: 3.5;
+  --dg-focus-w: 3.5;
+  --dg-focus-shadow: none;
+  --dg-label-weight: 600;
+
+  --dg-dur: 320ms;
+  --dg-ease: cubic-bezier(.22, 1, .36, 1);
+  --dg-token-bg: #2563eb;
+  --dg-token-ink: #ffffff;
+  --dg-note-bg: #ffffff;
+  --dg-note-ink: #15181d;
+  --dg-group-stroke: #6b7280;
+}

@@ -1,0 +1,39 @@
+{
+  "name": "diamotion",
+  "version": "3.6.0",
+  "type": "module",
+  "description": "DiaMotion — Turn static technical diagrams into theme-agnostic, step-by-step animated visual narratives with a zero-dep Web Component player and AI Agent Skill",
+  "license": "MIT",
+  "homepage": "https://github.com/Coder-Chouchou/diamotion#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Coder-Chouchou/diamotion.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Coder-Chouchou/diamotion/issues"
+  },
+  "keywords": [
+    "diagram",
+    "animation",
+    "svg",
+    "web-components",
+    "elk",
+    "protocol",
+    "specification",
+    "ai-skill",
+    "technical-documentation",
+    "visualization"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build:player": "node tools/bundle-player.mjs",
+    "check:player": "node tools/bundle-player.mjs --check",
+    "verify": "npm run check:player && npm test"
+  },
+  "dependencies": {
+    "elkjs": "^0.9.3"
+  }
+}

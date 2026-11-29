@@ -1,0 +1,217 @@
+<!-- p.56 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink 200G DL/PL 2.0 
+ 
+Data Link 
+56 
+ 
+© 2025 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+Release Latency: This is the time from the first bit of an Ack Flit received to the first bit of the 
+Payload Flit transmitted, when the TxReplay buffer is in a stalled state due to lack of Ack Flits. 
+Measured at the package pins.  
+Channel Latency: This is the propagation time through the channel. This could include up to two 
+Retimers and includes cable and other interconnect delays.  
+The RRT is equal to the sum of the Ack Latency + Release Latency + 2x channel latency.  
+Device vendors should publish their Ack Latency and Release Latency on the data sheets, as well 
+Retimer Vendors should publish their latency on the data sheets.  
+For example, a RTT = 1,000ns for 200GBASE-KR1/CR1 would equal 25,000 bytes, or 40 Flits, 
+rounded up.  
+2.7 Link State and Errors 
+The following sections describe the DL Link states. When operating without Link Resiliency there is 
+a mapping of one physical layer to a single DL. When operating with Link Resiliency two physical 
+layers are bonded to a single DL. 
+The following diagram shows the Link Resiliency logical view on the left. Each Physical Layer is 
+tracked for DL Link State, in its respective “sub” link state machine. Each RS indicates fault status 
+(local or remote) to the DL along with Idle Control Flit reception. This is an input to each “sub” Link 
+State machine. The combination of Link State A and Link State B determine if the Link is up, and if 
+the replay logic shall be reset. The combination of Link States is implicitly described in each “sub” 
+Link Sate Machine.  
+ 
+RS A
+RS B
+Link State
+A
+Link State
+B
+Link Level Replay
+Combination 
+A+B
+RS
+Link State
+Link Level 
+Replay
+ 
+Figure 2-23 Link State with and without Link Resiliency  
+ 
+2.7.1 DL Link States 
+The DL link state diagram is shown below.  
+Evaluation Copy
+
+<!-- p.57 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink 200G DL/PL 2.0 
+ 
+Data Link 
+57 
+ 
+© 2025 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+DL Up
+DL NOP
+DL Idle
+DL Fault
+RS !fault
+Enable
+Tx Fault
+Tx Idle
+Tx only NOP Flits
+Tx all Flits
+Rx Flits
+RS fault | Reset
+Rx Idle
+DL PwrDn
+Tx PwrDn
+ 
+Figure 2-24 DL Link State 
+The DL has the flowing states: 
+2.7.1.1 DL Fault 
+The transmitter shall send Idle if receiving remote fault or send remote fault if a local fault is 
+detected, in accordance with the Link Fault Signaling state machine in the RS. DL Fault is the reset 
+state and can be entered from any state if a local or remote fault is indicated via the Link Fault 
+Signaling state machine in the RS. The DL is link down in this state, when operating without Link 
+Resiliency. 
+The replay logic shall be reset to its initial state, including the replay buffer, under any of the 
+following conditions. 
+• 
+When operating without Link Resiliency, and the DL enters this state.  
+• 
+When operating with Link Resiliency and if one DL “sub” state machine enters this state 
+while no other DL “sub” state machines are in the DL Up state. 
+The state transitions are described below:  
+• 
+The next state is DL Idle if the RS is not indicating any fault condition. The RS indicates fault 
+condition when receiving local or remote faults from the PCS.  
+2.7.1.2 DL Idle 
+The transmitter shall send Idle. The DL is link down in this state, when operating without Link 
+Resiliency. When the DL, or one DL in the case of link Resiliency,  enters this state from DL Up the 
+replay logic shall be reset to its initial state, including the replay buffer. 
+• 
+The next state is DL Fault if RS indicates a fault. 
+Evaluation Copy
+
+<!-- p.58 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink 200G DL/PL 2.0 
+ 
+Data Link 
+58 
+ 
+© 2025 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+• 
+The next state is DL NOP if this is the first time this state has been entered since DL PwrDn 
+was exited, after successful completion of Link Width Negotiation to restore the Link to full 
+width, and another DL is in the DL Up state.  
+• 
+The next state is DL NOP if this is the first time this state has been entered since DL PwrDn 
+was exited, and the physical layer exited DL PwrDn as a result of Link Folding Recovery, see 
+section 2.9.4, and another DL is in the DL Up state, and a control register bit is set to enable 
+this transition. Default register setting is enabled.  
+• 
+The next state is DL NOP if enabled via a higher layer. The enablement shall occur explicitly 
+before each transition, i.e. F/W writes a register bit each time. 
+2.7.1.3 DL NOP 
+The transmitter will send only NOP DL Flits. The RS will inject codewords containing alignment 
+markers or all Idle into the data stream as required. The replay state machine shall not expect ACKs 
+in this state, the link partner may only be transmitting Idle. The DL is link down in this state, when 
+operating without Link Resiliency. The DL shall process any received DL Flit, for example the two 
+DL Flits that trigger the transition to DL Up may be payload Flits and shall be processed normally. 
+• 
+The next state is DL Fault if RS indicates a fault. 
+• 
+The next state is DL Up if ten NOP DL Flits have been sent and two consecutive DL flits are 
+received, the received DL Flits may be NOP Flits or payload Flits.  
+• 
+The next state is DL Idle if the DL is operating with Link Resiliency and another “sub” state 
+machine transitions from DL Up to another state.  
+2.7.1.4 DL Up 
+The transmitter will send DL Flits.  The RS will inject codewords containing alignment markers or 
+all Idle into the data stream as required. The DL is link up in this state. Note: the RS will pause the 
+DL data stream and inject Remote Fault Flits if the RS signals a local fault condition or will inject 
+Idle Control Flits if a Remote Fault Flit is received, see section  3.2.6. 
+• 
+The next state is DL Fault if RS indicates a fault after a programmable delay period of 
+continuous fault indication. The delay is between 0 and 10ms in 1 ms steps, with a default of 
+5ms. 
+• 
+The Next state is DL PwrDn at the successful completion of Link Width Negotiation to 
+reduce the Link to ½ width, see 2.4.3.3, and the request to change link width did not initiate 
+at his device, and this is the physical layer that is scheduled to be powered down.  
+• 
+The Next state is DL PwrDn if a PwrDn Control Flit is received.  
+• 
+The next state is DL Idle if four consecutive Idle control Flits are received by the RS and 
+10us have passed since the RS indicated local fault.  
+• 
+The next state is DL Idle if directed from an error containment event, see 2.7.4. 
+• 
+The next state is DL Idle if directed from a time out event, see 2.6.6.8. 
+Note: four consecutive Idle control Flits received by the RS, indicates that the link partner has 
+moved to DL Idle state , provided the link partner did not receive Remote Fault Flits. 
+2.7.1.5 DL PwrDn 
+The DL signals the RS to send PwrDn Control Flits in this state. If the Transmitter has sent at least 
+10 PwrDn Control Flits and received one PwrDn Control Flits, then the PL places the  PMD Tx and 
+Rx in a low power state, see Section 2.9.  
+• 
+The next state is DL Fault at the successful completion of Link Width Negotiation to restore 
+the Link to full width, see 6.4.3.3. This negotiation occurs on the active physical layer 
+associated with the DL.  
+Evaluation Copy
+
+<!-- p.59 -->
+Ultra Accelerator Link Consortium Inc. (UALink) – UALink 200G DL/PL 2.0 
+ 
+Data Link 
+59 
+ 
+© 2025 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+• 
+The next state is DL Fault if all three are true: 
+o a local or remote fault is received  
+o and no PwrDn Control Flits have been received since entering this state  
+o and this state was not entered by receiving at PwrDn Control Flit in DL Up 
+• 
+The next state is DL Fault if the active “sub” State Machine is not in DL Up.  
+• 
+The next state is DL Fault if the active “sub” State Machine is in DL Up and either a remote or 
+local fault is indicated by the active RS.  
+2.7.2 Correctable Errors 
+Correctable errors are bit errors that may occur in the layers below the DL Replay function. These 
+bit errors are either corrected by the PCS FEC or fail CRC and are replayed. FEC correction statistics 
+are provided in the PCS FEC logic. CRC error counts, and replay counts are provided in the replay 
+logic.  
+2.7.3 Uncorrectable Errors 
+Uncorrectable errors may occur at layers above the DL replay function. These data and control 
+paths shall have appropriate parity protection to detect soft or hard errors.  
+2.7.4 Error Containment 
+The goal of error containment is to prevent propagation of data that is known to have errors.  
+2.7.4.1 RS and PCS 
+Error containment below the DL replay, i.e., RS and PCS is covered by FEC and CRC replay. Only data 
+that passes FEC correction and DL CRC check is forwarded to the TL.  
+2.7.4.2 Data Link 
+Ingress Direction: After unpacking, the DL transfers TL Flits to the TL. If any TL Flits are determined 
+to be in error, via parity error or other means, they are flagged as errored to the TL or dropped 
+before transfer to the TL. Subsequent TL Flits are dropped. When operating with Link Resiliency if 
+the PL ID on one PL  matches another PL, or if the PL ID changes on any PL from one number to 
+another number (without the physical layer indicating local fault between the change) then all DL 
+Flits are flagged as errored to the TL or dropped before transferring to the TL. Subsequent TL Flits 
+are dropped 
+Egress Direction: When the TL indicates an errored TL, or a parity error is detected during packing, 
+the CRC for the DL Flit is inverted. This guarantees the DL Flit will fail CRC check at the link partner. 
+Subsequent DL Flits are not sent to the RS, including NOP Flits.  
+In both cases above the DL goes link down, via a state transition to DL Idle. 
+2.8 Link Resiliency 
+2.8.1 Introduction 
+Link Resiliency adds a logical function below the replay logic as shown below. Link Resiliency is an 
+optional capability that is defined for links that have 2 or more lanes. Link Resiliency bonds two 
+independent physical layers to the DL. In the transmit direction DL Flits are time division 
+multiplexed to both physical layers. In the receive direction DL Flits are time division de-
+multiplexed from both physical layers. During a physical layer fault condition, the DL will 
+reconfigure to only transmit and receive on the non-faulted physical layer. Link Level Replay is at 
+Evaluation Copy
+

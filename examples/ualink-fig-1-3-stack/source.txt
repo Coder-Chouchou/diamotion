@@ -1,0 +1,85 @@
+<!-- p.24 -->
+Ultra Accelerator Link Consortium Inc. (UALink) - UALink Common Specification  
+Rev 2.0 
+ 
+ 
+Introduction 
+24 
+ 
+© 2025-2026 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+ 
+1.3 UALink Stack Interface Layers 
+The UALink Link carries messages between a sender and receiver. UALink is a symmetrical protocol 
+with the same set of messages and channels supported in both transmit and receive paths. These 
+messages traverse through multiple functional layers of the UALink stack. 
+A UALink stack shall be comprised of a 
+• 
+Protocol Layer 
+• 
+Transaction Layer 
+• 
+Data Link Layer and 
+• 
+Physical Layer 
+• 
+ 
+Figure 1-3 UALink Stack 
+1.3.1 Protocol Layer 
+The protocol layer for UALink is called UALink Protocol Level Interface (UPLI). UPLI defines a 
+logical signaling interface and a protocol by which devices can exchange data and control 
+information through a set of Request and Response messages.  The UALink Specification fully 
+defines the UPLI Protocol and expects that implementations that follow this protocol will be 
+compatible with UALink Switches. The UPLI Protocol has built-in flexibility to allow vendors to 
+create custom protocol messages for communication between Accelerators that are the same kind 
+without any modification to the UALink Switches.  The UALink Protocol Level Interface is the 
+primary interface which implementations may develop to while typically using third party vendor 
+supplied IP for the rest of the stack. 
+Evaluation Copy
+
+<!-- p.25 -->
+Ultra Accelerator Link Consortium Inc. (UALink) - UALink Common Specification  
+Rev 2.0 
+ 
+ 
+Introduction 
+25 
+ 
+© 2025-2026 ULTRA ACCELERATOR LINK CONSORTIUM, INC. ALL RIGHTS RESERVED. 
+ 
+1.3.2 Transaction Layer 
+The Transaction Layer (TL) shall connect to two UPLI Interfaces, one sourced from a UPLI 
+Originator and one sourced from a UPLI Completer. The TL shall drive a 64-byte Outbound 
+Transmit (Tx) Flit to the UALink DL and shall receive from the UALink DL a 64-byte Inbound 
+Receive (Rx) Flit from the UALink DL. The UPLI channels driven into the TL from both UPLI 
+interfaces shall be packaged into 64-byte Outbound Transmit (Tx) Flit which shall be transmitted to 
+the UALink DL. Similarly, the Receive (Rx) 64-byte TL Flit from the UALink DL shall be unpacked 
+into Request, Read Response/Data, Orig Data, and Write Response channels for the two attached 
+UPLI Interfaces.  
+1.3.3 Data Link Layer 
+The data link layer receives 64-Byte Flits from the Transaction Layer (TL) and shall package these 
+Flits into 640-Byte Flits in the egress direction and shall send them to the Physical layer (PL). 
+Similarly, in the ingress direction the Data Link Layer (DL) shall receive 640-Byte Flits from the PL 
+and shall unpack then into 64-Byte Flits and then shall send them to the transaction layer (TL). The 
+DL shall provide a control message service used for coordinating changes to the link, i.e., 
+online/offline, and other features. The DL shall provide a UART mechanism for firmware-controlled 
+sequences to be passed across the link. 
+1.3.4 Physical Layer 
+The Physical Layer (PL) is based on IEEE 802.3dj (D1.4 at the time of writing). The PL shall support 
+the following rates based on 200G serial: 200GBASE-KR1/CR1, 400GBASE-KR2/CR2, and 
+800GBASE-KR4/CR4. The PL shall also support the following rates based on 100G serial, 100 
+GBASE-KR1/CR1, 200 GBASE-KR2/CR2, 400 GBASE-KR4/CR4. To reduce latency at the 200G serial 
+rates, 1-way and 2-way code word interleave modes are optionally supported, in addition to the 
+standard 4-way interleave. To improve latency each 640-Byte DL Flit shall be packed uniquely into 
+a single 680-Byte code word. The additional 40-bytes shall be for FEC overhead and 256B/257B 
+line coding. Achieving DL Flit to code word alignment does require changes to a standard Ethernet 
+PCS, regarding alignment marker insertion and removal. The alignment markers on the wire are 
+unchanged from IEEE 802.3 definition, only the mechanism for how the alignment markers are 
+inserted and removed changes. Ethernet Retimers shall be compatible with UALink provided they 
+use the recovered clock for forwarding the data. This is the most common mechanism. Adding or 
+removing Idle codes would require FEC decode and encode and a large latency penalty. In addition, 
+this would break the DL Flit to code word association required for UALink.  Auto negotiation and 
+link training is unchanged from 802.3. 
+ 
+ 
+Evaluation Copy
+

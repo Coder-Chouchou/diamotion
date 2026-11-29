@@ -1,0 +1,82 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "base": "./static.json",
+  "id": "ualink-dl-fig-2-24-route3",
+  "title": "Figure 2-24 · DL Link State（Decoupled Story · Trace & Overlays）",
+  "summary": "静态底图复用 + 单次描边 trace、区域遮罩与角标，一步步看清 DL 建链与回退。",
+  "scenes": [
+    {
+      "id": "bringup-trace",
+      "label": "建链与回退 (trace)",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：DL 五态机（右上支持 +/- 缩放）",
+          "say": "从底部 **DL Fault** 逐级升至顶部 **DL Up**；点击右上角 `+ / -`、`Ctrl+滚轮` 或双击可随时放大细看。"
+        },
+        {
+          "title": "1. 复位直落 DL Fault（红线画入）",
+          "say": "复位或 RS 报故障时，红色 `trace` 沿触发线**单次描边画入** **DL Fault**，重置重传逻辑与缓冲。",
+          "focus": ["reset_in", "dl_fault"],
+          "trace": ["t_reset"],
+          "mark": { "dl_fault": "danger", "t_reset": "danger" },
+          "badges": [
+            { "at": "reset_in", "text": "1", "corner": "tl", "tone": "danger" },
+            { "at": "dl_fault", "text": "2", "corner": "br", "tone": "danger" }
+          ],
+          "notes": [{ "at": "dl_fault", "text": "重置 Replay", "side": "bottom", "tone": "danger" }],
+          "quote": [
+            "DL Fault is the reset state and can be entered from any state if a local or remote fault is indicated via the Link Fault Signaling state machine in the RS.",
+            "The replay logic shall be reset to its initial state, including the replay buffer, under any of the following conditions."
+          ]
+        },
+        {
+          "title": "2. 故障清除→使能：双弧线顺势爬升",
+          "say": "先经 `RS !fault` 升至 **DL Idle**，固件写 `Enable` 后再沿弧线画入 **DL NOP**，仅发 NOP Flit。",
+          "focus": ["dl_idle", "dl_nop"],
+          "trace": ["t_nofault", "t_enable"],
+          "regions": [
+            { "of": ["dl_idle", "dl_nop"], "tone": "kind", "kind": "bringup", "pad": 12, "dashed": true }
+          ],
+          "badges": [
+            { "at": "dl_idle", "text": "1", "corner": "tr", "tone": "kind" },
+            { "at": "dl_nop", "text": "2", "corner": "tr", "tone": "kind" }
+          ],
+          "notes": [{ "at": "dl_nop", "text": "仅发 NOP Flit", "side": "top" }],
+          "quote": [
+            "The next state is DL Idle if the RS is not indicating any fault condition.",
+            "The next state is DL NOP if enabled via a higher layer. The enablement shall occur explicitly before each transition, i.e. F/W writes a register bit each time."
+          ]
+        },
+        {
+          "title": "3. 收齐 2 个 Flit：绿线画入 DL Up",
+          "say": "发满 10 个 NOP 且连收 **2 个 DL Flit** 后，绿色 `trace` 画入 **DL Up**，链路正式就绪。",
+          "focus": ["dl_up"],
+          "trace": ["t_rxflits"],
+          "mark": { "dl_up": "ok", "t_rxflits": "ok" },
+          "notes": [{ "at": "dl_up", "text": "Link Up", "side": "top", "tone": "ok" }],
+          "quote": [
+            "The next state is DL Up if ten NOP DL Flits have been sent and two consecutive DL flits are received, the received DL Flits may be NOP Flits or payload Flits.",
+            "The transmitter will send DL Flits. ... The DL is link up in this state."
+          ]
+        },
+        {
+          "title": "4. 收到 4×Idle：虚线弧单次红线回退",
+          "say": "连收 **4 个 Idle** 时沿左侧虚线弧 `trace` 单次回落 **DL Idle**（独立叠加层不破坏底层虚线）并清重传缓冲。",
+          "focus": ["dl_up", "dl_idle"],
+          "trace": ["t_rxidle"],
+          "mark": { "dl_idle": "danger", "t_rxidle": "danger" },
+          "badges": [
+            { "at": "dl_up", "text": "1", "corner": "tl", "tone": "danger" },
+            { "at": "dl_idle", "text": "2", "corner": "bl", "tone": "danger" }
+          ],
+          "notes": [{ "at": "dl_idle", "text": "重置 Replay", "side": "bottom", "tone": "danger" }],
+          "quote": [
+            "The next state is DL Idle if four consecutive Idle control Flits are received by the RS and 10us have passed since the RS indicated local fault.",
+            "When the DL, or one DL in the case of link Resiliency, enters this state from DL Up the replay logic shall be reset to its initial state, including the replay buffer."
+          ]
+        }
+      ]
+    }
+  ]
+}

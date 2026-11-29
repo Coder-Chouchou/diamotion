@@ -1,0 +1,396 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "diamotion/diagram.schema.json",
+  "title": "dg-player diagram (v1)",
+  "description": "Theme-agnostic animated diagram. Semantic kinds + stateless steps + original-faithful layout, ELK auto-layout, or manual geometry. No colors, no fonts.",
+  "type": "object",
+  "anyOf": [
+    { "required": ["elements"] },
+    { "required": ["base", "scenes"] }
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "base": { "type": "string", "description": "Optional relative path to a reusable static.json whose elements/kinds/layout this story extends (Route 3 two-stage composition)" },
+    "id": { "type": "string" },
+    "title": { "type": "string" },
+    "source": { "type": "string", "description": "Where the figure comes from, e.g. 'Spec X · §1.2 · p.23'" },
+    "summary": { "type": "string", "description": "One-line mental model (≤ 40 visual chars)" },
+    "original": { "type": "string", "description": "Path (relative to this file) or data URI of the original figure" },
+    "sourceText": { "type": "string", "description": "Path to the source text used by lint to verify step quotes" },
+    "sourceItems": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Inventory of labels from the original figure that must appear in the diagram (verified by lint)"
+    },
+    "layout": {
+      "description": "Layout configuration. Use 'faithful' (or { engine: 'faithful', pad?, groupPad? }) for original-faithful layout with auto-sizing/group-wrapping/auto-bounds; 'elk' (or true / options object) for ELK auto-layout (text-only diagrams); 'manual' / false for fixed-canvas manual coordinates.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "enum": ["faithful", "manual", "elk"] },
+        {
+          "type": "object",
+          "properties": {
+            "engine": { "enum": ["faithful", "elk", "manual"], "default": "elk" },
+            "direction": { "enum": ["DOWN", "RIGHT", "UP", "LEFT"], "default": "DOWN" },
+            "routing": { "enum": ["ORTHOGONAL", "POLYLINE"], "default": "ORTHOGONAL" },
+            "nodeGap": { "type": "number", "minimum": 0, "description": "Spacing between nodes in the same layer (ELK)" },
+            "layerGap": { "type": "number", "minimum": 0, "description": "Spacing between consecutive layers (ELK)" },
+            "groupPad": { "type": "number", "minimum": 0, "description": "Default internal padding inside auto-wrapped groups" },
+            "edgeGap": { "type": "number", "minimum": 0, "description": "Spacing between edges and nodes/edges (ELK)" },
+            "pad": { "type": "number", "minimum": 0, "description": "Outer margin around the normalized diagram" },
+            "wrapping": {
+              "enum": ["OFF", "SINGLE_EDGE", "MULTI_EDGE"],
+              "default": "OFF",
+              "description": "ELK layered graph wrapping strategy for long sequential chains/flowcharts"
+            },
+            "aspectRatio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Target width/height aspect ratio for ELK layout and wrapping (e.g. 1.6)"
+            }
+          }
+        }
+      ]
+    },
+    "canvas": {
+      "type": "object",
+      "required": ["w", "h"],
+      "properties": {
+        "w": { "type": "number", "exclusiveMinimum": 0 },
+        "h": { "type": "number", "exclusiveMinimum": 0 },
+        "pad": { "type": "number" }
+      },
+      "description": "Coordinate space. Optional in faithful and ELK modes (computed & normalized automatically); required in manual mode."
+    },
+    "fontSize": { "type": "number", "description": "Base text size in canvas units (default 16 when canvas is omitted, or canvas.w/68)" },
+    "kinds": {
+      "type": "object",
+      "description": "Semantic categories → theme palette slot. The theme decides what slot 1..6 looks like.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["slot"],
+        "properties": {
+          "slot": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 6 }, { "const": "neutral" }] },
+          "name": { "type": "string", "description": "Shown in the legend when set" },
+          "legend": { "type": "boolean" }
+        }
+      }
+    },
+    "glossary": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "label / id / kind → one-line explanation (hover tooltip)"
+    },
+    "elements": { "type": "array", "items": { "$ref": "#/$defs/element" } },
+    "overlayElements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/element" },
+      "description": "Optional story-only auxiliary elements appended on top of base static.json elements"
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["steps"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "trail": {
+            "enum": ["off", "auto"],
+            "default": "off",
+            "description": "3-tier visual memory: 'auto' keeps previously focused elements at medium opacity (--dg-visited) across later steps"
+          },
+          "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z][\\w-]*$" },
+    "idList": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "array", "items": { "$ref": "#/$defs/id" } }] },
+    "flowItem": {
+      "oneOf": [
+        { "$ref": "#/$defs/id" },
+        {
+          "type": "object",
+          "required": ["id"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "reverse": { "type": "boolean", "description": "Animate flow opposite to link route direction" }
+          }
+        }
+      ]
+    },
+    "flowList": {
+      "oneOf": [
+        { "$ref": "#/$defs/flowItem" },
+        { "type": "array", "items": { "$ref": "#/$defs/flowItem" } }
+      ]
+    },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^[A-Za-z][\\w-]*(\\.(top|bottom|left|right|center)(:(0(\\.\\d+)?|1(\\.0+)?))?)?$",
+      "description": "'id' (auto edge point) | 'id.side' | 'id.side:fraction' e.g. 'nic.top', 'eth.bottom:0.2'"
+    },
+    "point": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "waveSegment": {
+      "type": "object",
+      "required": ["type", "w"],
+      "properties": {
+        "type": {
+          "enum": ["high", "low", "mid", "data", "clk", "x", "gap", "ramp"],
+          "description": "Timing waveform segment shape"
+        },
+        "w": { "type": "number", "exclusiveMinimum": 0, "description": "Segment width in canvas units" },
+        "label": { "type": "string", "description": "Optional label inside/on the segment (supports _{sub} and ^{sup})" },
+        "from": { "type": "number", "minimum": 0, "maximum": 1, "description": "ramp: start normalized level (0=low, 1=high)" },
+        "to": { "type": "number", "minimum": 0, "maximum": 1, "description": "ramp: end normalized level (0=low, 1=high)" },
+        "cycles": { "type": "number", "exclusiveMinimum": 0, "description": "clk: number of clock cycles across segment width w" },
+        "highlight": { "type": "boolean", "description": "Highlight this waveform segment" }
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["node", "group", "link", "label", "wave"], "default": "node" },
+        "kind": { "type": "string", "description": "Semantic category key declared in root `kinds` (for node/group/link/wave)" },
+        "x": { "type": "number", "description": "X coordinate (required for nodes/waves in faithful/manual mode; for waves, top-left X of waveform track)" },
+        "y": { "type": "number", "description": "Y coordinate (required for nodes/waves in faithful/manual mode; for waves, top-left Y of waveform track)" },
+        "w": { "type": "number", "exclusiveMinimum": 0, "description": "Width (optional in faithful & ELK modes; estimated from text when omitted)" },
+        "h": { "type": "number", "exclusiveMinimum": 0, "description": "Height (node/group: optional in faithful & ELK modes; wave: track height, defaults to baseFontSize * 2.2)" },
+        "minW": { "type": "number", "minimum": 0, "description": "Minimum auto-computed width for node/group" },
+        "minH": { "type": "number", "minimum": 0, "description": "Minimum auto-computed height for node/group" },
+        "label": { "type": "string", "description": "Node/group/link/wave text; use \\n for line breaks, _{...} for subscript, ^{...} for superscript" },
+        "sub": { "type": "string", "description": "Node second line (smaller)" },
+        "size": { "type": "number", "description": "Optional font size override (node/group/label/wave)" },
+        "shape": {
+          "enum": ["box", "round", "pill", "circle", "diamond", "chip", "tag", "mux", "cylinder", "hexagon", "xor", "dot", "brace"],
+          "description": "node: geometric primitive shape"
+        },
+        "sharp": { "type": "boolean", "description": "node: render with sharp 0px corners (e.g. contiguous bit-field / register / FIFO cells)" },
+        "double": { "type": "boolean", "description": "node: render concentric double border (e.g. CDC / clock-domain / accepting state)" },
+        "stack": { "type": "boolean", "description": "node: render stacked multi-instance card offset behind node" },
+        "vertical": { "type": "boolean", "description": "node: rotate label vertically inside tall narrow pipeline strips" },
+        "verticalDir": {
+          "enum": ["up", "down"],
+          "default": "up",
+          "description": "node (with vertical: true): 'up' (-90deg bottom-to-top, default) or 'down' (+90deg top-to-bottom)"
+        },
+        "orient": {
+          "enum": ["right", "left", "down", "up"],
+          "default": "right",
+          "description": "node (mux/hexagon/brace): directional orientation"
+        },
+        "inset": { "type": "number", "description": "chip: inner die inset" },
+        "border": {
+          "enum": ["dashed", "solid", "none"],
+          "default": "dashed",
+          "description": "group: outer frame border style"
+        },
+        "fill": {
+          "enum": ["none", "tint"],
+          "default": "none",
+          "description": "group: background fill ('tint' renders subtle kind-tinted overlay for domain/Venn partitions)"
+        },
+        "labelPos": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "center", "top", "bottom",
+                "top-left", "top-right", "bottom-left", "bottom-right",
+                "top-outside", "bottom-outside"
+              ]
+            },
+            { "$ref": "#/$defs/point" }
+          ],
+          "description": "node: center|top|bottom; group: top-left|bottom-left|top|bottom|top-right|bottom-right|top-outside|bottom-outside; link: resolved [cx, cy] label center"
+        },
+        "contains": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "description": "group: explicit child node/group/label/wave ids (supports nested groups)"
+        },
+        "direction": {
+          "enum": ["DOWN", "RIGHT", "UP", "LEFT"],
+          "description": "group: optional per-group ELK layout direction"
+        },
+        "pad": {
+          "oneOf": [
+            { "type": "number", "minimum": 0 },
+            {
+              "type": "object",
+              "properties": {
+                "top": { "type": "number", "minimum": 0 },
+                "right": { "type": "number", "minimum": 0 },
+                "bottom": { "type": "number", "minimum": 0 },
+                "left": { "type": "number", "minimum": 0 }
+              }
+            }
+          ],
+          "description": "group: internal padding around children"
+        },
+        "partition": {
+          "type": "integer",
+          "description": "Optional ELK partition index to group elements into ordered bands"
+        },
+        "layerConstraint": {
+          "enum": ["FIRST", "LAST", "FIRST_SEPARATE", "LAST_SEPARATE", "NONE"],
+          "description": "Optional ELK layer constraint (e.g. FIRST or LAST)"
+        },
+        "order": {
+          "type": "number",
+          "description": "Optional relative ordering hint among siblings"
+        },
+        "hidden": { "type": "boolean", "description": "Invisible unless a step lists it in show" },
+        "tip": { "type": "string" },
+        "term": { "type": "string" },
+        "attach": { "$ref": "#/$defs/id", "description": "label/link: follow this element's focus/dim/hidden state (labels also auto-place near it when x/y omitted)" },
+        "side": { "enum": ["top", "bottom", "left", "right"], "description": "label (with attach): preferred placement side when x/y are omitted" },
+        "from": { "$ref": "#/$defs/endpoint", "description": "link start endpoint (optional in faithful/manual mode when explicit route is supplied)" },
+        "to": { "$ref": "#/$defs/endpoint", "description": "link end endpoint (optional in faithful/manual mode when explicit route is supplied)" },
+        "points": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/point" },
+          "description": "link waypoints (excluding endpoints)"
+        },
+        "route": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/point" },
+          "description": "link: exact polyline/spline path [[x0,y0], ...] (authored for standalone guides/exact routes or emitted by layout engine)"
+        },
+        "constraint": {
+          "type": "boolean",
+          "default": true,
+          "description": "link: set false to exclude edge from ELK layer ranking (for lateral peer links or cross-tier links); routed orthogonally post-layout"
+        },
+        "curve": { "type": "boolean" },
+        "style": {
+          "enum": ["line", "bus", "guide", "block"],
+          "description": "link: 'line' (default wire), 'bus' (parallel lanes), 'guide' (thin interface divider/guide line), or 'block' (wide hollow/block arrow)"
+        },
+        "z": {
+          "enum": ["auto", "top"],
+          "default": "auto",
+          "description": "link: z-layer ('top' renders above nodes for pass-through / overlay arrows)"
+        },
+        "lanes": { "type": "integer" },
+        "laneGap": { "type": "number" },
+        "dashed": { "type": "boolean", "description": "node/link: draw dashed outline or wire" },
+        "arrow": { "enum": ["none", "end", "start", "both"] },
+        "labelAt": { "type": "number", "minimum": 0, "maximum": 1 },
+        "labelOffset": { "$ref": "#/$defs/point" },
+        "labelSize": { "type": "number" },
+        "labelRotate": { "type": "boolean", "description": "link: align label along the wire tangent angle (kept upright)" },
+        "labelBg": { "type": "boolean", "description": "link: render background knockout pill/halo behind link label" },
+        "segments": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/waveSegment" },
+          "description": "wave: left-to-right timing waveform segments starting at (x, y)"
+        },
+        "text": { "type": "string", "description": "label text; use \\n for multi-line labels, _{...} for subscript, ^{...} for superscript" },
+        "anchor": { "enum": ["start", "middle", "end"] },
+        "strong": { "type": "boolean" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "description": "Stateless: each step fully describes the picture. Anything not focused/context is dimmed when focus is non-empty.",
+      "properties": {
+        "title": { "type": "string", "description": "≤ 18 visual chars, a conclusion not a noun" },
+        "say": { "type": "string", "description": "1–2 sentences, ≤ 70 visual chars, **bold** max 2" },
+        "tag": { "type": "string", "description": "Small badge, e.g. '推断 · 非原文'" },
+        "ref": { "type": "string" },
+        "quote": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }], "description": "Verbatim source sentence(s); verified by lint" },
+        "focus": { "$ref": "#/$defs/idList" },
+        "context": { "$ref": "#/$defs/idList" },
+        "visited": { "$ref": "#/$defs/idList", "description": "Explicit element id(s) kept at medium opacity (--dg-visited) as already-explained trail" },
+        "show": { "$ref": "#/$defs/idList" },
+        "hide": { "$ref": "#/$defs/idList" },
+        "flow": { "$ref": "#/$defs/flowList", "description": "Link id(s) or { id, reverse? } entries to animate continuous flow along" },
+        "trace": { "$ref": "#/$defs/flowList", "description": "Link id(s) or { id, reverse? } entries for single-pass stroke draw-in (settles visibly without altering dashed wires)" },
+        "tokens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["via"],
+            "properties": {
+              "via": { "$ref": "#/$defs/idList", "description": "Chain of link ids; direction auto-resolved" },
+              "from": { "$ref": "#/$defs/id" },
+              "text": { "type": "string" },
+              "tone": { "enum": ["accent", "ok", "danger", "kind"], "default": "accent", "description": "Semantic token pill color: accent (default), ok, danger, or first link's kind color" },
+              "dur": { "type": "number", "exclusiveMinimum": 0 },
+              "delay": { "type": "number", "minimum": 0 },
+              "after": { "type": "integer", "minimum": 0, "description": "0-based index of another token in this step that finishes before this token starts (chained relay)" },
+              "once": { "type": "boolean", "description": "Animate once and settle visibly at its collision-free rest position (opacity 1)" },
+              "repeat": { "type": "integer", "minimum": 1, "description": "Animate a finite number of passes and settle visibly at rest" },
+              "reverse": { "type": "boolean" }
+            }
+          }
+        },
+        "regions": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "Story-layer dynamic highlight boxes rendered underneath groups/nodes (L-regions), framing any set of existing element ids (e.g. timing windows, bit-field slices, subsystems)",
+          "items": {
+            "type": "object",
+            "required": ["of"],
+            "properties": {
+              "of": { "$ref": "#/$defs/idList", "description": "One or more existing element ids whose union bounding box defines the highlight region" },
+              "tone": { "enum": ["accent", "ok", "danger", "kind"], "default": "accent", "description": "Semantic highlight color: accent (default), ok, danger, or kind" },
+              "kind": { "type": "string", "description": "Optional kind key when tone is 'kind' (defaults to first referenced element's kind)" },
+              "pad": { "type": "number", "minimum": 0, "default": 8, "description": "Padding around the union bounding box (clamped inside viewBox)" },
+              "dashed": { "type": "boolean", "default": false, "description": "Render region border as dashed line" }
+            }
+          }
+        },
+        "badges": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "Compact corner reading-order badges (e.g. 1/2/3 or A/B, no leader line) placed with automatic 4-corner collision avoidance",
+          "items": {
+            "type": "object",
+            "required": ["at"],
+            "properties": {
+              "at": { "$ref": "#/$defs/id", "description": "Anchor element id" },
+              "text": { "type": "string", "description": "Short badge text (≤ 2 visual chars; defaults to 1-based index)" },
+              "corner": { "enum": ["tl", "tr", "bl", "br"], "description": "Preferred corner (auto-adjusted to avoid text, tokens, and other badges)" },
+              "tone": { "enum": ["accent", "ok", "danger", "kind"], "default": "accent" }
+            }
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["at", "text"],
+            "properties": {
+              "at": { "$ref": "#/$defs/id" },
+              "text": { "type": "string", "description": "≤ 12 visual chars" },
+              "side": { "enum": ["top", "bottom", "left", "right"] },
+              "dx": { "type": "number" },
+              "dy": { "type": "number" },
+              "t": { "type": "number" },
+              "tone": { "enum": ["danger", "ok"] },
+              "size": { "type": "number" }
+            }
+          }
+        },
+        "set": { "type": "object", "additionalProperties": { "type": "string" }, "description": "id → replacement label for this step" },
+        "mark": { "type": "object", "additionalProperties": { "enum": ["danger", "ok", "off"] } },
+        "dur": { "type": "number", "description": "Autoplay seconds for this step" }
+      }
+    }
+  }
+}

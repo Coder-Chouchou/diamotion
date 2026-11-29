@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+
+# Local working diagrams & legacy archives (kept locally, excluded from open-source repo)
+diagrams/
+_legacy/
+
+# Generated build, audit, and screenshot artifacts inside examples/
+examples/*/shots/
+examples/*/out*/
+examples/*/index.html
+examples/*/compare.png
+examples/*/check-report.json
+examples/*/resolved.json
+examples/*/*.html
+
+# Python / OS / editor artifacts
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+*.log
