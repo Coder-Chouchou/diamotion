@@ -1,244 +1,42 @@
-// Pure browser Shadow DOM audit checks and bare-redraw DOM helpers.
-// Imports ONLY from ../core/geometry.mjs (zero runtime dependencies, static named ESM only).
+// Browser Shadow DOM layout audit entry point and `window.__dgAudit` probe registration.
+// ZERO node:* imports, ZERO runtime dependencies, static named ESM only.
 import {
   boxOverlapDims,
-  overflowOutside,
   diamondEdgeOverflow,
-  getSvgBBox,
+  overflowOutside,
   segHitsBox,
 } from '../core/geometry.mjs';
+import {
+  computeSvgInv,
+  createAuditContext,
+  ellipseEdgeOverflow,
+  pushFinding,
+  resolveBBox,
+  resolveHidden,
+  resolveTexts,
+  segBoxClipLen,
+  shortTxt,
+  waitTwoFrames,
+} from './dom-helpers.mjs';
+import { DOM_REDLINE_CHECKS } from './dom-redlines.mjs';
+import {
+  exportCleanSvgInDom,
+  measureBareRedrawRect,
+  measurePageHeight,
+  normalizeComputedColor,
+  prepareBareRedraw,
+} from './svg-export.mjs';
 
-function ellipseEdgeOverflow(inner, outer) {
-  let over = overflowOutside(inner, outer);
-  let exceeded = over > 2;
-  if (outer.w > 0 && outer.h > 0) {
-    const cx = outer.x + outer.w / 2;
-    const cy = outer.y + outer.h / 2;
-    const rx = outer.w / 2;
-    const ry = outer.h / 2;
-    const corners = [
-      [inner.x, inner.y],
-      [inner.x + inner.w, inner.y],
-      [inner.x, inner.y + inner.h],
-      [inner.x + inner.w, inner.y + inner.h],
-    ];
-    for (const [px, py] of corners) {
-      const nx = (px - cx) / rx;
-      const ny = (py - cy) / ry;
-      const q = nx * nx + ny * ny;
-      if (q > 1.05) {
-        exceeded = true;
-        const dist = Math.hypot(px - cx, py - cy) * (1 - 1 / Math.sqrt(q));
-        if (dist > over) over = dist;
-      }
-    }
-  }
-  return { over: Math.max(over, 0), exceeded };
-}
+export {
+  createAuditContext,
+  exportCleanSvgInDom,
+  measureBareRedrawRect,
+  measurePageHeight,
+  normalizeComputedColor,
+  prepareBareRedraw,
+};
 
-function segBoxClipLen(ax, ay, bx, by, rect, margin = 0) {
-  const rx0 = rect.x - margin;
-  const ry0 = rect.y - margin;
-  const rx1 = rect.x + rect.w + margin;
-  const ry1 = rect.y + rect.h + margin;
-  let t0 = 0;
-  let t1 = 1;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const clip = (p, q) => {
-    if (Math.abs(p) < 1e-9) return q >= 0;
-    const t = q / p;
-    if (p < 0) {
-      if (t > t1) return false;
-      if (t > t0) t0 = t;
-    } else {
-      if (t < t0) return false;
-      if (t < t1) t1 = t;
-    }
-    return true;
-  };
-  if (
-    clip(-dx, ax - rx0) &&
-    clip(dx, rx1 - ax) &&
-    clip(-dy, ay - ry0) &&
-    clip(dy, ry1 - ay) &&
-    t0 <= t1
-  ) {
-    return Math.hypot(dx, dy) * (t1 - t0);
-  }
-  return 0;
-}
-
-function shortTxt(s) {
-  const clean = String(s || '').replace(/\s+/g, ' ').trim();
-  return clean.length > 42 ? clean.slice(0, 39) + '...' : clean;
-}
-
-function waitTwoFrames() {
-  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
-  return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-}
-
-function computeSvgInv(svg) {
-  if (!svg || typeof svg.getScreenCTM !== 'function') return null;
-  try {
-    const svgCtm = svg.getScreenCTM();
-    return svgCtm && typeof svgCtm.inverse === 'function' ? svgCtm.inverse() : null;
-  } catch {
-    return null;
-  }
-}
-
-function isHidden(el, svg) {
-  if (!el) return true;
-  let cur = el;
-  while (cur && cur !== svg) {
-    if (cur.classList && cur.classList.contains('is-hidden')) return true;
-    cur = cur.parentElement;
-  }
-  const getCS = typeof getComputedStyle === 'function' ? getComputedStyle : null;
-  const cs = getCS ? getCS(el) : null;
-  if (cs) {
-    if (cs.display === 'none' || cs.visibility === 'hidden') return true;
-    const op = parseFloat(cs.opacity);
-    if (!Number.isNaN(op) && op <= 0.001) return true;
-  }
-  return false;
-}
-
-function isDimmed(el, svg) {
-  let cur = el;
-  while (cur && cur !== svg) {
-    if (cur.classList && cur.classList.contains('is-dim')) return true;
-    cur = cur.parentElement;
-  }
-  return false;
-}
-
-function pushFinding(ctx, severity, key, message, metric = 0) {
-  if (typeof ctx.push === 'function') {
-    ctx.push(severity, key, message, metric);
-  } else {
-    ctx.findings.push({ severity, key, message, metric });
-  }
-}
-
-function resolveBBox(ctx, el) {
-  if (typeof ctx.svgBBox === 'function') return ctx.svgBBox(el);
-  return getSvgBBox(ctx.svg, ctx.svgInv || null, el);
-}
-
-function resolveHidden(ctx, el) {
-  if (typeof ctx.isHidden === 'function') return ctx.isHidden(el);
-  return isHidden(el, ctx.svg);
-}
-
-function resolveDimmed(ctx, el) {
-  if (typeof ctx.isDimmed === 'function') return ctx.isDimmed(el);
-  return isDimmed(el, ctx.svg);
-}
-
-function collectVisibleTexts(ctx) {
-  const { svg } = ctx;
-  const texts = [];
-  if (!svg) return texts;
-
-  function collectText(el, kind, id, forNoteCheck) {
-    if (!el || resolveHidden(ctx, el)) return;
-    const txt = (el.textContent || '').trim();
-    if (!txt) return;
-    const box = resolveBBox(ctx, el);
-    if (!box) return;
-    texts.push({
-      el,
-      box,
-      kind,
-      id,
-      text: txt,
-      dimmed: resolveDimmed(ctx, el),
-      forNoteCheck,
-    });
-  }
-
-  for (const el of svg.querySelectorAll('.node .lbl')) {
-    const pNode = el.closest('.node');
-    collectText(el, 'node', pNode?.getAttribute('data-id') || '?', true);
-  }
-  for (const el of svg.querySelectorAll('.group .glbl')) {
-    const pGrp = el.closest('.group');
-    collectText(el, 'group', pGrp?.getAttribute('data-id') || '?', true);
-  }
-  for (const el of svg.querySelectorAll('.link .llbl')) {
-    const pLnk = el.closest('.link');
-    collectText(el, 'link', pLnk?.getAttribute('data-id') || '?', true);
-  }
-  for (const el of svg.querySelectorAll('.label')) {
-    const pEl = el.closest('[data-id]');
-    collectText(el, 'label', pEl?.getAttribute('data-id') || '?', true);
-  }
-  for (const el of svg.querySelectorAll('.wave .wave-rail-lbl, .wave .wave-lbl')) {
-    const pWave = el.closest('.wave');
-    collectText(el, 'wave', pWave?.getAttribute('data-id') || '?', true);
-  }
-  let tokIdx = 0;
-  for (const el of svg.querySelectorAll('.token text')) {
-    const txt = (el.textContent || '').trim();
-    collectText(el, 'token', txt ? 'token:' + shortTxt(txt) : 'token#' + (++tokIdx), false);
-  }
-  let bdIdx = 0;
-  for (const el of svg.querySelectorAll('.badge text')) {
-    const pBd = el.closest('.badge');
-    const txt = (el.textContent || '').trim();
-    const at = pBd?.getAttribute('data-at') || '';
-    collectText(el, 'badge', at ? `${at}#${txt || (++bdIdx)}` : 'badge#' + (++bdIdx), true);
-  }
-  return texts;
-}
-
-function resolveTexts(ctx) {
-  if (typeof ctx.getTexts === 'function') return ctx.getTexts();
-  if (!ctx.texts) ctx.texts = collectVisibleTexts(ctx);
-  return ctx.texts;
-}
-
-/**
- * Create a mutable execution context shared across DOM_AUDIT_CHECKS for one step.
- */
-export function createAuditContext(root, stepIdx = 0, findings = []) {
-  const ctx = {
-    root,
-    stepIdx,
-    findings,
-    svg: null,
-    vb: null,
-    svgInv: null,
-    texts: null,
-    stop: false,
-    push(severity, key, message, metric = 0) {
-      findings.push({ severity, key, message, metric });
-    },
-    svgBBox(el) {
-      return getSvgBBox(ctx.svg, ctx.svgInv, el);
-    },
-    isHidden(el) {
-      return isHidden(el, ctx.svg);
-    },
-    isDimmed(el) {
-      return isDimmed(el, ctx.svg);
-    },
-    getTexts() {
-      if (!ctx.texts) ctx.texts = collectVisibleTexts(ctx);
-      return ctx.texts;
-    },
-  };
-  return ctx;
-}
-
-/**
- * Ordered Shadow DOM layout checks executed per step.
- * Structural checks set `ctx.stop = true` when SVG geometry cannot be inspected further.
- */
-export const DOM_AUDIT_CHECKS = [
+const BASE_DOM_CHECKS = [
   // 1. Player .err visible
   {
     id: 'player-err',
@@ -315,7 +113,7 @@ export const DOM_AUDIT_CHECKS = [
     },
   },
 
-  // 4. Actual text overflow inside nodes (real SVG shape bbox: chip .solid, diamond, circle/xor ellipse, rotated vertical labels)
+  // 4. Actual text overflow inside nodes (chip .solid, diamond, circle/xor ellipse, rotated vertical labels)
   {
     id: 'node-text-overflow',
     run(ctx) {
@@ -324,7 +122,6 @@ export const DOM_AUDIT_CHECKS = [
       for (const node of svg.querySelectorAll('.node')) {
         if (resolveHidden(ctx, node)) continue;
         const cls = node.classList;
-        // Labels sit outside or are absent for brace / dot shapes.
         if (cls && (cls.contains('s-brace') || cls.contains('s-dot'))) continue;
         const id = node.getAttribute('data-id') || '?';
         const lbl = node.querySelector('.lbl');
@@ -398,7 +195,6 @@ export const DOM_AUDIT_CHECKS = [
         const fBox = resolveBBox(ctx, frame);
         const gBox = resolveBBox(ctx, glbl);
         if (!fBox || !gBox) continue;
-        // Geometric outside-label guard: top-outside sits strictly above frame, bottom-outside strictly below.
         if (gBox.y + gBox.h <= fBox.y + 1 || gBox.y >= fBox.y + fBox.h - 1) continue;
         const over = overflowOutside(gBox, fBox);
         if (over > 3) {
@@ -513,7 +309,6 @@ export const DOM_AUDIT_CHECKS = [
 
         for (const t of targets) {
           if (anchorId && t.id === anchorId) continue;
-          // Fallback when data-at is absent: skip if anchor tip (x2, y2) lands on this text box itself.
           if (
             !anchorId &&
             x2 >= t.box.x - 2 && x2 <= t.box.x + t.box.w + 2 &&
@@ -618,6 +413,9 @@ export const DOM_AUDIT_CHECKS = [
           checkClip(part, 'wave', id);
         }
       }
+      for (const part of svg.querySelectorAll('.L-wave-grid .wave-grid, .L-wave-grid .wave-tick')) {
+        checkClip(part, 'wave-grid', 'grid');
+      }
       let tkClipIdx = 0;
       for (const tk of svg.querySelectorAll('.token')) {
         if (resolveHidden(ctx, tk)) continue;
@@ -657,6 +455,15 @@ export const DOM_AUDIT_CHECKS = [
       }
     },
   },
+];
+
+/**
+ * Ordered Shadow DOM layout checks executed per step.
+ * Structural checks set `ctx.stop = true` when SVG geometry cannot be inspected further.
+ */
+export const DOM_AUDIT_CHECKS = [
+  ...BASE_DOM_CHECKS,
+  ...DOM_REDLINE_CHECKS,
 ];
 
 /**
@@ -701,83 +508,10 @@ export async function auditStepInDom(si = 0, stepIdx = 0) {
   return { findings };
 }
 
-/**
- * Measure rendered page height for beyond-viewport screenshot capture.
- */
-export function measurePageHeight() {
-  const p = document.querySelector('.page') || document.body;
-  const r = p.getBoundingClientRect();
-  return Math.ceil(Math.max(r.bottom + 20, document.documentElement.scrollHeight));
-}
-
-/**
- * Prepare a crisp bare-diagram paper view (chrome="none", still, step 0) for redraw capture.
- * Mutates page chrome in-place — call strictly after all theme/scene/step audits complete.
- */
-export async function prepareBareRedraw() {
-  const cls = String(document.body.className || '')
-    .replace(/\bdg-theme-\S+/g, '')
-    .replace(/\bdg-still\b/g, '')
-    .trim();
-  document.body.className = (cls ? cls + ' ' : '') + 'dg-still dg-theme-paper';
-  if (document.body.classList) document.body.classList.add('dg-still');
-  if (typeof getComputedStyle === 'function') void getComputedStyle(document.body).backgroundColor;
-  const bar = document.querySelector('.bar');
-  if (bar) bar.style.display = 'none';
-  document.documentElement.style.margin = '0';
-  document.documentElement.style.padding = '0';
-  document.body.style.margin = '0';
-  document.body.style.padding = '0';
-  document.body.style.minHeight = '0';
-  document.body.style.background = '#ffffff';
-  const page = document.querySelector('.page');
-  if (page) {
-    page.style.maxWidth = 'none';
-    page.style.margin = '0';
-    page.style.padding = '0';
-  }
-  const p = document.querySelector('dg-player');
-  if (!p || !p.shadowRoot) return null;
-  p.setAttribute('chrome', 'none');
-  p.setAttribute('still', '');
-  p.style.setProperty('--dg-max-h', 'none');
-  if (typeof p.resetZoom === 'function') p.resetZoom();
-  if (typeof p.goto === 'function') p.goto(0, 0);
-  const stage = p.shadowRoot.querySelector('.stage');
-  if (stage) stage.style.padding = '0';
-  const svg = p.shadowRoot.querySelector('svg.dg');
-  if (!svg) return null;
-  if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  await waitTwoFrames();
-  const vbb = svg.viewBox && svg.viewBox.baseVal;
-  if (!vbb || !(vbb.width > 0) || !(vbb.height > 0)) return null;
-  const maxW = 1200;
-  const maxH = 1600;
-  const scale = Math.min(maxW / vbb.width, maxH / vbb.height);
-  const targetW = Math.max(100, Math.round(vbb.width * scale));
-  const targetH = Math.max(100, Math.round(vbb.height * scale));
-  svg.style.width = targetW + 'px';
-  svg.style.height = targetH + 'px';
-  svg.style.maxHeight = 'none';
-  svg.style.margin = '0';
-  await waitTwoFrames();
-  const rect = svg.getBoundingClientRect();
-  return { targetW, targetH, x: rect.x, y: rect.y, w: rect.width, h: rect.height };
-}
-
-/**
- * Measure the current rendered bounding rect of svg.dg after viewport resize.
- */
-export function measureBareRedrawRect() {
-  const svg = document.querySelector('dg-player')?.shadowRoot?.querySelector('svg.dg');
-  if (!svg) return null;
-  const r = svg.getBoundingClientRect();
-  return { x: r.x, y: r.y, width: r.width, height: r.height };
-}
-
 if (typeof globalThis !== 'undefined' && typeof globalThis.window !== 'undefined') {
   globalThis.__dgAudit = {
     auditStep: auditStepInDom,
+    exportCleanSvg: exportCleanSvgInDom,
     prepareBareRedraw,
     measureBareRedrawRect,
     measurePageHeight,

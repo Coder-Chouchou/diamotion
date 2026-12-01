@@ -8,7 +8,8 @@ import vm from 'node:vm';
 import {
   SIDES, LABEL_SIDES, SHAPES, ORIENTS, GROUP_BORDERS, GROUP_FILLS,
   GROUP_LABEL_POS, VERTICAL_DIRS, WAVE_SEG_TYPES, MARKS, TOKEN_TONES, BADGE_CORNERS, SCENE_TRAILS,
-  LINK_STYLES, LINK_Z_LAYERS, LAYOUT_ENGINES, LAYOUT_DIRS, LAYOUT_ROUTING,
+  LINK_STYLES, LINK_Z_LAYERS, LAYOUT_ENGINES, AUTO_LAYOUT_ENGINES, GV_ENGINES, GV_SPLINES,
+  LAYOUT_DIRS, LAYOUT_ROUTING,
   LAYOUT_WRAPPING, LAYER_CONSTRAINTS, ELEMENT_TYPES,
   FORBIDDEN_STYLE_KEYS, NON_VERBATIM_TAG_RE, BUDGET, OVERLAY_BUDGET,
   isFinNum, clamp, round1, arr, escHtml,
@@ -32,9 +33,19 @@ import {
   curveBeziers, sampleCurvePts, pathD, trimPathD, offsetPts,
   dedupePoints, polylineLength, polylinePointAndNormal,
   pointAtArcDist, distPointToSegment, distPointToPolyline,
+  translateSvgPath, parseSvgPathPolylines,
+  parseCubicBezierSegments, trimBezierPathD, shiftSvgPathD,
 } from '../src/core/geometry.mjs';
 
 import { validateDiagramRuntime } from '../src/core/validate.mjs';
+import {
+  parseWaveTokens,
+  waveTotalCycles,
+  computeUniformCycleWidth,
+  resolveWaveCycleValue,
+  resolveWaveAnchorPoint,
+  buildWaveTimingLinkGeometry,
+} from '../src/core/wave.mjs';
 import { bundleEsm } from '../src/adapters/esm-bundle.mjs';
 import { parseCliArgs } from '../src/adapters/cli.mjs';
 import { ROOT, listThemes, loadDiagram, loadRawDiagram, resolveSourceText, inlineOriginalImage } from '../src/adapters/fs-loader.mjs';
@@ -913,8 +924,9 @@ test('esm-bundle: bundles real src/core/* graph cleanly into pure sandbox with z
   withTempDir(dir => {
     const coreCopyDir = path.join(dir, 'core');
     fs.mkdirSync(coreCopyDir, { recursive: true });
-    for (const file of ['model.mjs', 'text.mjs', 'geometry.mjs', 'validate.mjs']) {
-      fs.copyFileSync(path.join(ROOT, 'src', 'core', file), path.join(coreCopyDir, file));
+    const srcCoreDir = path.join(ROOT, 'src', 'core');
+    for (const file of fs.readdirSync(srcCoreDir).filter(f => f.endsWith('.mjs'))) {
+      fs.copyFileSync(path.join(srcCoreDir, file), path.join(coreCopyDir, file));
     }
     const entry = path.join(dir, 'core-entry.mjs');
     fs.writeFileSync(
@@ -1234,4 +1246,184 @@ test('validate & schema: staticOnly mode and P0 fields (trail, visited, token to
   assert.ok(errsP2.some(e => e.includes('trace 包含无效条目')));
   assert.ok(errsP2.some(e => e.includes('不存在的 id: missingLink')));
   assert.equal(schema.$defs.step.properties.trace.$ref, '#/$defs/flowList');
+
+  // v3.7 core helpers: grid/sequence layout modes, translateSvgPath, parseSvgPathPolylines, group.contour & auto-wave validation
+  assert.equal(getLayoutMode({ layout: 'grid' }), 'grid');
+  assert.equal(getLayoutMode({ layout: { engine: 'sequence' } }), 'sequence');
+  assert.equal(needsLayout({ layout: 'grid' }), true);
+  assert.equal(needsLayout({ layout: { engine: 'sequence' } }), true);
+
+  const rawPath = 'M10 20 L50 20 A6 6 0 0 1 56 26 L56 60 Z';
+  const shiftedPath = translateSvgPath(rawPath, 5, -10);
+  assert.equal(shiftedPath, 'M15 10 L55 10 A6 6 0 0 1 61 16 L61 50 Z');
+
+  const parsedPolys = parseSvgPathPolylines(shiftedPath, 4);
+  assert.equal(parsedPolys.length, 1);
+  assert.ok(parsedPolys[0].length >= 6);
+  assert.deepEqual(parsedPolys[0][0], [15, 10]);
+  assert.deepEqual(parsedPolys[0][parsedPolys[0].length - 1], [15, 10]);
+
+  const validContourAndWave = {
+    layout: 'grid',
+    elements: [
+      { id: 'n1', type: 'node', label: 'A', row: 0, col: 0 },
+      { id: 'w1', type: 'wave', row: 1, segments: [{ type: 'clk', w: 80 }] },
+      { id: 'g1', type: 'group', contains: ['n1'], contour: rawPath },
+    ],
+    scenes: [{ id: 'main', steps: [{ title: 'S1', say: 'Ok' }] }],
+  };
+  assert.deepEqual(validateDiagramRuntime(validContourAndWave), []);
+  const badContour = structuredClone(validContourAndWave);
+  badContour.elements[2].contour = '   ';
+  assert.ok(validateDiagramRuntime(badContour).some(e => e.includes('contour 必须是非空字符串')));
+
+  // Smoothstep rounded orthogonal corners (`cornerRadius > 0`): emits Q fillets on >10px 90° bends, keeps endpoints exact
+  const orthoPts = [[10, 20], [10, 80], [90, 80]];
+  const roundedD = pathD(orthoPts, false, 6);
+  assert.ok(roundedD.includes(' Q10 80 16 80 '), `expected 6px Q fillet at (10,80), got ${roundedD}`);
+  assert.ok(roundedD.startsWith('M10 20 ') && roundedD.endsWith(' L90 80'));
+  assert.equal(pathD([[0, 0], [0, 6], [20, 6]], false, 6).includes('Q'), false, 'segments <= 10px stay sharp');
+});
+
+test('graphviz & native cubic-Bezier helpers: model constants, parseCubicBezierSegments, trimBezierPathD, shiftSvgPathD, and link.path validation', () => {
+  assert.ok(LAYOUT_ENGINES.has('graphviz'));
+  assert.ok(AUTO_LAYOUT_ENGINES.has('graphviz'));
+  assert.ok(GV_ENGINES.has('dot') && GV_ENGINES.has('neato') && GV_ENGINES.has('circo') && GV_ENGINES.has('fdp'));
+  assert.ok(GV_SPLINES.has('spline') && GV_SPLINES.has('curved') && GV_SPLINES.has('ortho'));
+  assert.equal(getLayoutMode({ layout: 'graphviz' }), 'graphviz');
+  assert.equal(getLayoutMode({ layout: { engine: 'graphviz', splines: 'spline' } }), 'graphviz');
+  assert.equal(needsLayout({ layout: 'graphviz' }), true);
+
+  // Single and multi-segment cubic Bezier parsing + De Casteljau arc-length trimming
+  const rawBezier = 'M 0 100 C 40 20 120 20 160 100 C 200 180 260 180 300 100';
+  const segs = parseCubicBezierSegments(rawBezier);
+  assert.equal(segs.length, 2);
+  assert.deepEqual(segs[0].p0, [0, 100]);
+  assert.deepEqual(segs[1].p3, [300, 100]);
+
+  const trimmed = trimBezierPathD(rawBezier, 12, 14);
+  const trimSegs = parseCubicBezierSegments(trimmed);
+  assert.equal(trimSegs.length, 2, 'gentle endpoint trims keep both cubic spans intact');
+  const startShift = Math.hypot(trimSegs[0].p0[0] - 0, trimSegs[0].p0[1] - 100);
+  const endShift = Math.hypot(trimSegs[1].p3[0] - 300, trimSegs[1].p3[1] - 100);
+  assert.ok(startShift > 9 && startShift < 15, `expected ~12px start trim, got ${startShift}`);
+  assert.ok(endShift > 11 && endShift < 17, `expected ~14px end trim, got ${endShift}`);
+
+  // Shifting cubic Bezier SVG path
+  const shifted = shiftSvgPathD('M 10 20 C 30 40 50 60 70 80', 5, -10);
+  assert.equal(shifted, 'M15 10 C35 30 55 50 75 70');
+
+  // Runtime validation + JSON schema alignment for link.path & graphviz options
+  const validPathDiag = {
+    layout: 'graphviz',
+    elements: [
+      { id: 's0', type: 'node', label: 'IDLE', layer: 'FIRST' },
+      { id: 's1', type: 'node', label: 'RUN' },
+      { id: 'e01', type: 'link', from: 's0', to: 's1', path: 'M 20 40 C 60 10 100 10 140 40' },
+    ],
+    scenes: [{ id: 'main', steps: [{ title: 'FSM', say: 'Transition' }] }],
+  };
+  assert.deepEqual(validateDiagramRuntime(validPathDiag), []);
+
+  const badPathDiag = structuredClone(validPathDiag);
+  badPathDiag.elements[2].path = '   ';
+  assert.ok(validateDiagramRuntime(badPathDiag).some(e => e.includes('path 必须是非空 SVG 路径字符串')));
+
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schema', 'diagram.schema.json'), 'utf8'));
+  assert.ok(schema.properties.layout.oneOf[1].enum.includes('graphviz'));
+  for (const k of ['splines', 'gvEngine', 'concentrate']) {
+    assert.ok(Object.hasOwn(schema.properties.layout.oneOf[2].properties, k), `schema missing layout.${k}`);
+  }
+  assert.ok(Object.hasOwn(schema.$defs.element.properties, 'layer'));
+  assert.ok(Object.hasOwn(schema.$defs.element.properties, 'path'));
+});
+
+test('WaveDrom core: parseWaveTokens, parseEndpoint @cycle/node specs, waveBox ticks, and validateDiagramRuntime', () => {
+  // 1. parseEndpoint backward parity (exact 3 keys without @) + @cycle / @nodeChar / :top|bottom|mid
+  assert.deepEqual(parseEndpoint('nic.bottom:0.25'), { id: 'nic', side: 'bottom', at: 0.25 });
+  assert.deepEqual(parseEndpoint('w_arready@2'), { id: 'w_arready', side: null, at: null, cycle: 2 });
+  assert.deepEqual(parseEndpoint('w_rready@4.5:top'), { id: 'w_rready', side: 'top', at: null, cycle: 4.5 });
+  assert.deepEqual(parseEndpoint('w_rready.bottom@3'), { id: 'w_rready', side: 'bottom', at: null, cycle: 3 });
+  assert.deepEqual(parseEndpoint('w_clk@a'), { id: 'w_clk', side: null, at: null, cycle: 'a' });
+  assert.equal(Number.isNaN(parseEndpoint('w_clk@').cycle), true);
+  assert.equal(Number.isNaN(parseEndpoint('w_clk@-1').cycle), true);
+  assert.equal(Number.isNaN(parseEndpoint('w_clk@2:').cycle), true);
+
+  // 2. parseWaveTokens: dot continuation for clocks vs data vs levels, period & phase
+  const clkToks = parseWaveTokens('P...', [], 1, 0);
+  assert.equal(clkToks.length, 1);
+  assert.equal(clkToks[0].kind, 'clk');
+  assert.equal(clkToks[0].pulses, 4);
+  assert.equal(clkToks[0].posedge, true);
+  assert.equal(clkToks[0].arrowEdge, true);
+  assert.equal(clkToks[0].spanCycles, 4);
+
+  const busToks = parseWaveTokens('=.45z|', ['Addr0', 'Beat1', 'SLVERR'], 1, 0);
+  assert.equal(busToks.length, 5);
+  assert.equal(busToks[0].spanCycles, 2);
+  assert.equal(busToks[0].label, 'Addr0');
+  assert.equal(busToks[1].slotCode, 4);
+  assert.equal(busToks[1].label, 'Beat1');
+  assert.equal(busToks[2].slotCode, 5);
+  assert.equal(busToks[2].label, 'SLVERR');
+  assert.equal(busToks[3].kind, 'z');
+  assert.equal(busToks[4].kind, 'gap');
+
+  // 3. waveTotalCycles, computeUniformCycleWidth, waveBox with ticks, and node-char anchor resolution
+  const wEl = { id: 'w1', type: 'wave', x: 100, y: 50, wave: '=.01', data: ['0x4000_BurstLen4'], nodes: '.a.b', ticks: true };
+  assert.equal(waveTotalCycles(wEl), 4);
+  const cw = computeUniformCycleWidth([wEl], 16);
+  assert.ok(cw >= 80);
+  wEl.cycleW = cw;
+  const tb = waveTrackBox(wEl, 16);
+  const fb = waveBox(wEl, 16);
+  assert.equal(tb.w, round1(4 * cw));
+  assert.equal(fb.y, 30, 'ticks:true reserves 20px ruler band above track.y=50');
+  assert.equal(resolveWaveCycleValue(wEl, 'a'), 1.5, "dot-position node 'a' resolves to center of cycle 1");
+  assert.equal(resolveWaveCycleValue(wEl, 'b'), 3, "transition-position node 'b' resolves to boundary 3");
+
+  const ptTop = resolveWaveAnchorPoint(wEl, parseEndpoint('w1@2:top'), null, 16);
+  assert.equal(ptTop[0], round1(100 + 2 * cw));
+  assert.ok(ptTop[1] < 55);
+
+  const wEl2 = { id: 'w2', type: 'wave', x: 100, y: 110, wave: '0..1', cycleW: cw };
+  const sCurve = buildWaveTimingLinkGeometry({ id: 'e1' }, wEl, parseEndpoint('w1@b'), wEl2, parseEndpoint('w2@3'), { allWaves: [wEl, wEl2] });
+  assert.ok(sCurve.path.startsWith('M ') && sCurve.path.includes(' C '));
+
+  // 4. Runtime validation + JSON schema wave fields
+  const validWaveDiag = {
+    layout: 'grid',
+    elements: [
+      { id: 'w_clk', type: 'wave', wave: 'P...', ticks: true },
+      { id: 'w_dat', type: 'wave', wave: '=.5.', data: ['B0', 'ERR'] },
+      { id: 'e_cd', type: 'link', from: 'w_clk@1', to: 'w_dat@2' },
+    ],
+    scenes: [{ id: 'main', steps: [{ title: 'Wave', say: 'WaveDrom timing' }] }],
+  };
+  assert.deepEqual(validateDiagramRuntime(validWaveDiag), []);
+
+  const badWaveDiag = structuredClone(validWaveDiag);
+  badWaveDiag.elements[0].wave = 'P?';
+  badWaveDiag.elements[2].from = 'w_clk';
+  const rErrs = validateDiagramRuntime(badWaveDiag);
+  assert.ok(rErrs.some(e => e.includes('WaveDrom 字符序列')));
+  assert.ok(rErrs.some(e => e.includes('@<cycle>')));
+
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schema', 'diagram.schema.json'), 'utf8'));
+  for (const k of ['wave', 'data', 'period', 'phase', 'ticks', 'tickStart', 'nodes', 'cycleW']) {
+    assert.ok(Object.hasOwn(schema.$defs.element.properties, k), `schema missing element.${k}`);
+  }
+
+  // 5. '|' gap token never swallows trailing '.' — trailing '.' continues the pre-gap signal state
+  const gapToks = parseWaveTokens('0.|..1');
+  const gapEntry = gapToks.find(t => t.kind === 'gap');
+  assert.ok(gapEntry, 'expected gap token');
+  assert.equal(gapEntry.t0, 2);
+  assert.equal(gapEntry.t1, 3, "'|' gap stays strictly 1 cycle wide even when followed by '..'");
+  const postGapLow = gapToks.find(t => t.t0 === 3);
+  assert.ok(postGapLow && postGapLow.kind === 'level' && postGapLow.level === 'low' && postGapLow.t1 === 5);
+
+  // 6. Explicit [cx, cy] point `group.labelPos` resolves centered bounding box
+  const ptGb = groupLabelBox({ id: 'g1', type: 'group', x: 50, y: 50, w: 200, h: 100, label: 'Recovery_Hub', labelPos: [320, 95] }, 16);
+  assert.ok(ptGb && Math.abs((ptGb.x + ptGb.w / 2) - 320) < 0.5 && Math.abs((ptGb.y + ptGb.h / 2) - 95) < 0.5);
 });

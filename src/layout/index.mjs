@@ -1,9 +1,13 @@
 // Pluggable layout engine registry and entry point.
-// Built-ins ('faithful', 'manual', 'elk') are registered by default; 'elk' loads elkjs lazily.
+// Built-ins ('faithful', 'manual', 'elk', 'grid', 'sequence', 'graphviz') are registered by default;
+// ONLY 'elk' loads elkjs lazily on demand, and ONLY 'graphviz' loads @viz-js/viz lazily on demand.
 import { getLayoutMode, needsLayout } from '../core/model.mjs';
 import { layoutFaithful } from './engines/faithful.mjs';
 import { layoutManual } from './engines/manual.mjs';
 import { layoutElk } from './engines/elk.mjs';
+import { layoutGrid } from './engines/grid.mjs';
+import { layoutSequence } from './engines/sequence.mjs';
+import { layoutGraphviz } from './engines/graphviz.mjs';
 
 export { getLayoutMode, needsLayout };
 
@@ -30,6 +34,9 @@ export function listLayoutEngines() {
 registerLayoutEngine('faithful', layoutFaithful);
 registerLayoutEngine('manual', layoutManual);
 registerLayoutEngine('elk', layoutElk);
+registerLayoutEngine('grid', layoutGrid);
+registerLayoutEngine('sequence', layoutSequence);
+registerLayoutEngine('graphviz', layoutGraphviz);
 
 function resolveEngineName(d) {
   if (typeof d.layout === 'string') return d.layout;

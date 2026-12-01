@@ -1,0 +1,133 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "text-8port-pod-switch",
+  "title": "8 端口双平面交换与虚拟 Pod 切分",
+  "source": "纯文本规格输入 · 双平面冗余与多租户隔离",
+  "summary": "4 颗加速器双口接入 8 口物理交换机，横向切分双转发平面，纵向隔离双虚拟 Pod。",
+  "prompt": "4 颗加速器（Acc 0..Acc 3），每颗具备双端口（Port A 与 Port B），接入一台 8 端口物理交换机（8-Port Physical Switch，含 P0..P7）：物理交换机内部横向切分为两个独立交换平面 Switch 1（承接全部 Port A 端口 P0/P2/P4/P6）与 Switch 2（承接全部 Port B 端口 P1/P3/P5/P7）；同时全网纵向切分为两个租户隔离域 Virtual Pod 1（包含 Acc 0、Acc 1 及其对应交换端口 P0..P3）与 Virtual Pod 2（包含 Acc 2、Acc 3 及其对应交换端口 P4..P7）。",
+  "sourceItems": [
+    "Acc 0",
+    "Acc 1",
+    "Acc 2",
+    "Acc 3",
+    "Port A",
+    "Port B",
+    "8-Port Physical Switch",
+    "Switch 1",
+    "Switch 2",
+    "Virtual Pod 1",
+    "Virtual Pod 2",
+    "P0",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 56,
+    "rowGap": 68,
+    "uniformCols": true,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "pod1": { "slot": 1, "name": "Virtual Pod 1" },
+    "pod2": { "slot": 2, "name": "Virtual Pod 2" },
+    "sw1": { "slot": 3, "name": "Switch 1 (Port A)" },
+    "sw2": { "slot": 5, "name": "Switch 2 (Port B)" },
+    "phys": { "slot": "neutral", "name": "8-Port Physical Switch", "legend": false }
+  },
+  "glossary": {
+    "8-Port Physical Switch": "单台 8 端口物理交换芯片，逻辑切分为两个独立转发平面",
+    "Switch 1": "第一逻辑交换平面，专职转发所有加速器的 Port A 流量",
+    "Switch 2": "第二逻辑交换平面，专职转发所有加速器的 Port B 流量",
+    "Virtual Pod 1": "一号虚拟集群隔离域，仅允许 Acc 0 与 Acc 1 之间互通",
+    "Virtual Pod 2": "二号虚拟集群隔离域，仅允许 Acc 2 与 Acc 3 之间互通"
+  },
+  "elements": [
+    { "id": "acc0", "type": "node", "shape": "chip", "kind": "pod1", "label": "Acc 0", "sub": "Port A · Port B", "row": 0, "col": 0 },
+    { "id": "acc1", "type": "node", "shape": "chip", "kind": "pod1", "label": "Acc 1", "sub": "Port A · Port B", "row": 0, "col": 1 },
+    { "id": "acc2", "type": "node", "shape": "chip", "kind": "pod2", "label": "Acc 2", "sub": "Port A · Port B", "row": 0, "col": 2 },
+    { "id": "acc3", "type": "node", "shape": "chip", "kind": "pod2", "label": "Acc 3", "sub": "Port A · Port B", "row": 0, "col": 3 },
+
+    { "id": "p0", "type": "node", "shape": "round", "kind": "sw1", "label": "P0", "sub": "Port A", "row": 1, "col": 0 },
+    { "id": "p2", "type": "node", "shape": "round", "kind": "sw1", "label": "P2", "sub": "Port A", "row": 1, "col": 1 },
+    { "id": "p4", "type": "node", "shape": "round", "kind": "sw1", "label": "P4", "sub": "Port A", "row": 1, "col": 2 },
+    { "id": "p6", "type": "node", "shape": "round", "kind": "sw1", "label": "P6", "sub": "Port A", "row": 1, "col": 3 },
+
+    { "id": "p1", "type": "node", "shape": "round", "kind": "sw2", "label": "P1", "sub": "Port B", "row": 2, "col": 0 },
+    { "id": "p3", "type": "node", "shape": "round", "kind": "sw2", "label": "P3", "sub": "Port B", "row": 2, "col": 1 },
+    { "id": "p5", "type": "node", "shape": "round", "kind": "sw2", "label": "P5", "sub": "Port B", "row": 2, "col": 2 },
+    { "id": "p7", "type": "node", "shape": "round", "kind": "sw2", "label": "P7", "sub": "Port B", "row": 2, "col": 3 },
+
+    { "id": "gSw1", "type": "group", "kind": "sw1", "border": "solid", "fill": "tint", "label": "Switch 1 (Port A)", "labelPos": "top-left", "contains": ["p0", "p2", "p4", "p6"] },
+    { "id": "gSw2", "type": "group", "kind": "sw2", "border": "solid", "fill": "tint", "label": "Switch 2 (Port B)", "labelPos": "bottom-left", "contains": ["p1", "p3", "p5", "p7"] },
+    { "id": "gPhys", "type": "group", "kind": "phys", "border": "solid", "label": "8-Port Physical Switch", "labelPos": "bottom-outside", "contains": ["gSw1", "gSw2"] },
+
+    { "id": "gPod1", "type": "group", "kind": "pod1", "overlay": true, "border": "dashed", "label": "Virtual Pod 1", "labelPos": "top-outside", "contains": ["acc0", "acc1", "p0", "p1", "p2", "p3"] },
+    { "id": "gPod2", "type": "group", "kind": "pod2", "overlay": true, "border": "dashed", "label": "Virtual Pod 2", "labelPos": "top-outside", "contains": ["acc2", "acc3", "p4", "p5", "p6", "p7"] },
+
+    { "id": "l0a", "type": "link", "kind": "sw1", "from": "acc0.bottom:0.35", "to": "p0.top:0.5", "arrow": "both", "label": "Port A", "labelBg": true },
+    { "id": "l1a", "type": "link", "kind": "sw1", "from": "acc1.bottom:0.35", "to": "p2.top:0.5", "arrow": "both" },
+    { "id": "l2a", "type": "link", "kind": "sw1", "from": "acc2.bottom:0.35", "to": "p4.top:0.5", "arrow": "both" },
+    { "id": "l3a", "type": "link", "kind": "sw1", "from": "acc3.bottom:0.35", "to": "p6.top:0.5", "arrow": "both" },
+
+    { "id": "l0b", "type": "link", "kind": "sw2", "from": "acc0.bottom:0.72", "to": "p1.top:0.5", "arrow": "both", "dashed": true, "label": "Port B", "labelBg": true },
+    { "id": "l1b", "type": "link", "kind": "sw2", "from": "acc1.bottom:0.72", "to": "p3.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "l2b", "type": "link", "kind": "sw2", "from": "acc2.bottom:0.72", "to": "p5.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "l3b", "type": "link", "kind": "sw2", "from": "acc3.bottom:0.72", "to": "p7.top:0.5", "arrow": "both", "dashed": true },
+
+    { "id": "xf_p0_p2", "type": "link", "kind": "sw1", "from": "p0.right:0.5", "to": "p2.left:0.5", "arrow": "both" },
+    { "id": "xf_p4_p6", "type": "link", "kind": "sw1", "from": "p4.right:0.5", "to": "p6.left:0.5", "arrow": "both" },
+    { "id": "xf_p1_p3", "type": "link", "kind": "sw2", "from": "p1.right:0.5", "to": "p3.left:0.5", "arrow": "both", "dashed": true },
+    { "id": "xf_p5_p7", "type": "link", "kind": "sw2", "from": "p5.right:0.5", "to": "p7.left:0.5", "arrow": "both", "dashed": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：横纵正交切分架构",
+          "say": "4 颗加速器通过双口接入 **8 端口物理交换机**，形成双平面与双 Pod 正交矩阵。"
+        },
+        {
+          "title": "横向平面 1：Port A 专网",
+          "say": "全部加速器的 **Port A** 落入 **Switch 1**（P0/P2/P4/P6），承担主平面转发。",
+          "focus": ["gSw1", "l0a", "l1a", "l2a", "l3a"],
+          "flow": ["l0a", "l1a", "l2a", "l3a"]
+        },
+        {
+          "title": "横向平面 2：Port B 冗余面",
+          "say": "全部 **Port B** 绕开首层直达 **Switch 2**（P1/P3/P5/P7），单平面故障不中断。",
+          "focus": ["gSw2", "l0b", "l1b", "l2b", "l3b"],
+          "trace": ["l0b", "l1b", "l2b", "l3b"]
+        },
+        {
+          "title": "纵向隔离：Virtual Pod 1",
+          "say": "**Virtual Pod 1** 圈定 Acc 0 与 Acc 1，流量经 P0↔P2 闭环互通，不越界。",
+          "focus": ["gPod1"],
+          "tokens": [
+            { "via": ["l0a", "xf_p0_p2", "l1a"], "from": "acc0", "text": "Pod1", "tone": "kind", "once": true }
+          ],
+          "notes": [{ "at": "acc1", "text": "租户 1 闭环", "tone": "ok" }]
+        },
+        {
+          "title": "双域并发：Virtual Pod 2",
+          "say": "**Virtual Pod 2** 在右侧独立运行，Acc 2 经 Switch 2（P5→P7）并发直达 Acc 3。",
+          "focus": ["gPod2"],
+          "tokens": [
+            { "via": ["l2b", "xf_p5_p7", "l3b"], "from": "acc2", "text": "Pod2", "tone": "ok", "once": true }
+          ],
+          "mark": { "acc3": "ok" },
+          "notes": [{ "at": "acc3", "text": "严格零串扰", "tone": "ok" }]
+        }
+      ]
+    }
+  ]
+}

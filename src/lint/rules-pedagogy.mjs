@@ -17,7 +17,7 @@ import {
   resolveTokenChain,
 } from '../core/model.mjs';
 import { vlen, normText, normInv, normInvCompact } from '../core/text.mjs';
-import { shapePortPoint, shapeRayPoint, selfLoopPoints } from '../core/geometry.mjs';
+import { parseSvgPathPolylines, shapePortPoint, shapeRayPoint, selfLoopPoints } from '../core/geometry.mjs';
 import { prepareSource, matchQuoteInSource } from './quotes.mjs';
 
 function buildRoutesById(elements, ids, baseFontSize) {
@@ -27,6 +27,13 @@ function buildRoutesById(elements, ids, baseFontSize) {
     if (Array.isArray(e.route) && e.route.length >= 2) {
       map.set(e.id, e.route);
       continue;
+    }
+    if (typeof e.path === 'string' && e.path.trim()) {
+      const polys = parseSvgPathPolylines(e.path.trim(), 6);
+      if (polys.length && polys[0].length >= 2) {
+        map.set(e.id, polys[0]);
+        continue;
+      }
     }
     if (e.from == null || e.to == null) continue;
     const A = parseEndpoint(e.from);
@@ -79,11 +86,15 @@ export const sourceInventoryRule = {
   run(ctx) {
     const { d, hasElements } = ctx;
     if (!hasElements) return;
+    const hasPrompt = typeof d.prompt === 'string' && d.prompt.trim().length > 0;
 
     if (d.sourceItems != null) {
       if (!Array.isArray(d.sourceItems)) {
         ctx.policy('sourceItems must be an array of strings');
       } else {
+        if (hasPrompt && d.sourceItems.length === 0) {
+          ctx.policy('sourceItems must be non-empty when prompt is set');
+        }
         const poolInv = [];
         const poolNorm = [];
         const poolCompact = [];
@@ -111,6 +122,11 @@ export const sourceInventoryRule = {
               }
             }
           }
+          if (e.type === 'wave' && Array.isArray(e.data)) {
+            for (const dStr of e.data) {
+              if (dStr != null) addToPool(String(dStr));
+            }
+          }
         }
         for (const v of Object.values(ctx.kinds || {})) {
           if (v && typeof v === 'object' && v.name != null) {
@@ -134,6 +150,8 @@ export const sourceInventoryRule = {
       }
     } else if (d.original) {
       ctx.warn('sourceItems not specified (recommended when original figure is set)');
+    } else if (hasPrompt) {
+      ctx.warn('sourceItems not specified (recommended when prompt is set)');
     }
   },
 };
@@ -145,8 +163,9 @@ export const scenesAndStepsRule = {
     if (!hasElements || staticOnly) return;
 
     const hasSource = typeof sourceText === 'string' && sourceText.trim().length > 0;
+    const hasPrompt = typeof d.prompt === 'string' && d.prompt.trim().length > 0;
     const preparedSrc = hasSource ? prepareSource(sourceText) : null;
-    if (!hasSource) ctx.warn('sourceText not provided — quote verification skipped');
+    if (!hasSource && !hasPrompt) ctx.warn('sourceText not provided — quote verification skipped');
 
     if (!Array.isArray(d.scenes) || !d.scenes.length) {
       ctx.fatal('scenes: at least one scene is required');
@@ -262,6 +281,15 @@ export const scenesAndStepsRule = {
           }
           if (reg.dashed != null && typeof reg.dashed !== 'boolean') {
             ctx.fatal(`${w}: regions[${ri}].dashed must be a boolean`);
+          }
+          if (reg.t0 != null && (!isFinNum(reg.t0) || reg.t0 < 0 || reg.t0 > 1)) {
+            ctx.fatal(`${w}: regions[${ri}].t0 must be a number in 0..1`);
+          }
+          if (reg.t1 != null && (!isFinNum(reg.t1) || reg.t1 < 0 || reg.t1 > 1)) {
+            ctx.fatal(`${w}: regions[${ri}].t1 must be a number in 0..1`);
+          }
+          if (reg.t0 != null && reg.t1 != null && isFinNum(reg.t0) && isFinNum(reg.t1) && reg.t0 >= reg.t1) {
+            ctx.fatal(`${w}: regions[${ri}].t0 (${reg.t0}) must be < t1 (${reg.t1})`);
           }
           if (reg.label != null) {
             ctx.policy(`${w}: regions[${ri}].label is not supported (use step.notes instead)`);
@@ -433,7 +461,9 @@ export const scenesAndStepsRule = {
           arr(st.badges).length > 0;
         if (hasMotion) motionSteps++;
 
-        // Strict Grounding Gate (when sourceText is present)
+        // Tri-State Grounding Gate:
+        // 1. With sourceText: verify verbatim quotes & require >=50% verified quotes + non-verbatim tag
+        // 2. Without sourceText + prompt: forbid fabricating `step.quote`
         if (preparedSrc) {
           const quotes = arr(st.quote).map(q => String(q ?? '').trim()).filter(Boolean);
           let allQuotesValid = quotes.length > 0;
@@ -451,6 +481,11 @@ export const scenesAndStepsRule = {
               ctx.policy(`${w}: non-overview step requires a verbatim quote or non-verbatim tag (推断|非原文|示意|假设|通用知识)`);
             }
             if (si === 0 && allQuotesValid) mainVerifiedQuotes++;
+          }
+        } else if (hasPrompt) {
+          const quotes = arr(st.quote).map(q => String(q ?? '').trim()).filter(Boolean);
+          if (quotes.length > 0) {
+            ctx.policy(`${w}: step.quote is not allowed in prompt-only mode without sourceText`);
           }
         }
       });

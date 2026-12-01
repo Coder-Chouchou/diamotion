@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DiaMotion · 6 张地狱级纯单原型极限压测画廊 (Extreme Suite)</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f17;--card:#121826;--border:#233047;--fg:#e5edf8;--muted:#94a3b8;--accent:#38bdf8;--gold:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 28px 64px;font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg)}
+.top{max-width:1760px;margin:0 auto 28px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--border);padding-bottom:18px}
+.top h1{margin:0;font-size:24px;letter-spacing:.3px}
+.top p{margin:6px 0 0;color:var(--muted);max-width:1220px}
+.nav-links{display:flex;gap:10px;align-items:center}
+.btn-sec{color:var(--fg);background:#1a2436;border:1px solid #2d3e5a;text-decoration:none;font-weight:600;padding:7px 14px;border-radius:8px;font-size:13px}
+.btn-sec:hover{border-color:var(--accent)}
+.list{max-width:1760px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.card-hdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.card-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.card-title h2{margin:0;font-size:18px}
+.badge-num{background:#2a1f10;border:1px solid rgba(245,158,11,.45);color:var(--gold);font-weight:700;padding:2px 9px;border-radius:6px;font-family:ui-monospace,monospace}
+.badge-eng,.badge-dim,.badge-stat{background:#1a2436;border:1px solid #2d3e5a;color:#cbd5e1;padding:2px 9px;border-radius:6px;font-size:12px;font-family:ui-monospace,monospace}
+.badge-pass{background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.4);color:#4ade80;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.btn-link{color:#0b0f17;background:var(--accent);text-decoration:none;font-weight:600;padding:6px 14px;border-radius:8px;font-size:13px}
+.btn-link:hover{opacity:.92}
+.prompt{margin:12px 0 16px;padding:10px 14px;background:#0e1420;border-left:3px solid var(--gold);border-radius:6px;color:#cbd5e1;font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1100px){.pair{grid-template-columns:1fr}}
+.pane{margin:0;border-radius:10px;padding:12px;border:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
+.pane-light{background:#f8fafc;color:#0f172a}
+.pane-dark{background:#090d16;color:#e2e8f0}
+.pane figcaption{font-size:12px;font-weight:600;opacity:.82}
+.pane img{width:100%;height:auto;display:block;border-radius:6px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>DiaMotion &middot; 6 张“地狱级终极 Boss”纯单原型极限压测画廊</h1>
+    <p>6 大核心硬件原型（Graphviz FSM / ELK 异构数据面 / Grid Clos 矩阵 / 零间距位域表 / 14 轨 WaveDrom 时序 / 8 角色双场景 Sequence）单图高密度极限压测：100% 零手写坐标、100% 元素零删减、全部通过 lint + layout + Chromium DOM audit（0 errors / 0 warnings）。</p>
+  </div>
+  <div class="nav-links">
+    <a class="btn-sec" href="./stress-gallery.html">&larr; 查看 10 张综合压测画廊 (Stress 01–10)</a>
+  </div>
+</header>
+<main class="list">
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">EXTREME #01</span>
+        <h2>PCIe Gen6 PAM4 物理层与链路层联合状态机</h2>
+        <span class="badge-eng">engine: graphviz</span>
+        <span class="badge-stat">20 states &middot; 3 clusters &middot; 45 splines</span>
+        <span class="badge-dim">2371 &times; 1869 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./extreme-01-fsm-pcie6-pam4-ltssm/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>高密考点：</strong>20 个状态 + 3 个功能状态簇（Active_Run / Recovery_Hub / LowPower_Fault）+ 45 条有向迁移边（含 4 对双向独立边、3 条自环及 5 条跨全图返回 PowerOn_Reset 的长回弧），验证三次贝塞尔平行退耦与多簇标题零压线。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>extreme-01-fsm-pcie6-pam4-ltssm/diagram.svg</code>)</figcaption>
+        <img src="./extreme-01-fsm-pcie6-pam4-ltssm/diagram.svg" alt="PCIe Gen6 PAM4 LTSSM paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>extreme-01-fsm-pcie6-pam4-ltssm/diagram.midnight.svg</code>)</figcaption>
+        <img src="./extreme-01-fsm-pcie6-pam4-ltssm/diagram.midnight.svg" alt="PCIe Gen6 PAM4 LTSSM midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">EXTREME #02</span>
+        <h2>400G 智能网卡 DPU 全卸载数据面与四重交集安全域</h2>
+        <span class="badge-eng">engine: elk</span>
+        <span class="badge-stat">28 hetero modules &middot; 3 subsystems + 4 overlays &middot; 38 links</span>
+        <span class="badge-dim">2118 &times; 2751 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./extreme-02-elk-rdma-crypto-dpu/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>高密考点：</strong>28 个全形状异构硬件单元（pill / box / round / cylinder / hexagon / diamond / mux / xor / tag / chip）组成 3 大主子系统，叠加 4 个非套娃跨界正交包络域（AlwaysOn / UltraFast_1p6GHz / ZeroTrust_Crypto / ZeroCopy_CutThrough）与 38 条正交总线回环。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>extreme-02-elk-rdma-crypto-dpu/diagram.svg</code>)</figcaption>
+        <img src="./extreme-02-elk-rdma-crypto-dpu/diagram.svg" alt="400G RDMA Crypto DPU paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>extreme-02-elk-rdma-crypto-dpu/diagram.midnight.svg</code>)</figcaption>
+        <img src="./extreme-02-elk-rdma-crypto-dpu/diagram.midnight.svg" alt="400G RDMA Crypto DPU midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">EXTREME #03</span>
+        <h2>8x GPU 轨优化双平面 Clos 集群与跨层多租户隔离域</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-stat">4&times;8 matrix (23 nodes) &middot; 4 planes + 3 overlays &middot; 44 links</span>
+        <span class="badge-dim">1896 &times; 877 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./extreme-03-grid-rail-clos-cluster/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>高密考点：</strong>4 行 &times; 8 列严格矩阵承载 8 根全互联脊叶上行、16 根主副轨奇偶蝶形交叉线、8 根 PCIe 存储直连与 4 对双活镜像同步边（共 44 线），叠加 4 个水平行平面与 3 个纵向跨列非连续租户隔离包络。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>extreme-03-grid-rail-clos-cluster/diagram.svg</code>)</figcaption>
+        <img src="./extreme-03-grid-rail-clos-cluster/diagram.svg" alt="8x GPU Rail Clos Cluster paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>extreme-03-grid-rail-clos-cluster/diagram.midnight.svg</code>)</figcaption>
+        <img src="./extreme-03-grid-rail-clos-cluster/diagram.midnight.svg" alt="8x GPU Rail Clos Cluster midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">EXTREME #04</span>
+        <h2>128-bit 加密认证交换网协议头四双字精密位域图</h2>
+        <span class="badge-eng">engine: grid (0-gap)</span>
+        <span class="badge-stat">16 uniform cols &times; 4 DWords &middot; 24 fields + 3 braces</span>
+        <span class="badge-dim">2406 &times; 422 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./extreme-04-bitfield-128b-sec-flit/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>高密考点：</strong>16 等宽列（2-bit/列）&times; 4 行双字零间隙无缝拼接，同时容纳 1 格极窄 2b 标志位与 10 格超宽 20b 物理地址，外挂顶部精确位号标尺、左侧十六进制字节偏移与右/底三向花括号保护区标注。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>extreme-04-bitfield-128b-sec-flit/diagram.svg</code>)</figcaption>
+        <img src="./extreme-04-bitfield-128b-sec-flit/diagram.svg" alt="128-bit Security Flit Header paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>extreme-04-bitfield-128b-sec-flit/diagram.midnight.svg</code>)</figcaption>
+        <img src="./extreme-04-bitfield-128b-sec-flit/diagram.midnight.svg" alt="128-bit Security Flit Header midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">EXTREME #05</span>
+        <h2>CXL.mem 14 轨双倍频流控反压、奇偶毒化与重传波形图</h2>
+        <span class="badge-eng">engine: grid + wave</span>
+        <span class="badge-stat">14 tracks &times; 14 cycles (C1–C14) &middot; 3 groups &middot; 8 @cycle arcs</span>
+        <span class="badge-dim">2871 &times; 1084 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./extreme-05-wave-cxl-14track-timing/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>高密考点：</strong>14 条 WaveDrom 信号轨严格锁定 C1~C14 标尺与 C9 压缩断点，涵盖 2GHz/1GHz 二分频时钟、握手反压冻结、Credit+1 信用周转双头延时尺（&Delta;t = 3 clk）、Poison 毒化告警及跨 8 轨 S 形重传因果弧。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>extreme-05-wave-cxl-14track-timing/diagram.svg</code>)</figcaption>
+        <img src="./extreme-05-wave-cxl-14track-timing/diagram.svg" alt="CXL.mem 14-Track Timing paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>extreme-05-wave-cxl-14track-timing/diagram.midnight.svg</code>)</figcaption>
+        <img src="./extreme-05-wave-cxl-14track-timing/diagram.midnight.svg" alt="CXL.mem 14-Track Timing midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">EXTREME #06</span>
+        <h2>8 角色 CXL 3.0 跨机架缓存一致性与安全审计双分支时序图</h2>
+        <span class="badge-eng">engine: sequence</span>
+        <span class="badge-stat">8 lifelines &middot; 20 messages &middot; dual-broadcast + 2 scenes</span>
+        <span class="badge-dim">2251 &times; 1353 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./extreme-06-seq-8actor-cxl-coherency/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>高密考点：</strong>8 条水平展开生命线承载 18 步独占写与远端脏行直传闭环，含 3 个本地自环、row=9 同行左右并发双广播（Snp_BackInval_Fwd + PreAlloc_Route_Slot）、跨 4 线脏行直传及第二场景 ACL 违规 Viral 熔断分支。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>extreme-06-seq-8actor-cxl-coherency/diagram.svg</code>)</figcaption>
+        <img src="./extreme-06-seq-8actor-cxl-coherency/diagram.svg" alt="8-Actor CXL 3.0 Coherency Sequence paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>extreme-06-seq-8actor-cxl-coherency/diagram.midnight.svg</code>)</figcaption>
+        <img src="./extreme-06-seq-8actor-cxl-coherency/diagram.midnight.svg" alt="8-Actor CXL 3.0 Coherency Sequence midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>

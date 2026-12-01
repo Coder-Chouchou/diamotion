@@ -189,6 +189,7 @@ test('player bundle: valid JS syntax and zero node:/elkjs references', () => {
   assert.equal(/\belkjs\b/i.test(executableCode), false, 'bundle code must not contain any elkjs references');
   assert.equal(/['"`]node:/.test(code), false, 'bundle must not contain any node: specifier literals');
   assert.equal(/['"`]elkjs\b/i.test(code), false, 'bundle must not contain any elkjs specifier literals');
+  assert.equal(/\bviz-js\b/i.test(code), false, 'bundle must not contain any @viz-js/viz references');
   assert.equal(/\brequire\s*\(/.test(executableCode), false, 'bundle must not call CommonJS require()');
 });
 
@@ -1347,5 +1348,145 @@ test('P2: manual zoom/pan/reset UI and single-pass link stroke trace', () => {
       if (prevCE === undefined) delete globalThis.CustomEvent;
       else globalThis.CustomEvent = prevCE;
     }
+  });
+});
+
+test('svg-renderer v3.7: drawGroup renders <path class="frame"> for rectilinear contour and drawLink tags data-from/data-to', () => {
+  withMockDocument(() => {
+    const layers = {
+      groups: makeMockEl('g'),
+      links: makeMockEl('g'),
+      linksTop: makeMockEl('g'),
+      nodes: makeMockEl('g'),
+      labels: makeMockEl('g'),
+    };
+    const gMap = {};
+    const wireMap = {};
+    const n1 = { id: 'n1', type: 'node', _box: { x: 20, y: 20, w: 80, h: 40 } };
+    const n2 = { id: 'n2', type: 'node', _box: { x: 180, y: 20, w: 80, h: 40 } };
+    const gContour = {
+      id: 'gContour',
+      type: 'group',
+      kind: 'k1',
+      border: 'dashed',
+      label: 'L-Set',
+      labelPos: 'top-left',
+      contour: 'M16 14 L266 14 A6 6 0 0 1 272 20 L272 66 Z',
+      _box: { x: 10, y: 14, w: 262, h: 58 },
+    };
+    const ctx = {
+      layers,
+      idx: { n1, n2, gContour },
+      kinds: { k1: { slot: 1, name: 'K1' } },
+      base: 16,
+      gMap,
+      wireMap,
+      txtMap: {},
+    };
+    drawGroup(ctx, gContour);
+    const framePath = gMap.gContour.children.find(c => c.getAttribute('class') === 'frame');
+    assert.ok(framePath, 'group renders .frame element');
+    assert.equal(framePath.tagName, 'path', 'group with contour renders <path class="frame"> instead of <rect>');
+    assert.equal(framePath.getAttribute('d'), gContour.contour);
+
+    drawLink(ctx, { id: 'lnk1', type: 'link', from: 'n1.right', to: 'n2.left' });
+    assert.equal(gMap.lnk1.getAttribute('data-from'), 'n1');
+    assert.equal(gMap.lnk1.getAttribute('data-to'), 'n2');
+
+    // Orthogonal multi-segment wire renders smoothstep Q rounded corners
+    drawLink(ctx, { id: 'lnkOrtho', type: 'link', route: [[20, 40], [20, 100], [100, 100]], arrow: 'end' });
+    const orthoWire = gMap.lnkOrtho.children.find(c => c.getAttribute('class') === 'wire');
+    assert.ok(orthoWire.getAttribute('d').includes(' Q20 100 '), 'orthogonal 90° bend > 10px uses smoothstep Q corner');
+
+    // Labeled `xor` node leaves center text cutout on `.xor-cross` (4 rim ticks instead of slicing through text)
+    const xorLabeled = { id: 'xorLbl', type: 'node', shape: 'xor', label: 'CRC 校验', _box: { x: 20, y: 140, w: 96, h: 52 } };
+    ctx.idx.xorLbl = xorLabeled;
+    drawNode(ctx, xorLabeled);
+    const crossEl = gMap.xorLbl.children.find(c => c.getAttribute('class') === 'xor-cross');
+    assert.ok(crossEl, 'labeled xor renders .xor-cross');
+    const moveCount = (crossEl.getAttribute('d').match(/M/g) || []).length;
+    assert.equal(moveCount, 4, 'labeled xor splits crosshair into 4 rim ticks around text cutout');
+
+    // Native cubic-Bezier `link.path` (`graphviz` spline pass-through):
+    // `.wire` trims cleanly along De Casteljau arc length without flattening to coarse polylines,
+    // while `<polygon class="arrow">` lands flush at `(180, 60)` along exact end tangent!
+    const bezLink = {
+      id: 'lnkBez',
+      type: 'link',
+      from: 'n1',
+      to: 'n2',
+      arrow: 'end',
+      path: 'M 20 60 C 70 10 130 10 180 60',
+    };
+    ctx.idx.lnkBez = bezLink;
+    drawLink(ctx, bezLink);
+    const bezWire = gMap.lnkBez.children.find(c => c.getAttribute('class') === 'wire');
+    const bezArrow = gMap.lnkBez.children.find(c => c.getAttribute('class') === 'arrow');
+    assert.ok(bezWire && /\bC-?\d/.test(bezWire.getAttribute('d')), 'native link.path renders smooth cubic Bezier .wire');
+    assert.equal(bezWire.getAttribute('d').endsWith('180 60'), false, '.wire end is trimmed back from arrowhead tip (180, 60)');
+    assert.ok(bezArrow && bezArrow.getAttribute('points').startsWith('180,60 '), 'arrowhead tip sits at exact Bezier end (180, 60)');
+    assert.ok(Array.isArray(bezLink._pts) && bezLink._pts.length >= 10, 'sampled _pts populated for hit/label geometry');
+  });
+});
+
+test('svg-wave v3.8: WaveDrom square-wave clocks, edge arrows, slew-matched transitions, slot colors, and .L-wave-grid ticks', () => {
+  withMockDocument(() => {
+    const svg = makeMockEl('svg');
+    const data = {
+      kinds: { clk: { slot: 4 }, bus: { slot: 3 } },
+      elements: [
+        { id: 'w_clk', type: 'wave', kind: 'clk', label: 'ACLK', x: 100, y: 40, wave: 'P...', ticks: true, tickStart: 1 },
+        { id: 'w_sig', type: 'wave', kind: 'bus', label: 'VALID', x: 100, y: 92, wave: '01z0' },
+        { id: 'w_bus', type: 'wave', kind: 'bus', label: 'RDATA', x: 100, y: 144, wave: '=5x|', data: ['Beat0', 'SLVERR'] },
+        { id: 'e_trig', type: 'link', kind: 'bus', from: 'w_sig@1', to: 'w_bus@1.5', label: 'Valid->Data' },
+      ],
+    };
+    const idx = Object.fromEntries(data.elements.map(e => [e.id, e]));
+    const { vb, base } = resolveFallbackGeometry(data, idx);
+    const { layers, gMap } = renderDiagramSvg({
+      svg,
+      data,
+      idx,
+      kinds: data.kinds,
+      gloss: {},
+      vb,
+      base,
+      tipEl: makeMockEl('div'),
+      placeTip: () => {},
+    });
+
+    // 1. Top-level SVG keeps exact 9 canonical layer groups; .L-wave-grid nests inside L-groups
+    assert.equal(svg.children.length, 9);
+    const gridG = layers.groups.children.find(c => c.getAttribute('class') === 'L-wave-grid');
+    assert.ok(gridG, '.L-wave-grid rendered inside L-groups behind links & nodes');
+    const gridLines = gridG.children.filter(c => c.getAttribute('class') === 'wave-grid');
+    const tickTexts = gridG.children.filter(c => c.getAttribute('class') === 'wave-tick');
+    assert.equal(gridLines.length, 5, '4 cycles -> 5 vertical sampling dashed lines (0..4)');
+    assert.deepEqual(tickTexts.map(t => t.textContent), ['1', '2', '3', '4']);
+
+    // 2. True digital square-wave clock (.wave-clk open path without closed Z hexagons + posedge arrows)
+    const clkPath = gMap.w_clk.children.find(c => c.getAttribute('class') === 'wave-clk');
+    const edgeArr = gMap.w_clk.children.find(c => c.getAttribute('class') === 'wave-edge-arr');
+    const hiFill = gMap.w_clk.children.find(c => c.getAttribute('class') === 'wave-hi-fill');
+    assert.ok(clkPath && !clkPath.getAttribute('d').includes('Z'), '.wave-clk is a true open square-wave polyline, never closed hexagons');
+    assert.ok(edgeArr, 'uppercase P clock renders .wave-edge-arr sampling micro-arrows');
+    assert.ok(hiFill, 'clock high half-cycles render .wave-hi-fill pulse tint');
+
+    // 3. Single-bit 0 -> 1 -> z -> 0 renders .wave-hi-fill, .wave-stroke, and dashed .wave-z
+    const zStroke = gMap.w_sig.children.find(c => c.getAttribute('class') === 'wave-stroke wave-z');
+    assert.ok(zStroke, 'z high-impedance token renders dashed .wave-z centerline');
+
+    // 4. Multi-bit slot '5' overrides --k to var(--_danger), plus .wave-x hatch and .wave-gap break
+    const dataPolys = gMap.w_bus.children.filter(c => c.getAttribute('class') === 'wave-data');
+    assert.equal(dataPolys.length, 2);
+    assert.equal(dataPolys[0].style.getPropertyValue('--k'), '', "'=' beat inherits track --k");
+    assert.equal(dataPolys[1].style.getPropertyValue('--k'), 'var(--_danger)', "'5' beat maps to var(--_danger)");
+    assert.ok(gMap.w_bus.children.some(c => c.getAttribute('class') === 'wave-hatch'));
+    assert.ok(gMap.w_bus.children.some(c => c.getAttribute('class') === 'wave-gap'));
+
+    // 5. Runtime fallback `<waveId>@<cycle>` link renders cubic-Bezier S-curve in L-links-top
+    assert.ok(layers.linksTop.children.includes(gMap.e_trig), 'wave timing link defaults to L-links-top');
+    const trigWire = gMap.e_trig.children.find(c => c.getAttribute('class') === 'wire');
+    assert.ok(trigWire && /\bC-?\d/.test(trigWire.getAttribute('d')), 'runtime wave@cycle fallback emits smooth cubic Bezier');
   });
 });

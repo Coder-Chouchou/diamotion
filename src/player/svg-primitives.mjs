@@ -88,7 +88,7 @@ export function ptsAttr(pts) {
 
 export function buildBracePath(box, orient) {
   const { x, y, w, h } = box;
-  const dir = orient || (h >= w ? 'right' : 'bottom');
+  const dir = orient || (h >= w ? 'right' : 'down');
   if (dir === 'right' || dir === 'left') {
     const xm = x + w * 0.5;
     const armX = dir === 'right' ? x : x + w;
@@ -107,8 +107,9 @@ export function buildBracePath(box, orient) {
     ].join(' ');
   }
   const ym = y + h * 0.5;
-  const armY = dir === 'bottom' ? y : y + h;
-  const tipY = dir === 'bottom' ? y + h : y;
+  const isDown = dir === 'down' || dir === 'bottom';
+  const armY = isDown ? y : y + h;
+  const tipY = isDown ? y + h : y;
   const cx = x + w * 0.5;
   const r = Math.min(h * 0.55, w * 0.22);
   const d1 = r * 0.3;

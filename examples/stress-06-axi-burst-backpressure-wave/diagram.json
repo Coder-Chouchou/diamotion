@@ -1,0 +1,182 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-06-axi-burst-backpressure-wave",
+  "title": "AXI 突发读传输、反压停顿与错包重传时序",
+  "source": "纯自然语言压测 06 · WaveDrom 紧凑波形语法 + 跨轨因果时序弧线",
+  "summary": "7 轨真方波时钟与总线严格 t=0 对齐，跨轨弯箭头串起握手、反压与重传因果链。",
+  "prompt": "绘制 7 轨严格 t = 0 左对齐的突发读传输与反压重传硬件时序波形图，自上而下依次为：ACLK（连续 10 个周期的时钟脉冲）、ARVALID、ARREADY、ARADDR[31:0]、RVALID、RREADY、RDATA / RRESP。时序行为如下：第 1～2 拍发起读地址 0x4000 (Len=4)，但从端第 2 拍才拉高 ARREADY 完成地址握手；第 3 拍数据通道空闲等待；第 4 拍返回 Beat0 正常握手；第 5～6 拍主端拉低 RREADY=0 产生反压，RVALID 与 Beat1 数据保持稳定停顿直到第 6 拍握手通过；第 7 拍返回 Beat2 (SLVERR) 触发奇偶校验错；第 8 拍总线短暂高阻/无效态后，第 9 拍重传 Beat2_Retry (OK)，第 10 拍传输最后一拍 Beat3 (LAST) 收尾。用分步时间窗高亮（regions）依次拆解：地址等待握手、主端反压保持、错包拦截与重传收尾。",
+  "sourceItems": [
+    "ACLK",
+    "ARVALID",
+    "ARREADY",
+    "ARADDR[31:0]",
+    "RVALID",
+    "RREADY",
+    "RDATA / RRESP",
+    "0x4000 (Len=4)",
+    "Beat0",
+    "RREADY=0",
+    "Beat1",
+    "Beat2 (SLVERR)",
+    "Beat2_Retry (OK)",
+    "Beat3 (LAST)"
+  ],
+  "layout": {
+    "engine": "grid",
+    "rowGap": 20,
+    "pad": 28
+  },
+  "kinds": {
+    "clk": { "slot": 4, "name": "ACLK 采样时钟" },
+    "ar": { "slot": 1, "name": "读地址握手通道 (AR)" },
+    "rd": { "slot": 3, "name": "读数据返回通道 (R)" },
+    "err": { "slot": 6, "name": "RREADY=0 反压与错包重传" }
+  },
+  "glossary": {
+    "ACLK": "全局同步总线时钟（10 个连续上升沿采样周期）",
+    "ARADDR[31:0]": "突发读起始地址 0x4000，突发长度 Len=4 Beat",
+    "RREADY": "主端接收就绪信号；第 5 拍拉低 RREADY=0 施加反压冻结 Beat1",
+    "RDATA / RRESP": "读数据与响应总线，以多色包络区分反压驻留、SLVERR 错包与重传恢复"
+  },
+  "elements": [
+    {
+      "id": "w_aclk",
+      "type": "wave",
+      "kind": "clk",
+      "label": "ACLK",
+      "row": 0,
+      "wave": "P.........",
+      "ticks": true,
+      "tickStart": 1
+    },
+    {
+      "id": "w_arvalid",
+      "type": "wave",
+      "kind": "ar",
+      "label": "ARVALID",
+      "row": 1,
+      "wave": "1.0......."
+    },
+    {
+      "id": "w_arready",
+      "type": "wave",
+      "kind": "ar",
+      "label": "ARREADY",
+      "row": 2,
+      "wave": "010......."
+    },
+    {
+      "id": "w_araddr",
+      "type": "wave",
+      "kind": "ar",
+      "label": "ARADDR[31:0]",
+      "row": 3,
+      "wave": "=.x.......",
+      "data": ["0x4000 (Len=4)"]
+    },
+    {
+      "id": "w_rvalid",
+      "type": "wave",
+      "kind": "rd",
+      "label": "RVALID",
+      "row": 4,
+      "wave": "0..1...01."
+    },
+    {
+      "id": "w_rready",
+      "type": "wave",
+      "kind": "err",
+      "label": "RREADY",
+      "row": 5,
+      "wave": "1...01...."
+    },
+    {
+      "id": "w_rdata",
+      "type": "wave",
+      "kind": "rd",
+      "label": "RDATA / RRESP",
+      "row": 6,
+      "wave": "x..=4.5z3=",
+      "data": [
+        "Beat0",
+        "Beat1",
+        "Beat2 (SLVERR)",
+        "Beat2_Retry (OK)",
+        "Beat3 (LAST)"
+      ]
+    },
+    {
+      "id": "e_ar_rd",
+      "type": "link",
+      "kind": "ar",
+      "from": "w_arready@1.6",
+      "to": "w_rvalid@3",
+      "label": "握手触发读返回"
+    },
+    {
+      "id": "e_stall",
+      "type": "link",
+      "kind": "err",
+      "from": "w_rready@4.45",
+      "to": "w_rdata@5.35",
+      "label": "RREADY=0 反压驻留"
+    },
+    {
+      "id": "e_retry",
+      "type": "link",
+      "kind": "err",
+      "dashed": true,
+      "from": "w_rdata@6.55",
+      "to": "w_rdata@8.45",
+      "label": "错包隔离重传"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：10 拍突发读与因果时序链",
+          "say": "7 轨信号沿 **ACLK** 上升沿采样虚线严格对齐，3 条跨轨弧线标明因果延迟。"
+        },
+        {
+          "title": "第 1～2 拍：地址握手触发读返回",
+          "say": "主端保持 **0x4000 (Len=4)**，第 2 拍 **ARREADY** 拉高握手并触发后续读返回。",
+          "focus": ["w_aclk", "w_arvalid", "w_arready", "w_araddr", "e_ar_rd"],
+          "trace": ["e_ar_rd"],
+          "regions": [
+            { "of": ["w_aclk", "w_araddr"], "t0": 0.0, "t1": 0.2, "tone": "accent", "pad": 6 }
+          ]
+        },
+        {
+          "title": "第 4～6 拍：RREADY=0 主端反压驻留",
+          "say": "Beat0 采样后主端第 5 拍拉低 **RREADY=0**，迫使 **Beat1** 驻留两拍至第 6 拍。",
+          "focus": ["w_aclk", "w_rvalid", "w_rready", "w_rdata", "e_stall"],
+          "trace": ["e_stall"],
+          "regions": [
+            { "of": ["w_aclk", "w_rdata"], "t0": 0.3, "t1": 0.6, "tone": "kind", "pad": 6 }
+          ]
+        },
+        {
+          "title": "第 7～8 拍：SLVERR 检错与高阻隔离",
+          "say": "第 7 拍 **Beat2 (SLVERR)** 检出奇偶错，第 8 拍切入高阻态发起错包重传。",
+          "focus": ["w_aclk", "w_rvalid", "w_rdata", "e_retry"],
+          "trace": ["e_retry"],
+          "regions": [
+            { "of": ["w_aclk", "w_rdata"], "t0": 0.6, "t1": 0.8, "tone": "danger", "pad": 6, "dashed": true }
+          ]
+        },
+        {
+          "title": "第 9～10 拍：重传恢复与 LAST 收尾",
+          "say": "第 9 拍成功交付 **Beat2_Retry (OK)**，第 10 拍传输 **Beat3 (LAST)** 结案。",
+          "focus": ["w_aclk", "w_rvalid", "w_rready", "w_rdata", "e_retry"],
+          "regions": [
+            { "of": ["w_aclk", "w_rdata"], "t0": 0.8, "t1": 1.0, "tone": "ok", "pad": 6 }
+          ]
+        }
+      ]
+    }
+  ]
+}

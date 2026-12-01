@@ -1,0 +1,122 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-05-flit-header-bitfields",
+  "title": "64-bit 控制包头双字紧凑位域结构",
+  "source": "纯自然语言压测 05 · 8 列无缝位域网格与花括号覆盖",
+  "summary": "DW0 与 DW1 按 8 格半字节网格无缝拼接，精确标注起止位号与 HdrCRC 保护范围。",
+  "prompt": "绘制一个 64-bit（双 32-bit 字：上排 DW0 [31:0]、下排 DW1 [63:32]，按 8 列字节网格紧凑无缝拼接）的协议控制包头位域结构图。上排 DW0 从高位到低位（左到右共 8 格）依次为：Fmt (4b) 占 1 格、OpCode (8b) 占 2 格、VC (4b) 占 1 格、Attr (4b) 占 1 格、PayloadLen (12b) 占 3 格；下排 DW1 从高位到低位依次为：SrcID (8b) 占 2 格、DstID (8b) 占 2 格、Tag (8b) 占 2 格、Rsvd (4b) 占 1 格、HdrCRC (4b) 占 1 格。在顶底标出关键位域起止位号（[31:28]、[27:20]、[19:16]、[15:12]、[11:0] 及 [63:56]、[55:48]、[47:40]、[39:36]、[35:32]），并用花括号 brace 标明除 Rsvd 与 HdrCRC 外的前 6.5 个字节均受 HdrCRC 保护范围 覆盖。",
+  "sourceItems": [
+    "64-bit",
+    "DW0 [31:0]",
+    "DW1 [63:32]",
+    "Fmt (4b)",
+    "OpCode (8b)",
+    "VC (4b)",
+    "Attr (4b)",
+    "PayloadLen (12b)",
+    "SrcID (8b)",
+    "DstID (8b)",
+    "Tag (8b)",
+    "Rsvd (4b)",
+    "HdrCRC (4b)",
+    "[31:28]", "[27:20]", "[19:16]", "[15:12]", "[11:0]",
+    "[63:56]", "[55:48]", "[47:40]", "[39:36]", "[35:32]",
+    "HdrCRC 保护范围"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 0,
+    "rowGap": 12,
+    "uniformCols": true,
+    "stretchCells": true,
+    "pad": 28
+  },
+  "kinds": {
+    "ctrl": { "slot": 1, "name": "64-bit 控制与操作码" },
+    "qos": { "slot": 2, "name": "通道与长度属性" },
+    "route": { "slot": 3, "name": "源宿路由与事务 Tag" },
+    "rsvd": { "slot": "neutral", "name": "保留位" },
+    "crc": { "slot": 5, "name": "HdrCRC 校验保护" }
+  },
+  "glossary": {
+    "Fmt (4b)": "包头格式编码（区分无负载控制帧与带数据写帧）",
+    "OpCode (8b)": "8 位事务操作码（读、写、原子操作、完成响应）",
+    "PayloadLen (12b)": "12 位有效数据负载长度字段",
+    "SrcID (8b)": "发起端设备路由标识",
+    "DstID (8b)": "目标端设备路由标识",
+    "HdrCRC (4b)": "覆盖 DW0 全字及 DW1 前 24b 的包头循环冗余校验码"
+  },
+  "elements": [
+    { "id": "b_31_28", "type": "label", "text": "[31:28]", "row": 0, "col": 0, "colSpan": 1 },
+    { "id": "b_27_20", "type": "label", "text": "[27:20]", "row": 0, "col": 1, "colSpan": 2 },
+    { "id": "b_19_16", "type": "label", "text": "[19:16]", "row": 0, "col": 3, "colSpan": 1 },
+    { "id": "b_15_12", "type": "label", "text": "[15:12]", "row": 0, "col": 4, "colSpan": 1 },
+    { "id": "b_11_0", "type": "label", "text": "[11:0]", "row": 0, "col": 5, "colSpan": 3 },
+
+    { "id": "f_fmt", "type": "node", "shape": "box", "sharp": true, "kind": "ctrl", "label": "Fmt (4b)", "row": 1, "col": 0, "colSpan": 1 },
+    { "id": "f_op", "type": "node", "shape": "box", "sharp": true, "kind": "ctrl", "label": "OpCode (8b)", "row": 1, "col": 1, "colSpan": 2 },
+    { "id": "f_vc", "type": "node", "shape": "box", "sharp": true, "kind": "qos", "label": "VC (4b)", "row": 1, "col": 3, "colSpan": 1 },
+    { "id": "f_attr", "type": "node", "shape": "box", "sharp": true, "kind": "qos", "label": "Attr (4b)", "row": 1, "col": 4, "colSpan": 1 },
+    { "id": "f_len", "type": "node", "shape": "box", "sharp": true, "kind": "qos", "label": "PayloadLen (12b)", "row": 1, "col": 5, "colSpan": 3 },
+
+    { "id": "f_src", "type": "node", "shape": "box", "sharp": true, "kind": "route", "label": "SrcID (8b)", "row": 2, "col": 0, "colSpan": 2 },
+    { "id": "f_dst", "type": "node", "shape": "box", "sharp": true, "kind": "route", "label": "DstID (8b)", "row": 2, "col": 2, "colSpan": 2 },
+    { "id": "f_tag", "type": "node", "shape": "box", "sharp": true, "kind": "route", "label": "Tag (8b)", "row": 2, "col": 4, "colSpan": 2 },
+    { "id": "f_rsvd", "type": "node", "shape": "box", "sharp": true, "kind": "rsvd", "label": "Rsvd (4b)", "row": 2, "col": 6, "colSpan": 1 },
+    { "id": "f_crc", "type": "node", "shape": "box", "sharp": true, "kind": "crc", "label": "HdrCRC (4b)", "row": 2, "col": 7, "colSpan": 1 },
+
+    { "id": "b_63_56", "type": "label", "text": "[63:56]", "row": 3, "col": 0, "colSpan": 2 },
+    { "id": "b_55_48", "type": "label", "text": "[55:48]", "row": 3, "col": 2, "colSpan": 2 },
+    { "id": "b_47_40", "type": "label", "text": "[47:40]", "row": 3, "col": 4, "colSpan": 2 },
+    { "id": "b_39_36", "type": "label", "text": "[39:36]", "row": 3, "col": 6, "colSpan": 1 },
+    { "id": "b_35_32", "type": "label", "text": "[35:32]", "row": 3, "col": 7, "colSpan": 1 },
+
+    { "id": "br_crc", "type": "node", "shape": "brace", "orient": "down", "kind": "crc", "label": "HdrCRC 保护范围", "row": 4, "col": 0, "colSpan": 6 },
+
+    { "id": "lbl_dw0", "type": "label", "text": "DW0 [31:0]", "strong": true, "attach": "f_fmt", "side": "left" },
+    { "id": "lbl_dw1", "type": "label", "text": "DW1 [63:32]", "strong": true, "attach": "f_src", "side": "left" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：64-bit 双字紧凑包头",
+          "say": "上排 **DW0 [31:0]** 与下排 **DW1 [63:32]** 按 8 列半字节网格无缝对齐。"
+        },
+        {
+          "title": "首字控制：格式、操作码与长度",
+          "say": "DW0 依次编码 **Fmt (4b)**、**OpCode (8b)**、VC/Attr 与 12b 负载长度。",
+          "focus": ["f_fmt", "f_op", "f_vc", "f_attr", "f_len", "lbl_dw0"],
+          "regions": [{ "of": ["f_fmt", "f_op", "f_vc", "f_attr", "f_len"], "tone": "accent", "pad": 6 }],
+          "badges": [{ "at": "f_fmt", "text": "1" }, { "at": "f_op", "text": "2" }, { "at": "f_len", "text": "3" }]
+        },
+        {
+          "title": "次字路由：源宿标识与事务 Tag",
+          "say": "DW1 高 24 位由 **SrcID (8b)**、**DstID (8b)** 与 Tag (8b) 各占两格。",
+          "focus": ["f_src", "f_dst", "f_tag", "lbl_dw1"],
+          "regions": [{ "of": ["f_src", "f_dst", "f_tag"], "tone": "kind", "pad": 6 }],
+          "notes": [{ "at": "f_tag", "text": "256 并发事务" }]
+        },
+        {
+          "title": "保留与校验：排除 Rsvd 精准护头",
+          "say": "末尾 **Rsvd (4b)** 不入校验，**HdrCRC (4b)** 保护前 6.5 字节有效包头。",
+          "focus": ["f_rsvd", "f_crc", "br_crc"],
+          "mark": { "f_crc": "ok", "f_rsvd": "off" },
+          "notes": [{ "at": "f_crc", "text": "4b 头校验码", "tone": "ok" }]
+        },
+        {
+          "title": "端到端核验：花括号保护域总览",
+          "say": "接收端重算 **HdrCRC 保护范围** 校验值，单拍拦截包头位翻转错。",
+          "focus": ["br_crc", "f_crc"],
+          "regions": [
+            { "of": ["f_fmt", "f_len"], "tone": "ok", "pad": 4, "dashed": true },
+            { "of": ["f_src", "f_tag"], "tone": "ok", "pad": 4, "dashed": true }
+          ]
+        }
+      ]
+    }
+  ]
+}

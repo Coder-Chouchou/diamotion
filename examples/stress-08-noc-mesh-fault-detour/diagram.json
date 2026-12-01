@@ -1,0 +1,171 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-08-noc-mesh-fault-detour",
+  "title": "3×3 2D Mesh NoC 双向链路与 L 形故障绕障",
+  "source": "纯自然语言压测 08 · 24 条双向独立链路、L 形隔离与双场景对比",
+  "summary": "3×3 路由器含 24 条正交双向分道连线，双场景对比 XY 阻断与降级恢复。",
+  "prompt": "绘制一个 3×3 的二维片上网络（2D Mesh NoC）路由器阵列：共 3 行 3 列 9 个路由节点（第 0 行 R00, R01, R02；第 1 行 R10, R11, R12；第 2 行 R20, R21, R22）。每一对水平相邻和垂直相邻的路由器之间都具备双向独立物理链路（东向 E 与西向 W 两条反向有向边，南向 S 与北向 N 两条反向有向边，共计 24 条有向连线，严禁反向边重合叠死！）。当前芯片中部偏右下发生局部过热故障，形成一个 L 形的 Fault Quarantine 故障隔离区 集合框，精确圈住 R11、R12、R21 三个节点（不得圈入 R00, R01, R02, R10, R20, R22）。请设计 2 个对比场景（scenes）：场景 1 展示传统固定维序 XY 路由从左上角 R00 发包去往右下角 R22 时在 R02 → R12 边界撞上故障隔离区被阻断；场景 2 展示自适应绕障路由从 R00 → R10 → R20 沿西侧边缘南下，但在 R20 → R21 处感知隔离区，动态分析说明为何 L 形隔离（R12 与 R21 同时故障）会导致 R22 成为拓扑孤岛，随后将 R12 降级恢复为半通态使 R00 → R01 → R02 → R12 → R22 恢复连通！",
+  "sourceItems": [
+    "2D Mesh NoC",
+    "R00", "R01", "R02",
+    "R10", "R11", "R12",
+    "R20", "R21", "R22",
+    "E", "W", "S", "N",
+    "Fault Quarantine 故障隔离区"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 96,
+    "rowGap": 92,
+    "uniformCols": true,
+    "uniformRows": true,
+    "pad": 32,
+    "groupPad": 22
+  },
+  "kinds": {
+    "ok": { "slot": 1, "name": "2D Mesh NoC 健康节点" },
+    "fault": { "slot": 6, "name": "Fault Quarantine 故障隔离区" },
+    "ew": { "slot": 2, "name": "东/西双向链路 (E / W)" },
+    "sn": { "slot": 3, "name": "南/北双向链路 (S / N)" }
+  },
+  "glossary": {
+    "2D Mesh NoC": "片上二维网格互连网络，每相邻对具备独立收发双工物理通道",
+    "Fault Quarantine 故障隔离区": "因局部过热围封 R11、R12、R21 的 L 形故障隔离集合",
+    "R22": "右下角目标路由节点，当北邻 R12 与西邻 R21 同时隔离时退化为孤岛"
+  },
+  "elements": [
+    { "id": "r00", "type": "node", "shape": "chip", "kind": "ok", "label": "R00", "sub": "Src (0,0)", "row": 0, "col": 0 },
+    { "id": "r01", "type": "node", "shape": "round", "kind": "ok", "label": "R01", "sub": "(0,1)", "row": 0, "col": 1 },
+    { "id": "r02", "type": "node", "shape": "round", "kind": "ok", "label": "R02", "sub": "(0,2)", "row": 0, "col": 2 },
+
+    { "id": "r10", "type": "node", "shape": "round", "kind": "ok", "label": "R10", "sub": "(1,0)", "row": 1, "col": 0 },
+    { "id": "r11", "type": "node", "shape": "round", "kind": "fault", "label": "R11", "sub": "Hotspot", "row": 1, "col": 1 },
+    { "id": "r12", "type": "node", "shape": "round", "kind": "fault", "label": "R12", "sub": "Hotspot", "row": 1, "col": 2 },
+
+    { "id": "r20", "type": "node", "shape": "round", "kind": "ok", "label": "R20", "sub": "(2,0)", "row": 2, "col": 0 },
+    { "id": "r21", "type": "node", "shape": "round", "kind": "fault", "label": "R21", "sub": "Hotspot", "row": 2, "col": 1 },
+    { "id": "r22", "type": "node", "shape": "chip", "kind": "ok", "label": "R22", "sub": "Dst (2,2)", "row": 2, "col": 2 },
+
+    {
+      "id": "g_fault",
+      "type": "group",
+      "kind": "fault",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Fault Quarantine 故障隔离区",
+      "contains": ["r11", "r12", "r21"]
+    },
+
+    { "id": "e_00_01", "type": "link", "kind": "ew", "from": "r00", "to": "r01", "arrow": "end", "label": "E" },
+    { "id": "w_01_00", "type": "link", "kind": "ew", "from": "r01", "to": "r00", "arrow": "end", "dashed": true, "label": "W" },
+    { "id": "e_01_02", "type": "link", "kind": "ew", "from": "r01", "to": "r02", "arrow": "end" },
+    { "id": "w_02_01", "type": "link", "kind": "ew", "from": "r02", "to": "r01", "arrow": "end", "dashed": true },
+
+    { "id": "e_10_11", "type": "link", "kind": "ew", "from": "r10", "to": "r11", "arrow": "end" },
+    { "id": "w_11_10", "type": "link", "kind": "ew", "from": "r11", "to": "r10", "arrow": "end", "dashed": true },
+    { "id": "e_11_12", "type": "link", "kind": "ew", "from": "r11", "to": "r12", "arrow": "end" },
+    { "id": "w_12_11", "type": "link", "kind": "ew", "from": "r12", "to": "r11", "arrow": "end", "dashed": true },
+
+    { "id": "e_20_21", "type": "link", "kind": "ew", "from": "r20", "to": "r21", "arrow": "end" },
+    { "id": "w_21_20", "type": "link", "kind": "ew", "from": "r21", "to": "r20", "arrow": "end", "dashed": true },
+    { "id": "e_21_22", "type": "link", "kind": "ew", "from": "r21", "to": "r22", "arrow": "end" },
+    { "id": "w_22_21", "type": "link", "kind": "ew", "from": "r22", "to": "r21", "arrow": "end", "dashed": true },
+
+    { "id": "s_00_10", "type": "link", "kind": "sn", "from": "r00", "to": "r10", "arrow": "end", "label": "S" },
+    { "id": "n_10_00", "type": "link", "kind": "sn", "from": "r10", "to": "r00", "arrow": "end", "dashed": true, "label": "N" },
+    { "id": "s_10_20", "type": "link", "kind": "sn", "from": "r10", "to": "r20", "arrow": "end" },
+    { "id": "n_20_10", "type": "link", "kind": "sn", "from": "r20", "to": "r10", "arrow": "end", "dashed": true },
+
+    { "id": "s_01_11", "type": "link", "kind": "sn", "from": "r01", "to": "r11", "arrow": "end" },
+    { "id": "n_11_01", "type": "link", "kind": "sn", "from": "r11", "to": "r01", "arrow": "end", "dashed": true },
+    { "id": "s_11_21", "type": "link", "kind": "sn", "from": "r11", "to": "r21", "arrow": "end" },
+    { "id": "n_21_11", "type": "link", "kind": "sn", "from": "r21", "to": "r11", "arrow": "end", "dashed": true },
+
+    { "id": "s_02_12", "type": "link", "kind": "sn", "from": "r02", "to": "r12", "arrow": "end" },
+    { "id": "n_12_02", "type": "link", "kind": "sn", "from": "r12", "to": "r02", "arrow": "end", "dashed": true },
+    { "id": "s_12_22", "type": "link", "kind": "sn", "from": "r12", "to": "r22", "arrow": "end" },
+    { "id": "n_22_12", "type": "link", "kind": "sn", "from": "r22", "to": "r12", "arrow": "end", "dashed": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "label": "传统 XY 阻断",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：24 链 Mesh 与 L 形隔离",
+          "say": "**2D Mesh NoC** 含 24 条双向分道边；右下 L 形包络精确围封三故障核。"
+        },
+        {
+          "title": "X 维东行：R00 经 R01 抵达 R02",
+          "say": "传统维序路由先沿顶行东向链路 **R00 → R01 → R02** 推进至目标列。",
+          "focus": ["r00", "r01", "r02", "e_00_01", "e_01_02"],
+          "tokens": [
+            { "via": ["e_00_01", "e_01_02"], "from": "r00", "text": "XY", "tone": "accent", "once": true }
+          ]
+        },
+        {
+          "title": "Y 维受阻：R02 → R12 撞上隔离墙",
+          "say": "转入南向 **R02 → R12** 时命中 **Fault Quarantine**，固定路由死锁丢包。",
+          "focus": ["r02", "r12", "g_fault", "s_02_12"],
+          "trace": ["s_02_12"],
+          "mark": { "r12": "danger", "r11": "danger", "r21": "danger" },
+          "notes": [{ "at": "r12", "text": "XY 路径阻断", "tone": "danger" }]
+        },
+        {
+          "title": "根因诊断：R22 北西双口均被封锁",
+          "say": "**R12 / R21** 同时隔离封死了进入 **R22** 的全部两条物理入口。",
+          "focus": ["g_fault", "r22", "s_12_22", "e_21_22"],
+          "mark": { "r22": "off" },
+          "notes": [{ "at": "r22", "text": "沦为拓扑孤岛", "tone": "danger" }]
+        }
+      ]
+    },
+    {
+      "id": "adaptive_recovery",
+      "label": "自适应绕障恢复",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "场景二：西侧南下探测与恢复策略",
+          "say": "自适应路由先沿西侧边缘避障探索，再配合边缘节点半通降级恢复连通。"
+        },
+        {
+          "title": "西翼南下：R00 → R10 → R20 探路",
+          "say": "报文改走健康西列 **R00 → R10 → R20** 绕开中部过热核 R11。",
+          "focus": ["r00", "r10", "r20", "s_00_10", "s_10_20"],
+          "tokens": [
+            { "via": ["s_00_10", "s_10_20"], "from": "r00", "text": "Detour", "tone": "accent", "once": true }
+          ]
+        },
+        {
+          "title": "边界感知：R20 → R21 再次撞上 L 臂",
+          "say": "在 **R20 → R21** 处感知隔离下臂，印证 L 形双断下纯绕行无解。",
+          "focus": ["r20", "r21", "r22", "e_20_21"],
+          "trace": ["e_20_21"],
+          "mark": { "r21": "danger", "r12": "danger" },
+          "notes": [{ "at": "r21", "text": "西口亦被围封", "tone": "danger" }]
+        },
+        {
+          "title": "降级破局：R12 开启限流半通态",
+          "say": "网管将边缘轻症核 **R12** 降频置为半通直通态，重新打通东侧走廊。",
+          "focus": ["r02", "r12", "r22", "s_02_12", "s_12_22"],
+          "set": { "r12": "R12 (半通)" },
+          "mark": { "r12": "ok", "r11": "danger", "r21": "danger" },
+          "notes": [{ "at": "r12", "text": "限流恢复直通", "tone": "ok" }]
+        },
+        {
+          "title": "全链贯通：R00 经 R12 送达 R22",
+          "say": "报文沿 **R00 → R01 → R02 → R12 → R22** 顺畅抵达终点，孤岛解除。",
+          "focus": ["r00", "r01", "r02", "r12", "r22"],
+          "set": { "r12": "R12 (半通)" },
+          "tokens": [
+            { "via": ["e_00_01", "e_01_02", "s_02_12", "s_12_22"], "from": "r00", "text": "Pass", "tone": "ok", "once": true }
+          ],
+          "mark": { "r12": "ok", "r22": "ok" }
+        }
+      ]
+    }
+  ]
+}

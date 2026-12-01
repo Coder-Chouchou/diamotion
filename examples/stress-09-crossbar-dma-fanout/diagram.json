@@ -1,0 +1,143 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-09-crossbar-dma-fanout",
+  "title": "4×4 QoS Crossbar 高扇入扇出与响应重排互连",
+  "source": "纯自然语言压测 09 · 四主四从汇聚扇出、仲裁控制与乱序回环",
+  "summary": "4 主经 ReqFIFO 汇入 4×4 Crossbar 扇出 4 从，联动 Arbiter、重排回环与 IRQ。",
+  "prompt": "绘制高扇入扇出的 4 主 × 4 从片上互连架构：左侧 4 个主设备（CPU 簇、NPU 矩阵核、PCIe 根复合体、RDMA 网卡引擎）各自连接独立的请求入口缓冲（ReqFIFO_0～ReqFIFO_3）；4 个请求缓冲全部接入中央 4x4 QoS Crossbar 交换矩阵（芯片形 chip），同时向顶部的 QoS 轮询仲裁器 Arbiter（菱形 diamond）发送 Req 仲裁请求，并由 Arbiter 向 Crossbar 下发 Grant 通道授权 控制线。Crossbar 右侧扇出连接 4 个从设备：HBM 通道 0（圆柱体）、HBM 通道 1（圆柱体）、片上 SRAM 池（圆柱体）、CSR 配置寄存器组（矩形）。4 个从设备的完成响应统一汇聚进入底部的 乱序响应重排器 RespReorder（多路器 mux），再由 RespReorder 分别回送一条读响应通路给左侧的 CPU 簇 和 NPU 矩阵核，同时当发生越界访问时由 CSR 配置寄存器组 向 CPU 簇 发出一条独立的 IRQ 异常中断 告警线。",
+  "sourceItems": [
+    "CPU 簇",
+    "NPU 矩阵核",
+    "PCIe 根复合体",
+    "RDMA 网卡引擎",
+    "ReqFIFO_0", "ReqFIFO_1", "ReqFIFO_2", "ReqFIFO_3",
+    "4x4 QoS Crossbar 交换矩阵",
+    "QoS 轮询仲裁器 Arbiter",
+    "Req 仲裁请求",
+    "Grant 通道授权",
+    "HBM 通道 0",
+    "HBM 通道 1",
+    "片上 SRAM 池",
+    "CSR 配置寄存器组",
+    "乱序响应重排器 RespReorder",
+    "IRQ 异常中断"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 52,
+    "layerGap": 136,
+    "pad": 32
+  },
+  "kinds": {
+    "mst": { "slot": 1, "name": "4 主设备与入口缓冲" },
+    "xbar": { "slot": 2, "name": "Crossbar 与 QoS 仲裁" },
+    "slv": { "slot": 3, "name": "4 从存储与配置目标" },
+    "resp": { "slot": 5, "name": "RespReorder 读响应回环" },
+    "irq": { "slot": 6, "name": "IRQ 异常中断告警" }
+  },
+  "glossary": {
+    "4x4 QoS Crossbar 交换矩阵": "无阻塞全交叉点矩阵，支持四主四从并发带宽交换",
+    "QoS 轮询仲裁器 Arbiter": "基于服务质量权重与轮询机制裁决各主端口通道占用权",
+    "乱序响应重排器 RespReorder": "按事务 ID 将多通道乱序返回的读数据整队回送主核",
+    "CSR 配置寄存器组": "系统控制状态寄存器空间，越界非法读写时直发 IRQ 异常中断"
+  },
+  "elements": [
+    { "id": "m_cpu", "type": "node", "shape": "round", "kind": "mst", "label": "CPU 簇", "partition": 0, "order": 0 },
+    { "id": "m_npu", "type": "node", "shape": "round", "kind": "mst", "label": "NPU 矩阵核", "partition": 0, "order": 1 },
+    { "id": "m_pcie", "type": "node", "shape": "round", "kind": "mst", "label": "PCIe 根复合体", "partition": 0, "order": 2 },
+    { "id": "m_rdma", "type": "node", "shape": "round", "kind": "mst", "label": "RDMA 网卡引擎", "partition": 0, "order": 3 },
+
+    { "id": "fifo0", "type": "node", "shape": "box", "kind": "mst", "label": "ReqFIFO_0", "partition": 1, "order": 0 },
+    { "id": "fifo1", "type": "node", "shape": "box", "kind": "mst", "label": "ReqFIFO_1", "partition": 1, "order": 1 },
+    { "id": "fifo2", "type": "node", "shape": "box", "kind": "mst", "label": "ReqFIFO_2", "partition": 1, "order": 2 },
+    { "id": "fifo3", "type": "node", "shape": "box", "kind": "mst", "label": "ReqFIFO_3", "partition": 1, "order": 3 },
+
+    { "id": "arb", "type": "node", "shape": "diamond", "kind": "xbar", "label": "QoS 轮询仲裁器\nArbiter", "partition": 2, "order": 0 },
+    { "id": "xbar", "type": "node", "shape": "chip", "kind": "xbar", "label": "4x4 QoS Crossbar\n交换矩阵", "partition": 2, "order": 1 },
+
+    { "id": "s_hbm0", "type": "node", "shape": "cylinder", "kind": "slv", "label": "HBM 通道 0", "partition": 3, "order": 0 },
+    { "id": "s_hbm1", "type": "node", "shape": "cylinder", "kind": "slv", "label": "HBM 通道 1", "partition": 3, "order": 1 },
+    { "id": "s_sram", "type": "node", "shape": "cylinder", "kind": "slv", "label": "片上 SRAM 池", "partition": 3, "order": 2 },
+    { "id": "s_csr", "type": "node", "shape": "box", "kind": "slv", "label": "CSR 配置寄存器组", "partition": 3, "order": 3 },
+
+    { "id": "reorder", "type": "node", "shape": "mux", "orient": "right", "kind": "resp", "label": "乱序响应重排器\nRespReorder", "partition": 4, "order": 2 },
+
+    { "id": "e_m0", "type": "link", "kind": "mst", "from": "m_cpu", "to": "fifo0", "arrow": "end" },
+    { "id": "e_m1", "type": "link", "kind": "mst", "from": "m_npu", "to": "fifo1", "arrow": "end" },
+    { "id": "e_m2", "type": "link", "kind": "mst", "from": "m_pcie", "to": "fifo2", "arrow": "end" },
+    { "id": "e_m3", "type": "link", "kind": "mst", "from": "m_rdma", "to": "fifo3", "arrow": "end" },
+
+    { "id": "e_f0_xb", "type": "link", "kind": "mst", "from": "fifo0", "to": "xbar", "arrow": "end" },
+    { "id": "e_f1_xb", "type": "link", "kind": "mst", "from": "fifo1", "to": "xbar", "arrow": "end" },
+    { "id": "e_f2_xb", "type": "link", "kind": "mst", "from": "fifo2", "to": "xbar", "arrow": "end" },
+    { "id": "e_f3_xb", "type": "link", "kind": "mst", "from": "fifo3", "to": "xbar", "arrow": "end" },
+
+    { "id": "e_req0", "type": "link", "kind": "xbar", "from": "fifo0", "to": "arb", "arrow": "end", "dashed": true, "label": "Req 仲裁请求", "labelBg": true },
+    { "id": "e_req1", "type": "link", "kind": "xbar", "from": "fifo1", "to": "arb", "arrow": "end", "dashed": true },
+    { "id": "e_req2", "type": "link", "kind": "xbar", "from": "fifo2", "to": "arb", "arrow": "end", "dashed": true },
+    { "id": "e_req3", "type": "link", "kind": "xbar", "from": "fifo3", "to": "arb", "arrow": "end", "dashed": true },
+    { "id": "e_grant", "type": "link", "kind": "xbar", "from": "arb.bottom", "to": "xbar.top", "arrow": "end", "constraint": false, "label": "Grant 通道授权", "labelBg": true },
+
+    { "id": "e_xb_s0", "type": "link", "kind": "slv", "from": "xbar", "to": "s_hbm0", "arrow": "end" },
+    { "id": "e_xb_s1", "type": "link", "kind": "slv", "from": "xbar", "to": "s_hbm1", "arrow": "end" },
+    { "id": "e_xb_s2", "type": "link", "kind": "slv", "from": "xbar", "to": "s_sram", "arrow": "end" },
+    { "id": "e_xb_s3", "type": "link", "kind": "slv", "from": "xbar", "to": "s_csr", "arrow": "end" },
+
+    { "id": "e_s0_ro", "type": "link", "kind": "resp", "from": "s_hbm0", "to": "reorder", "arrow": "end" },
+    { "id": "e_s1_ro", "type": "link", "kind": "resp", "from": "s_hbm1", "to": "reorder", "arrow": "end" },
+    { "id": "e_s2_ro", "type": "link", "kind": "resp", "from": "s_sram", "to": "reorder", "arrow": "end" },
+    { "id": "e_s3_ro", "type": "link", "kind": "resp", "from": "s_csr", "to": "reorder", "arrow": "end" },
+
+    { "id": "e_ro_cpu", "type": "link", "kind": "resp", "from": "reorder", "to": "m_cpu", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_ro_npu", "type": "link", "kind": "resp", "from": "reorder", "to": "m_npu", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_irq", "type": "link", "kind": "irq", "from": "s_csr", "to": "m_cpu", "arrow": "end", "dashed": true, "constraint": false, "label": "IRQ 异常中断", "labelBg": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：4×4 高扇入扇出互连架构",
+          "say": "四主经独立缓冲汇入 **4x4 QoS Crossbar**，扇出四从并经重排器闭环。"
+        },
+        {
+          "title": "入口排队与 QoS 轮询仲裁",
+          "say": "四个请求缓冲并发上报 **Req 仲裁请求**，Arbiter 下发 **Grant 通道授权**。",
+          "focus": ["fifo0", "fifo1", "arb", "xbar", "e_req0", "e_grant"],
+          "trace": ["e_req0", "e_req1", "e_req2", "e_req3", "e_grant"]
+        },
+        {
+          "title": "全交叉并发：主核突发直达 HBM/SRAM",
+          "say": "**NPU 矩阵核** 与 **RDMA 网卡引擎** 经 Crossbar 无阻塞并发访问存储。",
+          "focus": ["m_npu", "fifo1", "xbar", "s_hbm0", "s_sram"],
+          "tokens": [
+            { "via": ["e_m1", "e_f1_xb", "e_xb_s0"], "from": "m_npu", "text": "HBM", "tone": "accent", "once": true },
+            { "via": ["e_m3", "e_f3_xb", "e_xb_s2"], "from": "m_rdma", "text": "DMA", "tone": "kind", "once": true }
+          ]
+        },
+        {
+          "title": "完成汇聚：RespReorder 整队回送",
+          "say": "四从响应汇入 **RespReorder** 按序重排，分两路回送 CPU 与 NPU。",
+          "focus": ["s_hbm0", "s_sram", "reorder", "m_cpu", "m_npu"],
+          "tokens": [
+            { "via": ["e_s0_ro", "e_ro_npu"], "from": "s_hbm0", "text": "Resp", "tone": "ok", "once": true }
+          ],
+          "trace": ["e_ro_cpu"]
+        },
+        {
+          "title": "越界保护：CSR 直发 IRQ 异常中断",
+          "say": "当非法访问命中 **CSR 配置寄存器组** 时，独立告警线直达 **CPU 簇**。",
+          "focus": ["s_csr", "m_cpu", "e_irq"],
+          "trace": ["e_irq"],
+          "mark": { "s_csr": "danger" },
+          "notes": [{ "at": "m_cpu", "text": "陷入异常中断", "tone": "danger" }]
+        }
+      ]
+    }
+  ]
+}

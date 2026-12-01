@@ -5,12 +5,16 @@ import {
   boxCenter,
   dedupePoints,
   offsetPts,
+  parseSvgPathPolylines,
   pathD,
+  pointAtArcDist,
+  polylineLength,
   polylinePointAndNormal,
   sampleCurvePts,
   selfLoopPoints,
   shapePortPoint,
   shapeRayPoint,
+  trimBezierPathD,
   trimPathD,
   waveBox,
   waveTrackBox,
@@ -25,9 +29,14 @@ import {
   drawShapePrimitive,
   buildBlockArrowD,
 } from './svg-primitives.mjs';
-import { drawWave } from './svg-wave.mjs';
+import {
+  buildWaveTimingLinkGeometry,
+  computeUniformCycleWidth,
+  shouldShowWaveTicks,
+} from '../core/wave.mjs';
+import { drawWave, drawWaveBandsGrid } from './svg-wave.mjs';
 
-export { SVG_NS, svgEl, kindVar, writeRichSpanContent, writeSvgLines, drawWave };
+export { SVG_NS, svgEl, kindVar, writeRichSpanContent, writeSvgLines, drawWave, drawWaveBandsGrid };
 
 export function resolveFallbackGeometry(data, idx) {
   const hasCanvas =
@@ -36,11 +45,36 @@ export function resolveFallbackGeometry(data, idx) {
     isFinNum(data.canvas.h) && data.canvas.h > 0;
   const estBase = data.fontSize || (hasCanvas ? Math.round(data.canvas.w / 68) : 16);
 
+  // Pre-compute uniform `cycleW` & top `_showTicks` across co-aligned `wave` bands
+  const rawWaves = data.elements.filter(e => e && e.type === 'wave');
+  const waveBands = [];
+  for (const wv of rawWaves) {
+    const wx = isFinNum(wv.x) ? wv.x : 0;
+    const band = waveBands.find(b => Math.abs((isFinNum(b[0].x) ? b[0].x : 0) - wx) <= 2);
+    if (band) band.push(wv);
+    else waveBands.push([wv]);
+  }
+  for (const band of waveBands) {
+    band.sort((a, b) => (isFinNum(a.y) ? a.y : 0) - (isFinNum(b.y) ? b.y : 0));
+    if (band.some(w => typeof w.wave === 'string' && w.wave.length > 0)) {
+      const uCw = computeUniformCycleWidth(band, estBase);
+      for (const w of band) {
+        if (typeof w.wave === 'string' && w.wave.length > 0 && !(isFinNum(w.cycleW) && w.cycleW > 0)) {
+          w.cycleW = uCw;
+        }
+      }
+    }
+    if (band.length > 0 && band[0]._showTicks == null) {
+      band[0]._showTicks = shouldShowWaveTicks(band[0], band.length);
+    }
+  }
+
   for (const e of data.elements) {
     if (e.type === 'node') {
       const sh = e.shape || 'box';
-      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (e.orient === 'top' || e.orient === 'bottom' ? 64 : 18) : (e.vertical ? 44 : 120);
-      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (e.orient === 'top' || e.orient === 'bottom' ? 18 : 64) : (e.vertical ? 140 : 48);
+      const isHorizBrace = e.orient === 'up' || e.orient === 'down' || e.orient === 'top' || e.orient === 'bottom';
+      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 64 : 18) : (e.vertical ? 44 : 120);
+      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 18 : 64) : (e.vertical ? 140 : 48);
       e._box = {
         x: isFinNum(e.x) ? e.x : 0,
         y: isFinNum(e.y) ? e.y : 0,
@@ -170,10 +204,13 @@ export function resolveFallbackGeometry(data, idx) {
       addBox(e._fullBox || e._box);
     } else if (e.type === 'group') {
       addBox(e._box);
-      if (e.label && e._box && /-outside$/.test(e.labelPos || '')) {
+      if (e.label && e._box && (Array.isArray(e.labelPos) || /-outside$/.test(e.labelPos || ''))) {
         addBox(groupLabelBox({ ...e, ...e._box }, estBase));
       }
     } else if (e.type === 'link') {
+      if (typeof e.path === 'string' && e.path.trim()) {
+        parseSvgPathPolylines(e.path.trim(), 10).forEach(pl => pl.forEach(addPt));
+      }
       if (Array.isArray(e.route)) {
         (e.curve ? sampleCurvePts(e.route, 10) : e.route).forEach(addPt);
       }
@@ -243,10 +280,36 @@ export function drawNode(ctx, e) {
     const cy = y + h / 2;
     const rx = w / 2;
     const ry = h / 2;
-    svgEl('path', {
-      class: 'xor-cross',
-      d: `M${round1(cx - rx)} ${round1(cy)} L${round1(cx + rx)} ${round1(cy)} M${round1(cx)} ${round1(cy - ry)} L${round1(cx)} ${round1(cy + ry)}`,
-    }, g);
+    const hasInnerLbl = (e.label != null && String(e.label).trim() !== '') || (e.sub != null && String(e.sub).trim() !== '');
+    if (!hasInnerLbl) {
+      svgEl('path', {
+        class: 'xor-cross',
+        d: `M${round1(cx - rx)} ${round1(cy)} L${round1(cx + rx)} ${round1(cy)} M${round1(cx)} ${round1(cy - ry)} L${round1(cx)} ${round1(cy + ry)}`,
+      }, g);
+    } else {
+      const sz = e.size || base;
+      const lines = String(e.label || '').split('\n');
+      const subLines = e.sub != null && String(e.sub) !== '' ? String(e.sub).split('\n') : [];
+      const tw = Math.max(
+        ...lines.map(l => estimateTextWidth(l, sz)),
+        ...(subLines.length ? subLines.map(l => estimateTextWidth(l, sz * 0.72)) : [0])
+      );
+      const th = lines.length * sz * 1.15 + (subLines.length ? subLines.length * sz * 0.88 : 0);
+      const gx = e.vertical ? th / 2 + 5 : tw / 2 + 6;
+      const gy = e.vertical ? tw / 2 + 6 : th / 2 + 5;
+      const cmds = [];
+      if (rx - gx >= 3) {
+        cmds.push(`M${round1(cx - rx)} ${round1(cy)} L${round1(cx - gx)} ${round1(cy)}`);
+        cmds.push(`M${round1(cx + gx)} ${round1(cy)} L${round1(cx + rx)} ${round1(cy)}`);
+      }
+      if (ry - gy >= 3) {
+        cmds.push(`M${round1(cx)} ${round1(cy - ry)} L${round1(cx)} ${round1(cy - gy)}`);
+        cmds.push(`M${round1(cx)} ${round1(cy + gy)} L${round1(cx)} ${round1(cy + ry)}`);
+      }
+      if (cmds.length) {
+        svgEl('path', { class: 'xor-cross', d: cmds.join(' ') }, g);
+      }
+    }
   } else if (sh === 'chip') {
     const ins = e.inset != null ? e.inset : Math.min(w, h) * 0.17;
     svgEl('rect', { class: 'solid', x: round1(x + ins), y: round1(y + ins), width: round1(w - 2 * ins), height: round1(h - 2 * ins) }, g);
@@ -264,12 +327,12 @@ export function drawNode(ctx, e) {
   const lp = e.labelPos || 'center';
   const size = e.size || base;
   if (sh === 'brace') {
-    const dir = e.orient || (h >= w ? 'right' : 'bottom');
-    const lines = e.label != null && String(e.label) !== '' ? String(e.label).split('\n') : [];
+    const dir = e.orient || (h >= w ? 'right' : 'down');
+    const lines = e.label != null && String(e.label).trim() !== '' ? String(e.label).split('\n') : [];
     const blockH = lines.length ? lines.length * size + Math.max(0, lines.length - 1) * size * 0.22 : size;
     if (dir === 'right') { tx = x + w + 8; ty = y + h / 2; anchor = 'start'; }
     else if (dir === 'left') { tx = x - 8; ty = y + h / 2; anchor = 'end'; }
-    else if (dir === 'bottom') { tx = x + w / 2; ty = y + h + 6 + blockH / 2; anchor = 'middle'; }
+    else if (dir === 'down' || dir === 'bottom') { tx = x + w / 2; ty = y + h + 6 + blockH / 2; anchor = 'middle'; }
     else { tx = x + w / 2; ty = y - 6 - blockH / 2; anchor = 'middle'; }
   } else if (sh === 'dot') {
     if (w <= 20 && h <= 20) {
@@ -310,46 +373,78 @@ export function drawGroup(ctx, e) {
   else if (e.border === 'none') cls.push('b-none');
   if (e.fill === 'tint') cls.push('f-tint');
 
-  const pos = e.labelPos || 'bottom-left';
-  const g = svgEl('g', { class: cls.join(' '), 'data-id': e.id, 'data-label-pos': pos }, layers.groups);
+  const hasExactLabelPt = Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]);
+  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
+  const containsCsv = Array.isArray(e.contains) && e.contains.length ? e.contains.join(',') : null;
+  const g = svgEl('g', {
+    class: cls.join(' '),
+    'data-id': e.id,
+    'data-label-pos': hasExactLabelPt ? 'point-outside' : pos,
+    'data-contains': containsCsv,
+    'data-overlay': e.overlay ? '1' : null,
+  }, layers.groups);
   g.style.setProperty('--k', kindVar(kinds, e.kind));
   const { x, y, w, h } = e._box;
-  svgEl('rect', { class: 'frame', x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, g);
+  if (typeof e.contour === 'string' && e.contour.trim()) {
+    svgEl('path', { class: 'frame', d: e.contour.trim() }, g);
+  } else {
+    svgEl('rect', { class: 'frame', x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, g);
+  }
   e._glbl = null;
   e._glblFallback = null;
   if (e.label) {
     const size = e.size || base * 0.95;
-    const p = size * 0.7;
-    const left = !/right/.test(pos);
-    const top = /top/.test(pos);
-    const outside = /-outside$/.test(pos);
-    const mid = /^(top|bottom)(-outside)?$/.test(pos);
-    const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
-    const ly = outside
-      ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
-      : (top ? y + p + size * 0.8 : y + h - p);
-    const anchor = mid ? 'middle' : left ? 'start' : 'end';
-    const t = svgEl('text', {
-      class: 'glbl',
-      'font-size': round1(size),
-      'text-anchor': anchor,
-    }, g);
     const lines = String(e.label).split('\n');
-    if (lines.length > 1) {
-      const cy = outside
-        ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
-        : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
-      writeSvgLines(t, e.label, round1(lx), round1(cy), size);
-    } else {
-      t.setAttribute('x', round1(lx));
-      t.setAttribute('y', round1(ly));
-      writeRichSpanContent(t, e.label, size);
-    }
     const gw = Math.max(...lines.map(s => estimateTextWidth(s, size)));
     const gh = lines.length > 1 ? lines.length * size * 1.22 : size * 1.15;
-    const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
-    e._glbl = t;
-    e._glblFallback = { x: gx, y: ly - size * 0.9, w: gw, h: gh };
+    if (hasExactLabelPt) {
+      const lx = e.labelPos[0];
+      const cy = e.labelPos[1];
+      const ly = cy + size * 0.34;
+      const t = svgEl('text', {
+        class: 'glbl',
+        'font-size': round1(size),
+        'text-anchor': 'middle',
+      }, g);
+      if (lines.length > 1) {
+        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
+      } else {
+        t.setAttribute('x', round1(lx));
+        t.setAttribute('y', round1(ly));
+        writeRichSpanContent(t, e.label, size);
+      }
+      e._glbl = t;
+      e._glblFallback = { x: lx - gw / 2, y: cy - gh / 2, w: gw, h: gh };
+    } else {
+      const p = size * 0.7;
+      const left = !/right/.test(pos);
+      const top = /top/.test(pos);
+      const outside = /-outside$/.test(pos);
+      const mid = /^(top|bottom)(-outside)?$/.test(pos);
+      const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
+      const ly = outside
+        ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
+        : (top ? y + p + size * 0.8 : y + h - p);
+      const anchor = mid ? 'middle' : left ? 'start' : 'end';
+      const t = svgEl('text', {
+        class: 'glbl',
+        'font-size': round1(size),
+        'text-anchor': anchor,
+      }, g);
+      if (lines.length > 1) {
+        const cy = outside
+          ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
+          : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
+        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
+      } else {
+        t.setAttribute('x', round1(lx));
+        t.setAttribute('y', round1(ly));
+        writeRichSpanContent(t, e.label, size);
+      }
+      const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
+      e._glbl = t;
+      e._glblFallback = { x: gx, y: ly - size * 0.9, w: gw, h: gh };
+    }
   }
   gMap[e.id] = g;
 }
@@ -362,9 +457,28 @@ export function drawLink(ctx, e) {
   const eb = B ? idx[B.id] : null;
   const ba = ea ? ea._box : null;
   const bb = eb ? eb._box : null;
+  const isWaveLink = Boolean((ea && ea.type === 'wave') || (eb && eb.type === 'wave'));
+
+  let rawPath = typeof e.path === 'string' && e.path.trim().length > 0 ? e.path.trim() : null;
+  let fallbackWaveGeom = null;
+  if (!rawPath && !(Array.isArray(e.route) && e.route.length >= 2) && isWaveLink && ea && eb) {
+    fallbackWaveGeom = buildWaveTimingLinkGeometry(e, ea, A, eb, B, {
+      baseFontSize: base,
+      allWaves: ctx.waves || [],
+      shapePortFn: shapePortPoint,
+    });
+    if (fallbackWaveGeom?.path) rawPath = fallbackWaveGeom.path;
+  }
+
+  const hasExactPath = Boolean(rawPath);
   let pts;
-  if (Array.isArray(e.route) && e.route.length >= 2) {
+  if (hasExactPath) {
+    const polys = parseSvgPathPolylines(rawPath, 12);
+    pts = polys.length ? polys[0] : [[0, 0], [0, 0]];
+  } else if (Array.isArray(e.route) && e.route.length >= 2) {
     pts = dedupePoints(e.route.map(p => [p[0], p[1]]));
+  } else if (fallbackWaveGeom?.route) {
+    pts = dedupePoints(fallbackWaveGeom.route);
   } else if (ba && bb) {
     const wps = (e.points || []).map(p => [p[0], p[1]]);
     if (A.id === B.id && !wps.length) {
@@ -388,31 +502,41 @@ export function drawLink(ctx, e) {
   e._from = A ? A.id : null;
   e._to = B ? B.id : null;
   e._pts = pts;
-  e._wirePts = e.curve ? sampleCurvePts(pts, 10) : pts;
+  e._wirePts = hasExactPath ? pts : (e.curve ? sampleCurvePts(pts, 10) : pts);
 
-  const linkLayer = e.z === 'top' && layers.linksTop ? layers.linksTop : layers.links;
+  const effZ = e.z || (isWaveLink ? 'top' : 'auto');
+  const linkLayer = effZ === 'top' && layers.linksTop ? layers.linksTop : layers.links;
   const stName = e.style || 'line';
-  const g = svgEl('g', { class: `el link s-${stName}`, 'data-id': e.id }, linkLayer);
+  const g = svgEl('g', {
+    class: `el link s-${stName}`,
+    'data-id': e.id,
+    ...(e._from ? { 'data-from': e._from } : {}),
+    ...(e._to ? { 'data-to': e._to } : {}),
+  }, linkLayer);
   g.style.setProperty('--k', kindVar(kinds, e.kind));
-  const d = pathD(pts, e.curve);
+  const orthoR = (!hasExactPath && !e.curve && stName !== 'block') ? 6 : 0;
+  const d = hasExactPath ? rawPath : pathD(pts, e.curve, orthoR);
   const basePath = svgEl('path', { d, fill: 'none', stroke: 'none' }, g);
   wireMap[e.id] = basePath;
-  const Lt = basePath.getTotalLength();
+  const exactLen = hasExactPath && e._wirePts.length >= 2 ? polylineLength(e._wirePts) : 0;
+  const Lt = exactLen > 0.5 ? exactLen : basePath.getTotalLength();
   const arrowS = base * 0.72;
-  const effArrow = e.arrow != null ? e.arrow : (stName === 'block' ? 'end' : 'none');
+  const effArrow = e.arrow != null ? e.arrow : (stName === 'block' || isWaveLink ? 'end' : 'none');
   const hasEndArrow = effArrow === 'end' || effArrow === 'both';
   const hasStartArrow = effArrow === 'start' || effArrow === 'both';
   const trimAmt = Lt > 1 ? Math.min(arrowS * 0.62, Lt * 0.25) : 0;
   const dWire = (stName === 'bus' || stName === 'block' || (!hasEndArrow && !hasStartArrow))
     ? d
-    : trimPathD(pts, e.curve, hasStartArrow ? trimAmt : 0, hasEndArrow ? trimAmt : 0);
+    : hasExactPath
+      ? trimBezierPathD(d, hasStartArrow ? trimAmt : 0, hasEndArrow ? trimAmt : 0)
+      : trimPathD(pts, e.curve, hasStartArrow ? trimAmt : 0, hasEndArrow ? trimAmt : 0, orthoR);
 
   svgEl('path', { class: 'hit', d }, g);
   if (stName === 'bus') {
     const n = e.lanes || 5;
     const gap = e.laneGap || base * 0.25;
     for (let i = 0; i < n; i++) {
-      svgEl('path', { class: 'wire lane', d: pathD(offsetPts(pts, (i - (n - 1) / 2) * gap), e.curve) }, g);
+      svgEl('path', { class: 'wire lane', d: pathD(offsetPts(pts, (i - (n - 1) / 2) * gap), hasExactPath || e.curve, orthoR) }, g);
     }
   } else if (stName === 'block') {
     const halfW = Math.max(4, e.laneGap || base * 0.36);
@@ -431,8 +555,16 @@ export function drawLink(ctx, e) {
   const arrowAt = atEnd => {
     if (!(Lt > 0.5)) return;
     const step = Math.min(arrowS * 0.65, Lt * 0.35);
-    const p = basePath.getPointAtLength(atEnd ? Lt : 0);
-    const q = basePath.getPointAtLength(atEnd ? Math.max(0, Lt - step) : Math.min(Lt, step));
+    let p;
+    let q;
+    if (exactLen > 0.5) {
+      const endPt = atEnd ? e._wirePts[e._wirePts.length - 1] : e._wirePts[0];
+      p = { x: endPt[0], y: endPt[1] };
+      q = pointAtArcDist(e._wirePts, atEnd ? Math.max(0, exactLen - step) : Math.min(exactLen, step));
+    } else {
+      p = basePath.getPointAtLength(atEnd ? Lt : 0);
+      q = basePath.getPointAtLength(atEnd ? Math.max(0, Lt - step) : Math.min(Lt, step));
+    }
     const ang = Math.atan2(p.y - q.y, p.x - q.x);
     const P = (a, r) => `${round1(p.x + Math.cos(a) * r)},${round1(p.y + Math.sin(a) * r)}`;
     svgEl('polygon', {
@@ -450,17 +582,17 @@ export function drawLink(ctx, e) {
   if (e.label) {
     const size = e.labelSize || base * 0.9;
     const tPos = e.labelAt != null ? e.labelAt : 0.5;
-    const hasPos =
-      Array.isArray(e.labelPos) &&
-      e.labelPos.length === 2 &&
-      isFinNum(e.labelPos[0]) &&
-      isFinNum(e.labelPos[1]);
+    const effLabelPos =
+      (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]))
+        ? e.labelPos
+        : (fallbackWaveGeom?.labelPos || null);
+    const hasPos = Boolean(effLabelPos);
     let lx;
     let cy;
     let ly;
     if (hasPos) {
-      lx = e.labelPos[0];
-      cy = e.labelPos[1];
+      lx = effLabelPos[0];
+      cy = effLabelPos[1];
       ly = cy + size * 0.35;
     } else {
       const p = basePath.getPointAtLength(Lt * tPos);
@@ -522,16 +654,16 @@ export function drawLink(ctx, e) {
       : size * 1.25;
 
     let bgRect = null;
-    if (e.labelBg) {
-      const padX = 4;
-      const padY = 2;
+    if (e.labelBg || (isWaveLink && e.labelBg !== false)) {
+      const padX = 5;
+      const padY = 2.5;
       bgRect = svgEl('rect', {
         class: 'llbl-bg',
         x: round1(lx - lw / 2 - padX),
         y: round1(cy - lh / 2 - padY),
         width: round1(lw + padX * 2),
         height: round1(lh + padY * 2),
-        rx: 3,
+        rx: 4,
       }, g);
       if (rotAttr) bgRect.setAttribute('transform', rotAttr);
     }
@@ -719,12 +851,14 @@ export function renderDiagramSvg({ svg, data, idx, kinds, gloss, vb, base, tipEl
   const gMap = {};
   const wireMap = {};
   const txtMap = {};
-  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap };
+  const waves = data.elements.filter(e => e.type === 'wave');
+  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap, waves };
 
   const groups = data.elements.filter(e => e.type === 'group');
   [...groups].sort((a, b) => (b._box.w * b._box.h) - (a._box.w * a._box.h)).forEach(e => drawGroup(ctx, e));
+  if (waves.length) drawWaveBandsGrid(ctx, waves);
   data.elements.forEach(e => { if (e.type === 'node') drawNode(ctx, e); });
-  data.elements.forEach(e => { if (e.type === 'wave') drawWave(ctx, e); });
+  waves.forEach(e => drawWave(ctx, e));
   data.elements.forEach(e => { if (e.type === 'link') drawLink(ctx, e); });
   data.elements.forEach(e => { if (e.type === 'label') drawLabel(ctx, e); });
 

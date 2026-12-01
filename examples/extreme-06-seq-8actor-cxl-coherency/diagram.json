@@ -1,0 +1,162 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "extreme-06-seq-8actor-cxl-coherency",
+  "title": "8 角色 CXL 3.0 跨机架缓存一致性与安全审计双分支时序图",
+  "source": "终极压测 06 · 纯 Sequence 8 生命线 × 20 消息 + 同行双广播 + 双场景排他分支",
+  "summary": "8 个硬件角色协同完成独占写、IOMMU 翻译、目录侦听直传与 ACL 违规熔断。",
+  "prompt": "按纯 Sequence 时序模型绘制 8 个参与者（GPU0_SM 请求核、GPU0_L2 本地缓存、IOMMU_ATC 地址翻译、Switch_Fabric 交换矩阵、Fabric_Dir 全局一致性目录、GPU1_Cache 远端驻留核、CXL_MemPool 池化内存控、Sec_Audit 安全审计器）协同处理一次跨机架独占写请求（WriteUnique + Back-Invalidate + Peer Direct Data）与安全违规中止（ACL Abort）的双场景长流交互：主线 18 步：1 GPU0_SM → GPU0_L2: Store_Unique (VA)；2 GPU0_L2 → IOMMU_ATC: ATS_Translate (VA)；3 IOMMU_ATC 自环: PageWalk + PermCheck (RW)；4 IOMMU_ATC → GPU0_L2: Translated_PA (CXL_HDM)；5 GPU0_L2 → Switch_Fabric: CXL_MemWr_Excl (PA)；6 Switch_Fabric → Fabric_Dir: Fwd_ReqUnique (PA, Src=GPU0)；7 Switch_Fabric → Sec_Audit: Check_PASID_ACL (GPU0, PA)；8 Fabric_Dir 自环: Dir_Lookup: Hit Dirty @ GPU1；9 Sec_Audit → Fabric_Dir: ACL_Grant_Token；10a Fabric_Dir → GPU1_Cache: Snp_BackInval_Fwd 与同行并发 10b Fabric_Dir → Switch_Fabric: PreAlloc_Route_Slot；11 GPU1_Cache 自环: Flush_Dirty + State M→I；12 GPU1_Cache → GPU0_L2: Peer_Direct_Data_64B (Dirty Line)；13 GPU1_Cache → Fabric_Dir: SnpResp_Invalidated_Fwded；14 GPU0_L2 → GPU0_SM: Write_Merge_Complete；15 GPU0_L2 → Fabric_Dir: CompAck_ExclusiveOwner；16 Fabric_Dir → CXL_MemPool: Metadata_Dir_Update (Owner=GPU0)；17 CXL_MemPool → Fabric_Dir: Meta_Commit_OK；18 Fabric_Dir → Sec_Audit: Audit_Trail_Record (TxDone)。第二场景安全违规熔断分支（hidden: true + show/hide）：在第 8 步后收 ACL_Deny_Violation 并向 GPU0_SM 广播 CXL_Viral_Abort。",
+  "sourceItems": [
+    "GPU0_SM 请求核",
+    "GPU0_L2 本地缓存",
+    "IOMMU_ATC 地址翻译",
+    "Switch_Fabric 交换矩阵",
+    "Fabric_Dir 全局一致性目录",
+    "GPU1_Cache 远端驻留核",
+    "CXL_MemPool 池化内存控",
+    "Sec_Audit 安全审计器",
+    "Store_Unique (VA)",
+    "ATS_Translate (VA)",
+    "PageWalk + PermCheck (RW)",
+    "Translated_PA (CXL_HDM)",
+    "CXL_MemWr_Excl (PA)",
+    "Fwd_ReqUnique (PA, Src=GPU0)",
+    "Check_PASID_ACL (GPU0, PA)",
+    "Dir_Lookup: Hit Dirty @ GPU1",
+    "ACL_Grant_Token",
+    "Snp_BackInval_Fwd",
+    "PreAlloc_Route_Slot",
+    "Flush_Dirty + State M→I",
+    "Peer_Direct_Data_64B (Dirty Line)",
+    "SnpResp_Invalidated_Fwded",
+    "Write_Merge_Complete",
+    "CompAck_ExclusiveOwner",
+    "Metadata_Dir_Update (Owner=GPU0)",
+    "Meta_Commit_OK",
+    "Audit_Trail_Record (TxDone)",
+    "ACL_Deny_Violation",
+    "CXL_Viral_Abort"
+  ],
+  "layout": {
+    "engine": "sequence",
+    "actorGap": 76,
+    "stepGap": 54,
+    "pad": 30
+  },
+  "kinds": {
+    "gpu0": { "slot": 1, "name": "GPU0 请求侧核与缓存" },
+    "mmu": { "slot": 2, "name": "IOMMU 地址翻译与交换矩阵" },
+    "dir": { "slot": 3, "name": "Fabric 全局目录与池化内存" },
+    "gpu1": { "slot": 5, "name": "GPU1 远端脏行侦听直传" },
+    "sec": { "slot": 4, "name": "PASID 安全鉴权与审计" },
+    "abort": { "slot": 6, "name": "ACL 违规拒绝与 Viral 熔断" }
+  },
+  "glossary": {
+    "IOMMU_ATC": "设备侧地址转换缓存，执行页表遍历与读写权限校验后返回 CXL_HDM 物理地址",
+    "Fabric_Dir": "全局缓存一致性目录，精准追踪脏缓存行驻留节点并发起反向无效侦听",
+    "Snp_BackInval_Fwd": "反向无效并直传侦听命令，指示远端核刷出脏行并直接转发给请求方",
+    "CXL_Viral_Abort": "CXL 硬件级致命安全熔断传播报文，立即阻断越权事务扩散并隔离源核"
+  },
+  "elements": [
+    { "id": "gpu0_sm",    "type": "node", "shape": "box",      "kind": "gpu0", "col": 0, "label": "GPU0_SM\n请求核" },
+    { "id": "gpu0_l2",    "type": "node", "shape": "box",      "kind": "gpu0", "col": 1, "label": "GPU0_L2\n本地缓存" },
+    { "id": "iommu_atc",  "type": "node", "shape": "box",      "kind": "mmu",  "col": 2, "label": "IOMMU_ATC\n地址翻译" },
+    { "id": "sw_fab",     "type": "node", "shape": "box",      "kind": "mmu",  "col": 3, "label": "Switch_Fabric\n交换矩阵" },
+    { "id": "fab_dir",    "type": "node", "shape": "box",      "kind": "dir",  "col": 4, "label": "Fabric_Dir\n全局一致性目录" },
+    { "id": "gpu1_cache", "type": "node", "shape": "box",      "kind": "gpu1", "col": 5, "label": "GPU1_Cache\n远端驻留核" },
+    { "id": "cxl_pool",   "type": "node", "shape": "cylinder", "kind": "dir",  "col": 6, "label": "CXL_MemPool\n池化内存控" },
+    { "id": "sec_audit",  "type": "node", "shape": "box",      "kind": "sec",  "col": 7, "label": "Sec_Audit\n安全审计器" },
+
+    { "id": "m01",  "type": "link", "from": "gpu0_sm",    "to": "gpu0_l2",    "row": 0,  "kind": "gpu0", "label": "Store_Unique (VA)" },
+    { "id": "m02",  "type": "link", "from": "gpu0_l2",    "to": "iommu_atc",  "row": 1,  "kind": "mmu",  "label": "ATS_Translate (VA)" },
+    { "id": "m03",  "type": "link", "from": "iommu_atc",  "to": "iommu_atc",  "row": 2,  "kind": "mmu",  "label": "PageWalk + PermCheck (RW)" },
+    { "id": "m04",  "type": "link", "from": "iommu_atc",  "to": "gpu0_l2",    "row": 3,  "kind": "mmu",  "dashed": true, "label": "Translated_PA (CXL_HDM)" },
+    { "id": "m05",  "type": "link", "from": "gpu0_l2",    "to": "sw_fab",     "row": 4,  "kind": "gpu0", "label": "CXL_MemWr_Excl (PA)" },
+    { "id": "m06",  "type": "link", "from": "sw_fab",     "to": "fab_dir",    "row": 5,  "kind": "dir",  "label": "Fwd_ReqUnique (PA, Src=GPU0)" },
+    { "id": "m07",  "type": "link", "from": "sw_fab",     "to": "sec_audit",  "row": 6,  "kind": "sec",  "label": "Check_PASID_ACL (GPU0, PA)" },
+    { "id": "m08",  "type": "link", "from": "fab_dir",    "to": "fab_dir",    "row": 7,  "kind": "dir",  "label": "Dir_Lookup: Hit Dirty @ GPU1" },
+    { "id": "m09",  "type": "link", "from": "sec_audit",  "to": "fab_dir",    "row": 8,  "kind": "sec",  "dashed": true, "label": "ACL_Grant_Token" },
+    { "id": "m10a", "type": "link", "from": "fab_dir",    "to": "gpu1_cache", "row": 9,  "kind": "gpu1", "label": "Snp_BackInval_Fwd" },
+    { "id": "m10b", "type": "link", "from": "fab_dir",    "to": "sw_fab",     "row": 9,  "kind": "mmu",  "dashed": true, "label": "PreAlloc_Route_Slot" },
+    { "id": "m11",  "type": "link", "from": "gpu1_cache", "to": "gpu1_cache", "row": 10, "kind": "gpu1", "label": "Flush_Dirty + State M→I" },
+    { "id": "m12",  "type": "link", "from": "gpu1_cache", "to": "gpu0_l2",    "row": 11, "kind": "gpu1", "label": "Peer_Direct_Data_64B (Dirty Line)" },
+    { "id": "m13",  "type": "link", "from": "gpu1_cache", "to": "fab_dir",    "row": 12, "kind": "gpu1", "dashed": true, "label": "SnpResp_Invalidated_Fwded" },
+    { "id": "m14",  "type": "link", "from": "gpu0_l2",    "to": "gpu0_sm",    "row": 13, "kind": "gpu0", "dashed": true, "label": "Write_Merge_Complete" },
+    { "id": "m15",  "type": "link", "from": "gpu0_l2",    "to": "fab_dir",    "row": 14, "kind": "dir",  "label": "CompAck_ExclusiveOwner" },
+    { "id": "m16",  "type": "link", "from": "fab_dir",    "to": "cxl_pool",   "row": 15, "kind": "dir",  "label": "Metadata_Dir_Update (Owner=GPU0)" },
+    { "id": "m17",  "type": "link", "from": "cxl_pool",   "to": "fab_dir",    "row": 16, "kind": "dir",  "dashed": true, "label": "Meta_Commit_OK" },
+    { "id": "m18",  "type": "link", "from": "fab_dir",    "to": "sec_audit",  "row": 17, "kind": "sec",  "label": "Audit_Trail_Record (TxDone)" },
+
+    { "id": "e_acl_deny",    "type": "link", "from": "sec_audit", "to": "fab_dir", "row": 8, "hidden": true, "dashed": true, "kind": "abort", "label": "ACL_Deny_Violation" },
+    { "id": "e_viral_abort", "type": "link", "from": "fab_dir",   "to": "gpu0_sm", "row": 9, "hidden": true, "dashed": true, "kind": "abort", "label": "CXL_Viral_Abort" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "主线：独占写与脏行直传",
+      "summary": "18 步完整闭环：VA 翻译、PASID 鉴权、同行并发侦听预留、跨 4 线脏行直传与元数据提交。",
+      "steps": [
+        {
+          "title": "全貌：8 角色 CXL 一致性闭环",
+          "say": "8 条生命线串联 **地址翻译**、**跨机架侦听直传** 与安全审计全流程。",
+          "overview": true
+        },
+        {
+          "title": "地址翻译：VA 查表转 CXL_HDM",
+          "say": "**GPU0_SM** 发起独占写，经 **IOMMU_ATC** 页表权限检查返回主机设备物理地址。",
+          "focus": ["gpu0_sm", "gpu0_l2", "iommu_atc", "m01", "m03", "m04"],
+          "trace": ["m01", "m02", "m04"]
+        },
+        {
+          "title": "并行鉴权与双广播：目录命中脏行",
+          "say": "**Fabric_Dir** 命中远端脏行并获 **ACL_Grant_Token**，同行左右并发广播侦听与预留。",
+          "focus": ["sw_fab", "fab_dir", "gpu1_cache", "sec_audit", "m10a", "m10b"],
+          "trace": ["m06", "m09", "m10a", "m10b"]
+        },
+        {
+          "title": "跨 4 线直传：GPU1 脏行直达 GPU0",
+          "say": "**GPU1_Cache** 降级为无效态，将 64B 脏行经 **Peer_Direct_Data_64B** 直传请求缓存。",
+          "focus": ["gpu1_cache", "gpu0_l2", "gpu0_sm", "fab_dir", "m11", "m12"],
+          "trace": ["m12", "m13", "m14"]
+        },
+        {
+          "title": "权属落盘与归档：更新池化内存目录",
+          "say": "请求侧回送 **CompAck_ExclusiveOwner**，目录更新 **CXL_MemPool** 权属并写入审计记录。",
+          "focus": ["gpu0_l2", "fab_dir", "cxl_pool", "sec_audit", "m16", "m18"],
+          "trace": ["m15", "m16", "m17", "m18"],
+          "mark": { "cxl_pool": "ok", "sec_audit": "ok" }
+        }
+      ]
+    },
+    {
+      "id": "sec_abort",
+      "name": "对比：ACL 越权与 Viral 熔断",
+      "summary": "当 PASID 越权访问受保护池化地址时，Sec_Audit 拒绝授权并触发全链路 CXL_Viral_Abort。",
+      "steps": [
+        {
+          "title": "全貌：越权访问安全熔断分支",
+          "say": "对比展示 **PASID 鉴权失败** 时，如何在侦听发出前硬拦截并触发全网隔离。",
+          "hide": ["m09", "m10a", "m10b", "m11", "m12", "m13", "m14", "m15", "m16", "m17", "m18"],
+          "show": ["e_acl_deny", "e_viral_abort"],
+          "overview": true
+        },
+        {
+          "title": "前置请求：穿透至目录与安全审计",
+          "say": "前 8 步照常完成地址翻译，**Switch_Fabric** 将 PASID 送交 **Sec_Audit** 核验。",
+          "hide": ["m09", "m10a", "m10b", "m11", "m12", "m13", "m14", "m15", "m16", "m17", "m18"],
+          "focus": ["gpu0_sm", "sw_fab", "fab_dir", "sec_audit", "m06", "m07"],
+          "trace": ["m05", "m06", "m07"]
+        },
+        {
+          "title": "违规熔断：拦截侦听并广播 Viral",
+          "say": "审计器返回 **ACL_Deny_Violation** 阻断目录侦听，向源核广播 **CXL_Viral_Abort** 隔离故障。",
+          "hide": ["m09", "m10a", "m10b", "m11", "m12", "m13", "m14", "m15", "m16", "m17", "m18"],
+          "show": ["e_acl_deny", "e_viral_abort"],
+          "focus": ["sec_audit", "fab_dir", "gpu0_sm", "e_acl_deny", "e_viral_abort"],
+          "trace": ["e_acl_deny", "e_viral_abort"],
+          "mark": { "sec_audit": "danger", "gpu0_sm": "danger" }
+        }
+      ]
+    }
+  ]
+}

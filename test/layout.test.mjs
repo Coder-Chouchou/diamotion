@@ -52,9 +52,11 @@ test('registry: built-in engines, custom registration, ctx dispatch, and validat
   assert.ok(builtIns.includes('faithful'));
   assert.ok(builtIns.includes('manual'));
   assert.ok(builtIns.includes('elk'));
+  assert.ok(builtIns.includes('graphviz'));
   assert.equal(typeof getLayoutEngine('faithful'), 'function');
   assert.equal(typeof getLayoutEngine('manual'), 'function');
   assert.equal(typeof getLayoutEngine('elk'), 'function');
+  assert.equal(typeof getLayoutEngine('graphviz'), 'function');
   assert.equal(getLayoutEngine('nonexistent-engine'), null);
 
   // Backward-compatible facade exports from tools/layout.mjs
@@ -466,6 +468,22 @@ test('lazy-elk: faithful and manual modes never load elkjs; elk mode loads it la
       canvas: { w: 400, h: 200 },
       elements: [{ id: 'a', x: 10, y: 10, w: 60, h: 30 }],
     });
+    await layoutDiagram({
+      layout: 'grid',
+      elements: [
+        { id: 'c0', label: 'Col0', row: 0, col: 0 },
+        { id: 'c1', label: 'Col1', row: 0, col: 1 },
+        { id: 'e1', type: 'link', from: 'c0', to: 'c1' },
+      ],
+    });
+    await layoutDiagram({
+      layout: 'sequence',
+      elements: [
+        { id: 'm', label: 'Master' },
+        { id: 's', label: 'Slave' },
+        { id: 'req', type: 'link', from: 'm', to: 's', label: 'REQ' },
+      ],
+    });
     registerLayoutEngine('noop', out => { out.canvas = { w: 100, h: 100 }; return out; });
     await layoutDiagram({ layout: 'noop', elements: [] });
     console.log('LAZY_OK');
@@ -808,3 +826,615 @@ test('links & hidden bounds: passes orient for mux/hexagon ports and excludes ne
   assert.equal(outHidden.canvas.w, 340);
   assert.equal(outHidden.canvas.h, 100); // min canvas height is 100 (50 + 40 = 90 -> max(100, 90))
 });
+
+test('elk: explicit ports (clockwise bottom/left order), preserveOrder, and 90-degree rectilinear group.contour', async () => {
+  const out = await layoutDiagram({
+    layout: { engine: 'elk', direction: 'RIGHT', preserveOrder: true, pad: 24 },
+    elements: [
+      { id: 'src', type: 'node', label: 'Ingress' },
+      { id: 'midTop', type: 'node', label: 'ForeignBlock' },
+      { id: 'midBot', type: 'node', label: 'FastPath' },
+      { id: 'dst', type: 'node', label: 'Egress' },
+      { id: 'gPrimary', type: 'group', label: 'Stage Group', contains: ['midTop', 'midBot'] },
+      // Cross-cutting set containing src + midBot + dst, while midTop intrudes into its bounding box!
+      { id: 'gCross', type: 'group', overlay: true, label: 'Cut-Through', contains: ['src', 'midBot', 'dst'] },
+      { id: 'l1', type: 'link', from: 'src.right:0.25', to: 'midTop.left:0.5' },
+      { id: 'l2', type: 'link', from: 'src.right:0.75', to: 'midBot.left:0.5' },
+      { id: 'l3', type: 'link', from: 'midBot.right:0.5', to: 'dst.left:0.5' },
+    ],
+  });
+  const byId = new Map(out.elements.map(e => [e.id, e]));
+  const src = byId.get('src');
+  const midTop = byId.get('midTop');
+  const l1 = byId.get('l1');
+  const l2 = byId.get('l2');
+  const gCross = byId.get('gCross');
+
+  // Explicit fraction ports on src.right:0.25 vs 0.75 preserve exact top-to-bottom ordering
+  assert.ok(l1.route[0][1] < l2.route[0][1], `expected l1 start y (${l1.route[0][1]}) < l2 start y (${l2.route[0][1]})`);
+  assert.equal(l1.route[0][0], round1(src.x + src.w));
+
+  // Cross-cutting group produces crisp 90° rectilinear rounded SVG path (`M ... L ... A ... Z`, NO cubic/quadratic blobs!)
+  assert.equal(typeof gCross.contour, 'string');
+  assert.ok(gCross.contour.startsWith('M') && gCross.contour.endsWith('Z'));
+  assert.equal(/[CQSTcqst]/.test(gCross.contour), false, 'contour must be crisp rectilinear + corner arcs, never bezier blobs');
+  assert.ok(gCross.x <= src.x && gCross.x + gCross.w >= byId.get('dst').x + byId.get('dst').w);
+  assert.ok(midTop.w > 0 && midTop.h > 0);
+});
+
+test('grid: 2D matrix, colGap:0 bit-field strip, aligned t=0 waves, group gap inflation, and obstacle bypass', async () => {
+  // 1. Flush bit-field register strip (`colGap: 0`, `sharp: true`)
+  const strip = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 0, pad: 20 },
+    elements: [
+      { id: 'f0', type: 'node', label: 'Opcode [31:24]', sharp: true, row: 0, col: 0 },
+      { id: 'f1', type: 'node', label: 'Tag [23:16]', sharp: true, row: 0, col: 1 },
+      { id: 'f2', type: 'node', label: 'Payload [15:0]', sharp: true, row: 0, col: 2, colSpan: 2 },
+    ],
+  });
+  const f0 = strip.elements.find(e => e.id === 'f0');
+  const f1 = strip.elements.find(e => e.id === 'f1');
+  const f2 = strip.elements.find(e => e.id === 'f2');
+  assert.equal(f0.x + f0.w, f1.x, 'colGap:0 cells touch flush with 0px gap');
+  assert.equal(f1.x + f1.w, f2.x, 'colGap:0 spanned cell touches neighbor flush');
+  assert.equal(f0.h, f1.h);
+  assert.equal(f1.h, f2.h);
+
+  // 2. Multi-track waves omit x/y and align t=0 vertically despite unequal label lengths
+  const waves = await layoutDiagram({
+    layout: { engine: 'grid', rowGap: 16, pad: 20 },
+    elements: [
+      { id: 'w0', type: 'wave', label: 'CLK', row: 0, segments: [{ type: 'clk', w: 120, cycles: 3 }] },
+      { id: 'w1', type: 'wave', label: 'VERY_LONG_VALID_BUS[15:0]', row: 1, segments: [{ type: 'data', w: 120, label: 'BEAT' }] },
+    ],
+  });
+  const w0 = waves.elements.find(e => e.id === 'w0');
+  const w1 = waves.elements.find(e => e.id === 'w1');
+  assert.equal(w0.x, w1.x, 'all wave tracks in column share identical t=0 x start');
+  assert.ok(w0.x > 160, 't=0 x accounts for widest left-rail signal name');
+  assert.ok(w1.y > w0.y + w0.h);
+
+  // 3. Column link bypassing a middle blocker in row 1 without piercing it
+  const bypass = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 48, rowGap: 48, pad: 24 },
+    elements: [
+      { id: 'top', type: 'node', label: 'Top', row: 0, col: 0 },
+      { id: 'mid', type: 'node', label: 'Blocker', row: 1, col: 0 },
+      { id: 'bot', type: 'node', label: 'Bottom', row: 2, col: 0 },
+      { id: 'jmp', type: 'link', from: 'top.bottom', to: 'bot.top' },
+    ],
+  });
+  const midNode = bypass.elements.find(e => e.id === 'mid');
+  const jmpLink = bypass.elements.find(e => e.id === 'jmp');
+  assert.equal(
+    routeHitsObstacles(jmpLink.route, [midNode], new Set(), -3),
+    false,
+    'grid orthogonal corridor router detours cleanly around intermediate blocking node'
+  );
+
+  // 4. Shared-Sightline Port Snap + Group-Title-After-Routing + Right-Corridor Bypass
+  const podSwitch = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 56, rowGap: 68, uniformCols: true, pad: 24 },
+    elements: [
+      { id: 'acc0', type: 'node', shape: 'chip', label: 'Acc 0', sub: 'Port A · Port B', row: 0, col: 0 },
+      { id: 'p0', type: 'node', shape: 'round', label: 'P0', sub: 'Port A', row: 1, col: 0 },
+      { id: 'p1', type: 'node', shape: 'round', label: 'P1', sub: 'Port B', row: 2, col: 0 },
+      { id: 'gSw1', type: 'group', label: 'Switch 1 (Port A)', labelPos: 'top-left', contains: ['p0'] },
+      { id: 'l0a', type: 'link', from: 'acc0.bottom:0.35', to: 'p0.top:0.5' },
+      { id: 'l0b', type: 'link', from: 'acc0.bottom:0.72', to: 'p1.top:0.5' },
+    ],
+  });
+  const l0a = podSwitch.elements.find(e => e.id === 'l0a');
+  const l0b = podSwitch.elements.find(e => e.id === 'l0b');
+  assert.equal(l0a.route.length, 2, 'Shared-Sightline Port Snap produces 0-bend straight line despite group label & offset fraction');
+  assert.equal(l0a.route[0][0], l0a.route[1][0], 'l0a is strictly vertical');
+  assert.ok(l0b.route[0][0] > l0a.route[0][0] + 14, 'l0b exits to the right of l0a');
+  assert.ok(
+    l0b.route.every((pt, idx) => idx === l0b.route.length - 1 || pt[0] >= l0a.route[0][0]),
+    'l0b stays in the right-hand corridor without crossing left over l0a'
+  );
+});
+
+test('sequence: top actors, auto lifelines, self-call loops, span labelBg, and token chain compatibility', async () => {
+  const seq = await layoutDiagram({
+    layout: { engine: 'sequence', actorGap: 70, stepGap: 56, pad: 24 },
+    elements: [
+      { id: 'a', type: 'node', label: 'Master' },
+      { id: 'b', type: 'node', label: 'Filter' },
+      { id: 'c', type: 'node', label: 'Slave' },
+      { id: 'm1', type: 'link', from: 'a', to: 'b', label: 'Lookup' },
+      { id: 'm2', type: 'link', from: 'b', to: 'b', label: 'CheckTag', dashed: true },
+      { id: 'm3', type: 'link', from: 'a', to: 'c', label: 'SpanForwardAcrossFilter' },
+    ],
+  });
+  const lifelines = seq.elements.filter(e => e.type === 'link' && e.style === 'guide');
+  assert.equal(lifelines.length, 3, 'synthesizes one vertical dashed lifeline per actor');
+  for (const ll of lifelines) {
+    assert.equal(ll.dashed, true);
+    assert.equal(ll.route[0][0], ll.route[1][0], 'lifeline is strictly vertical');
+    assert.ok(ll.route[1][1] > ll.route[0][1] + 120);
+  }
+  const m2 = seq.elements.find(e => e.id === 'm2');
+  assert.equal(m2.route.length, 4, 'self-call message forms 4-point rectangular loop');
+  assert.equal(m2.arrow, 'end');
+  const m3 = seq.elements.find(e => e.id === 'm3');
+  assert.equal(m3.labelBg, true, 'multi-actor span message crossing intermediate lifeline auto-enables labelBg');
+});
+
+test('v3.7 deep hardening: bidirectional lane separation, non-contiguous multi-cluster contour, 3-way overlays, diamond apex, and hybrid block+wave', async () => {
+  // 1. Non-contiguous multi-cluster contour (`gAlpha` skips `gpu3` wall!) + bidirectional links in `grid`
+  const fabric = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 48, rowGap: 56, pad: 24 },
+    elements: [
+      { id: 'gpu0', type: 'node', label: 'GPU 0', row: 0, col: 0 },
+      { id: 'gpu1', type: 'node', label: 'GPU 1', row: 0, col: 1 },
+      { id: 'gpu2', type: 'node', label: 'GPU 2', row: 0, col: 2 },
+      { id: 'gpu3', type: 'node', label: 'GPU 3', row: 0, col: 3 },
+      { id: 'gpu4', type: 'node', label: 'GPU 4', row: 0, col: 4 },
+      { id: 'p3', type: 'node', label: 'P3', row: 1, col: 3 },
+      { id: 'p4', type: 'node', label: 'P4', row: 1, col: 4 },
+      { id: 'gAlpha', type: 'group', overlay: true, label: 'Alpha', contains: ['gpu0', 'gpu1', 'gpu2', 'gpu4', 'p4'] },
+      { id: 'e01', type: 'link', from: 'gpu0', to: 'gpu1' },
+      { id: 'e10', type: 'link', from: 'gpu1', to: 'gpu0' },
+      { id: 'wClk', type: 'wave', label: 'CLK', segments: [{ type: 'clk', w: 160, cycles: 4 }] },
+      { id: 'wValid', type: 'wave', label: 'VALID_BUS', segments: [{ type: 'high', w: 160 }] },
+    ],
+  });
+  const byId = new Map(fabric.elements.map(e => [e.id, e]));
+  const e01 = byId.get('e01');
+  const e10 = byId.get('e10');
+  assert.ok(Math.abs(e01.route[0][1] - e10.route[0][1]) >= 8, 'bidirectional grid links separate by >= 8px');
+
+  const gAlpha = byId.get('gAlpha');
+  assert.equal(typeof gAlpha.contour, 'string');
+  // Verify gAlpha encloses gpu0 AND disconnected gpu4, while excluding foreign gpu3!
+  const gpu0 = byId.get('gpu0');
+  const gpu3 = byId.get('gpu3');
+  const gpu4 = byId.get('gpu4');
+  assert.ok(gAlpha.x <= gpu0.x && gAlpha.x + gAlpha.w >= gpu4.x + gpu4.w, 'multi-cluster contour spans from gpu0 across to gpu4');
+  assert.ok(gpu3.x > gpu2XEnd(byId.get('gpu2')));
+
+  // Hybrid Block + Wave in `grid`: waves sit below upper block diagram with identical t=0 x!
+  const wClk = byId.get('wClk');
+  const wValid = byId.get('wValid');
+  assert.equal(wClk.x, wValid.x, 'hybrid waves align t=0 vertically');
+  assert.ok(wClk.y > byId.get('p4').y + byId.get('p4').h + 20, 'hybrid waves sit cleanly below upper block diagram');
+
+  // 2. ELK: diamond exact apex alignment (`xor -> diamond`), bidirectional separation, and 3-way intersecting overlays
+  const elkHard = await layoutDiagram({
+    layout: { engine: 'elk', direction: 'RIGHT', preserveOrder: true, pad: 24 },
+    elements: [
+      { id: 'n1', type: 'node', shape: 'pill', label: 'Fetch', order: 0 },
+      { id: 'n2', type: 'node', shape: 'xor', label: 'ECC', order: 1 },
+      { id: 'n3', type: 'node', shape: 'diamond', label: 'TrapChk', order: 2 },
+      { id: 'n4', type: 'node', shape: 'chip', label: 'ROB', order: 3 },
+      { id: 'gO1', type: 'group', overlay: true, label: 'Dom1', contains: ['n1', 'n3', 'n4'] },
+      { id: 'gO2', type: 'group', overlay: true, label: 'Dom2', contains: ['n2', 'n3'] },
+      { id: 'gO3', type: 'group', overlay: true, label: 'Dom3', contains: ['n2', 'n4'] },
+      { id: 'l12', type: 'link', from: 'n1', to: 'n2' },
+      { id: 'l21', type: 'link', from: 'n2', to: 'n1' },
+      { id: 'lEccTrap', type: 'link', from: 'n2.bottom:0.5', to: 'n3.top:0.5', constraint: false },
+      { id: 'l34', type: 'link', from: 'n3.right:0.5', to: 'n4.left:0.5' },
+      { id: 'wE', type: 'wave', label: 'clk_wr', segments: [{ type: 'clk', w: 120, cycles: 3 }] },
+    ],
+  });
+  const eb = new Map(elkHard.elements.map(e => [e.id, e]));
+  const l12 = eb.get('l12');
+  const l21 = eb.get('l21');
+  assert.ok(Math.abs(l12.route[0][1] - l21.route[l21.route.length - 1][1]) >= 8, 'ELK bidirectional links separate ports cleanly');
+  const wE = eb.get('wE');
+  assert.ok(wE.y > eb.get('n3').y + eb.get('n3').h + 20, 'ELK hybrid wave placed below all block/contour elements');
+});
+
+test('v3.7 visual polish: wide switch 0-bend sightline, proportional wave label scaling, and inverted-stack port flip', async () => {
+  // 1. Wide 8-col OOB bar: outer columns (0 and 7) still snap to 0-bend straight vertical sightlines
+  const wideGrid = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 50, rowGap: 60, uniformCols: true },
+    elements: [
+      { id: 'oob', type: 'node', shape: 'round', label: 'OOB', row: 0, col: 0, colSpan: 8 },
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, type: 'node', label: `G${i}`, row: 1, col: i })),
+      ...Array.from({ length: 8 }, (_, i) => ({
+        id: `m${i}`,
+        type: 'link',
+        from: `g${i}.top:0.5`,
+        to: `oob.bottom:${round1(0.08 + i * 0.12)}`,
+      })),
+    ],
+  });
+  const wb = new Map(wideGrid.elements.map(e => [e.id, e]));
+  for (let i = 0; i < 8; i++) {
+    const r = wb.get(`m${i}`).route;
+    assert.equal(r.length, 2, `m${i} snaps to a 0-bend straight vertical sightline`);
+    assert.equal(r[0][0], r[1][0], `m${i} is strictly vertical`);
+  }
+
+  // 2. Proportional wave segment scaling keeps multi-track clock edges aligned while fitting long cycle text
+  const waveGrid = await layoutDiagram({
+    layout: { engine: 'grid', rowGap: 14 },
+    elements: [
+      { id: 'w1', type: 'wave', label: 'CLK', row: 0, segments: [{ type: 'clk', w: 120, cycles: 2 }] },
+      { id: 'w2', type: 'wave', label: 'DATA', row: 1, segments: [{ type: 'data', w: 60, label: 'Beat2_Retry_VeryLong (OK)' }, { type: 'x', w: 60 }] },
+    ],
+  });
+  const w1 = waveGrid.elements.find(e => e.id === 'w1');
+  const w2 = waveGrid.elements.find(e => e.id === 'w2');
+  assert.ok(w2.segments[0].w > 120, 'long cycle text scales narrow segment up automatically');
+  assert.equal(w1.segments[0].w, round1(w2.segments[0].w + w2.segments[1].w), 'all wave tracks in column scale by identical factor');
+});
+
+/* ============================================================================
+ * 10. Graphviz cubic-Bezier FSM engine & lazy @viz-js/viz WASM verification
+ * ========================================================================== */
+
+test('graphviz: smooth cubic-Bezier FSM layout, shuttle antiparallel arcs, self-loops, cluster + overlay contours, and hybrid wave', async () => {
+  const fsmDiagram = {
+    layout: { engine: 'graphviz', direction: 'DOWN', splines: 'spline', nodeGap: 48, layerGap: 68, pad: 28 },
+    elements: [
+      { id: 's_det', type: 'node', shape: 'pill', label: 'Detect', layer: 'FIRST' },
+      { id: 's_poll', type: 'node', shape: 'round', label: 'Polling' },
+      { id: 's_l0', type: 'node', shape: 'round', double: true, label: 'L0 Active' },
+      { id: 's_rec', type: 'node', shape: 'hexagon', label: 'Recovery' },
+      { id: 'g_train', type: 'group', border: 'solid', fill: 'tint', label: 'Training Domain', contains: ['s_det', 's_poll'] },
+      { id: 'g_ovr', type: 'group', overlay: true, border: 'dashed', label: 'Fast Re-entry Set', contains: ['s_det', 's_rec'] },
+      { id: 'e_dp', type: 'link', from: 's_det', to: 's_poll', arrow: 'end', label: 'RxDetect OK' },
+      { id: 'e_pl0', type: 'link', from: 's_poll', to: 's_l0', arrow: 'end', label: 'TS2x8 Locked' },
+      // Antiparallel bidirectional pair between s_l0 and s_rec -> must open smooth shuttle lens!
+      { id: 'e_l0_rec', type: 'link', from: 's_l0', to: 's_rec', arrow: 'end', label: 'Enter Recovery' },
+      { id: 'e_rec_l0', type: 'link', from: 's_rec', to: 's_l0', arrow: 'end', label: 'Speed/EQ Done' },
+      // Self-loop on s_rec -> multi-cubic teardrop!
+      { id: 'e_self', type: 'link', from: 's_rec', to: 's_rec', arrow: 'end', dashed: true, label: 'TS1 Retry' },
+      // Back-edge to initial state
+      { id: 'e_abort', type: 'link', from: 's_rec', to: 's_det', arrow: 'end', dashed: true, label: 'Timeout -> Detect' },
+      // Hybrid bottom waveform track
+      { id: 'w_ts', type: 'wave', label: 'LTSSM_CLK', segments: [{ type: 'clk', w: 140, cycles: 4 }, { type: 'data', w: 120, label: 'TS1/TS2' }] },
+    ],
+  };
+
+  const out = await layoutDiagram(fsmDiagram);
+  const byId = new Map(out.elements.map(e => [e.id, e]));
+
+  assert.equal(out.fontSize, 16, 'graphviz persists deterministic baseFontSize=16');
+  assert.ok(out.canvas.w >= 250 && out.canvas.h >= 300);
+
+  // Initial state layer: "FIRST" sits above Polling
+  const sDet = byId.get('s_det');
+  const sPoll = byId.get('s_poll');
+  const sL0 = byId.get('s_l0');
+  const sRec = byId.get('s_rec');
+  assert.ok(sDet.y < sPoll.y, `expected Detect (y=${sDet.y}) above Polling (y=${sPoll.y})`);
+
+  // Hierarchical cluster wraps s_det and s_poll; cross-cutting overlay gets 90° contour path
+  const gTrain = byId.get('g_train');
+  const gOvr = byId.get('g_ovr');
+  assert.ok(gTrain.x <= sDet.x && gTrain.x + gTrain.w >= sDet.x + sDet.w);
+  assert.ok(gTrain.y <= sDet.y && gTrain.y + gTrain.h >= sPoll.y + sPoll.h);
+  assert.equal(typeof gOvr.contour, 'string');
+  assert.ok(gOvr.contour.startsWith('M') && gOvr.contour.endsWith('Z'));
+
+  // Every link receives a native cubic-Bezier e.path ("M... C...")
+  for (const id of ['e_dp', 'e_pl0', 'e_l0_rec', 'e_rec_l0', 'e_self', 'e_abort']) {
+    const l = byId.get(id);
+    assert.equal(typeof l.path, 'string', `${id} must emit native Bezier path`);
+    assert.ok(l.path.startsWith('M') && /\bC-?\d/.test(l.path), `${id} path must use M...C cubic syntax: ${l.path}`);
+    assert.ok(Array.isArray(l.labelPos) && l.labelPos.length === 2, `${id} must have placed labelPos`);
+  }
+
+  // Self-loop emits multi-cubic teardrop (>= 2 C commands)
+  const selfCCount = (byId.get('e_self').path.match(/\bC-?\d/g) || []).length;
+  assert.ok(selfCCount >= 2, `expected multi-cubic teardrop on self-loop, got ${selfCCount} C segment(s)`);
+
+  // Antiparallel shuttle arcs separate cleanly at mid-arc (>= 18px)
+  const sampleMid = pathStr => {
+    const nums = pathStr.match(/-?\d+(?:\.\d+)?/g).map(Number);
+    // Evaluate midpoint t=0.5 of single-span or middle point of multi-span cubic sequence
+    const segCount = (nums.length - 2) / 6;
+    const midIdx = Math.floor(segCount / 2);
+    const b = midIdx * 6;
+    const u = 0.5;
+    const x = 0.125 * nums[b] + 0.375 * nums[b + 2] + 0.375 * nums[b + 4] + 0.125 * nums[b + 6];
+    const y = 0.125 * nums[b + 1] + 0.375 * nums[b + 3] + 0.375 * nums[b + 5] + 0.125 * nums[b + 7];
+    return [x, y];
+  };
+  const midFwd = sampleMid(byId.get('e_l0_rec').path);
+  const midRev = sampleMid(byId.get('e_rec_l0').path);
+  const shuttleDist = Math.hypot(midFwd[0] - midRev[0], midFwd[1] - midRev[1]);
+  assert.ok(shuttleDist >= 18, `expected antiparallel shuttle separation >= 18px, got ${shuttleDist.toFixed(1)}px`);
+
+  // Hybrid wave sits cleanly below all FSM nodes
+  const wTs = byId.get('w_ts');
+  const maxStateBottom = Math.max(sDet.y + sDet.h, sPoll.y + sPoll.h, sL0.y + sL0.h, sRec.y + sRec.h);
+  assert.ok(wTs.y > maxStateBottom + 16, 'hybrid wave sits below Graphviz FSM diagram');
+});
+
+test('lazy-graphviz: faithful, manual, grid, sequence, elk, and lint never load @viz-js/viz; graphviz caches singleton', () => {
+  const layoutIndexUrl = pathToFileURL(path.join(ROOT, 'src', 'layout', 'index.mjs')).href;
+  const lintIndexUrl = pathToFileURL(path.join(ROOT, 'src', 'lint', 'index.mjs')).href;
+
+  // Subprocess 1: Forbid @viz-js/viz resolution while running all non-graphviz engines + lint
+  const guardScript = `
+    import { register } from 'node:module';
+    const hookSrc = \`
+      export async function resolve(specifier, context, nextResolve) {
+        if (specifier.includes('viz-js') || specifier.includes('@viz-js')) {
+          throw new Error('FORBIDDEN_VIZ_LOAD:' + specifier);
+        }
+        return nextResolve(specifier, context);
+      }
+    \`;
+    register('data:text/javascript,' + encodeURIComponent(hookSrc));
+
+    const { layoutDiagram } = await import(${JSON.stringify(layoutIndexUrl)});
+    const { lint } = await import(${JSON.stringify(lintIndexUrl)});
+
+    lint({
+      title: 'T',
+      summary: 'S',
+      layout: 'graphviz',
+      prompt: 'A to B',
+      sourceItems: ['A', 'B'],
+      elements: [
+        { id: 'a', label: 'A' },
+        { id: 'b', label: 'B' },
+        { id: 'e', type: 'link', from: 'a', to: 'b' },
+      ],
+      scenes: [{ id: 'main', steps: [{ title: '1', say: 's1' }, { title: '2', say: 's2', focus: ['a'] }, { title: '3', say: 's3', focus: ['b'] }] }],
+    });
+
+    await layoutDiagram({ layout: 'faithful', elements: [{ id: 'a', x: 10, y: 10, label: 'A' }] });
+    await layoutDiagram({ layout: 'manual', canvas: { w: 200, h: 120 }, elements: [{ id: 'a', x: 10, y: 10, w: 60, h: 30 }] });
+    await layoutDiagram({ layout: 'grid', elements: [{ id: 'a', label: 'A', row: 0, col: 0 }] });
+    await layoutDiagram({ layout: 'sequence', elements: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'e', type: 'link', from: 'a', to: 'b' }] });
+    await layoutDiagram({ layout: 'elk', elements: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'e', type: 'link', from: 'a', to: 'b' }] });
+    console.log('NO_VIZ_OK');
+  `;
+
+  const outNoViz = execFileSync(process.execPath, ['--input-type=module', '-e', guardScript], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.match(outNoViz, /NO_VIZ_OK/);
+
+  // Subprocess 2: Confirm @viz-js/viz IS resolved once and cached across multiple graphviz layouts
+  const vizScript = `
+    import { register } from 'node:module';
+    const hookSrc = \`
+      export async function resolve(specifier, context, nextResolve) {
+        if (specifier === '@viz-js/viz') {
+          console.log('VIZ_RESOLVED:' + specifier);
+        }
+        return nextResolve(specifier, context);
+      }
+    \`;
+    register('data:text/javascript,' + encodeURIComponent(hookSrc));
+
+    const { layoutDiagram } = await import(${JSON.stringify(layoutIndexUrl)});
+    const d = { layout: 'graphviz', elements: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'e', type: 'link', from: 'a', to: 'b' }] };
+    const r1 = await layoutDiagram(d);
+    const r2 = await layoutDiagram(d);
+    if (!r1.canvas || !r2.canvas) throw new Error('missing canvas');
+    console.log('VIZ_TWICE_OK');
+  `;
+
+  const outViz = execFileSync(process.execPath, ['--input-type=module', '-e', vizScript], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.match(outViz, /VIZ_TWICE_OK/);
+  const hits = outViz.split(/\r?\n/).filter(l => l.startsWith('VIZ_RESOLVED:'));
+  assert.equal(hits.length, 1, `expected @viz-js/viz to be resolved once (cached singleton), got ${hits.length}`);
+});
+
+test('elk native delegation: constraint:false feedback rails without :frac, FIXED_SIDE uncrossing, and compound group CENTER edge labels', async () => {
+  const out = await layoutDiagram({
+    layout: { engine: 'elk', direction: 'RIGHT', routing: 'ORTHOGONAL', preserveOrder: true, pad: 24 },
+    elements: [
+      { id: 'fetch', type: 'node', shape: 'pill', label: 'Fetch', order: 0 },
+      { id: 'decode', type: 'node', shape: 'box', label: 'Decode', order: 1 },
+      { id: 'upper', type: 'node', shape: 'hexagon', label: 'ALU', order: 2 },
+      { id: 'lower', type: 'node', shape: 'cylinder', label: 'LSU', order: 3 },
+      { id: 'mux', type: 'node', shape: 'mux', orient: 'right', label: 'WBMux', order: 4 },
+      { id: 'commit', type: 'node', shape: 'chip', label: 'ROB', order: 5 },
+      {
+        id: 'gExec',
+        type: 'group',
+        label: 'Execution Cluster Wide Header Title',
+        labelPos: 'top-left',
+        contains: ['upper', 'lower', 'mux'],
+      },
+      { id: 'e_fd', type: 'link', from: 'fetch', to: 'decode' },
+      { id: 'e_du', type: 'link', from: 'decode', to: 'upper' },
+      { id: 'e_dl', type: 'link', from: 'decode', to: 'lower' },
+      // Intentionally declared in reversed order (`lower -> mux.left` before `upper -> mux.left`) WITHOUT `:frac`
+      // so ELK's native `FIXED_SIDE` + `DISTRIBUTED` uncrosses the two ports!
+      { id: 'e_lm', type: 'link', from: 'lower', to: 'mux.left', label: 'MemWB' },
+      { id: 'e_um', type: 'link', from: 'upper', to: 'mux.left', label: 'AluWB' },
+      { id: 'e_mc', type: 'link', from: 'mux', to: 'commit' },
+      // Two `constraint: false` feedback links with ZERO `.side` and ZERO `:frac`
+      { id: 'fb_flush_f', type: 'link', from: 'commit', to: 'fetch', constraint: false, dashed: true, label: 'FlushFetch' },
+      { id: 'fb_flush_d', type: 'link', from: 'commit', to: 'decode', constraint: false, dashed: true, label: 'FlushDec' },
+    ],
+  });
+
+  const byId = new Map(out.elements.map(e => [e.id, e]));
+  const fetchN = byId.get('fetch');
+  const decodeN = byId.get('decode');
+  const upperN = byId.get('upper');
+  const lowerN = byId.get('lower');
+  const muxN = byId.get('mux');
+  const commitN = byId.get('commit');
+  const gExec = byId.get('gExec');
+
+  // 1. Forward backbone layer order is preserved (`priority.direction: 0` on feedback links never flips layers)
+  assert.ok(fetchN.x < decodeN.x && decodeN.x < upperN.x && upperN.x < muxN.x && muxN.x < commitN.x);
+
+  // 2. Native `FIXED_SIDE` port uncrossing on `mux.left`: `upper` enters higher on `mux.left` than `lower`
+  const eUm = byId.get('e_um');
+  const eLm = byId.get('e_lm');
+  assert.ok(
+    eUm.route[eUm.route.length - 1][1] < eLm.route[eLm.route.length - 1][1] - 8,
+    `expected FIXED_SIDE to uncross upper (${eUm.route.at(-1)[1]}) above lower (${eLm.route.at(-1)[1]}) on mux.left`
+  );
+
+  // 3. Compound group native `NODE_LABELS` reserves top header strip so children sit cleanly below `gExec.label`
+  const gLblBox = { x: gExec.x + 8, y: gExec.y + 6, w: 220, h: 20 };
+  assert.equal(boxesOverlap(gLblBox, upperN, 0), false, 'upper node stays below native ELK group header strip');
+
+  // 4. Native `CENTER` edge labels inside compound group sit near mid-span (not forced to TAIL)
+  assert.ok(Array.isArray(eUm.labelPos) && eUm.labelPos[0] > upperN.x + upperN.w, 'intra-group CENTER edge label placed cleanly in channel');
+
+  // 5. Native `feedbackEdges: true` routes both `constraint: false` feedback links orthogonally on separated parallel rails
+  const fb1 = byId.get('fb_flush_f');
+  const fb2 = byId.get('fb_flush_d');
+  for (const fb of [fb1, fb2]) {
+    assert.ok(Array.isArray(fb.route) && fb.route.length >= 2);
+    for (let i = 0; i < fb.route.length - 1; i++) {
+      const dx = Math.abs(fb.route[i + 1][0] - fb.route[i][0]);
+      const dy = Math.abs(fb.route[i + 1][1] - fb.route[i][1]);
+      assert.ok(dx <= 0.2 || dy <= 0.2, `feedback segment ${i} must be strictly orthogonal`);
+    }
+    assert.equal(
+      routeHitsObstacles(fb.route, [upperN, lowerN, muxN], new Set()),
+      false,
+      'ELK feedback rail detours cleanly around intermediate stages without piercing nodes'
+    );
+  }
+  const longestHorizY = r => {
+    let bestY = r[0][1];
+    let bestLen = -1;
+    for (let i = 0; i < r.length - 1; i++) {
+      if (Math.abs(r[i][1] - r[i + 1][1]) <= 0.5) {
+        const len = Math.abs(r[i + 1][0] - r[i][0]);
+        if (len > bestLen) { bestLen = len; bestY = r[i][1]; }
+      }
+    }
+    return bestY;
+  };
+  assert.ok(
+    Math.abs(longestHorizY(fb1.route) - longestHorizY(fb2.route)) >= 12,
+    'parallel ELK feedback rails separate into distinct non-overlapping horizontal channels (>= 12px)'
+  );
+});
+
+test('WaveDrom layout: uniform cycleW across co-grouped tracks, causal S-curves, dimension spans, and Hybrid node->wave@cycle links', async () => {
+  // 1. Pure grid WaveDrom timing diagram with wide single-cycle data string + 3 timing link archetypes
+  const gridWaveDiag = {
+    layout: { engine: 'grid', rowGap: 20, pad: 24 },
+    elements: [
+      { id: 'w_clk', type: 'wave', label: 'ACLK', row: 0, wave: 'P.....', ticks: true, tickStart: 1 },
+      { id: 'w_req', type: 'wave', label: 'ARVALID / ARREADY', row: 1, wave: '01.0..' },
+      { id: 'w_dat', type: 'wave', label: 'RDATA[127:0]', row: 2, wave: 'x=4.53', data: ['Beat0_LongPayload_CRC', 'Beat1_Hold', 'SLVERR', 'Retry_OK'] },
+      { id: 'e_causal', type: 'link', from: 'w_req@1.5', to: 'w_dat@2.3', label: 'Trigger Beat1' },
+      { id: 'e_hop', type: 'link', from: 'w_dat@4.5', to: 'w_dat@5.5', dashed: true, label: 'Retry' },
+      { id: 'e_dim', type: 'link', from: 'w_req@1:top', to: 'w_req@3:top', arrow: 'both', label: '2 Cycles' },
+    ],
+  };
+  const gOut = await layoutDiagram(gridWaveDiag);
+  const gById = new Map(gOut.elements.map(e => [e.id, e]));
+  const wClk = gById.get('w_clk');
+  const wReq = gById.get('w_req');
+  const wDat = gById.get('w_dat');
+
+  assert.equal(wClk.x, wReq.x, 't=0 strictly aligned across all wave tracks');
+  assert.equal(wReq.x, wDat.x, 't=0 strictly aligned across all wave tracks');
+  assert.equal(wClk.cycleW, wReq.cycleW, 'uniform cycleW shared across clock and single-bit tracks');
+  assert.equal(wReq.cycleW, wDat.cycleW, 'uniform cycleW shared with wide multi-bit data track');
+  assert.ok(wClk.cycleW >= 150, `single-cycle wide label expands uniform cycleW (${wClk.cycleW}px >= 150px)`);
+  assert.ok(wClk.y >= 24 + 18, `top wave track reserves room above y=${wClk.y} for .wave-tick ruler`);
+
+  const eCausal = gById.get('e_causal');
+  const eHop = gById.get('e_hop');
+  const eDim = gById.get('e_dim');
+  assert.ok(typeof eCausal.path === 'string' && /\bC\s*-?\d/.test(eCausal.path), 'cross-track causal link emits cubic Bezier S-curve');
+  assert.equal(eCausal.z, 'top');
+  assert.equal(eCausal.arrow, 'end');
+  assert.equal(eCausal.labelBg, true);
+  assert.ok(typeof eHop.path === 'string' && /\bC\s*-?\d/.test(eHop.path), 'same-track causal hop emits outward Bezier arc');
+  assert.ok(Array.isArray(eDim.route) && eDim.route.length === 2, 'arrow:both same-track span emits horizontal dimension route');
+  assert.equal(eDim.route[0][1], eDim.route[1][1], 'dimension span is strictly horizontal');
+
+  // 2. Hybrid ELK upper block + WaveDrom bottom tracks + node -> wave@cycle link
+  const hybridDiag = {
+    layout: { engine: 'elk', direction: 'RIGHT' },
+    elements: [
+      { id: 'u_src', type: 'node', label: 'WrPtr_Gen' },
+      { id: 'u_cmp', type: 'node', shape: 'hexagon', label: 'Full_Cmp' },
+      { id: 'e_uc', type: 'link', from: 'u_src', to: 'u_cmp', arrow: 'end' },
+      { id: 'w_c', type: 'wave', label: 'clk_wr', row: 0, wave: 'P.....' },
+      { id: 'w_f', type: 'wave', label: 'wfull', row: 1, wave: '0..1.0' },
+      { id: 'e_hyb', type: 'link', from: 'u_cmp', to: 'w_f@3', label: 'Assert Full' },
+    ],
+  };
+  const hOut = await layoutDiagram(hybridDiag);
+  const hById = new Map(hOut.elements.map(e => [e.id, e]));
+  assert.equal(hById.get('w_c').cycleW, hById.get('w_f').cycleW);
+  assert.ok(typeof hById.get('e_hyb').path === 'string' && hById.get('e_hyb').path.startsWith('M'));
+});
+
+test('extreme-density engine features: sequence dual-broadcast & multi-scene sharing, 0-gap bitfield side brace, Clos inter-row routing', async () => {
+  // 1. Sequence same-row non-overlapping dual-broadcast + mutually exclusive hidden scene branch sharing
+  const seqDoc = await layoutDiagram({
+    layout: { engine: 'sequence', actorGap: 64, stepGap: 50 },
+    elements: [
+      { id: 'a0', type: 'node', col: 0, label: 'Left' },
+      { id: 'a1', type: 'node', col: 1, label: 'Hub' },
+      { id: 'a2', type: 'node', col: 2, label: 'Right' },
+      { id: 'b_left', type: 'link', from: 'a1', to: 'a0', row: 0, label: 'PreAlloc' },
+      { id: 'b_right', type: 'link', from: 'a1', to: 'a2', row: 0, label: 'SnoopFwd' },
+      { id: 'b_abort', type: 'link', from: 'a2', to: 'a0', row: 0, hidden: true, label: 'ViralAbort' },
+    ],
+    scenes: [
+      { id: 's1', steps: [{ title: 'Main', say: 'ok', focus: ['b_left', 'b_right'] }] },
+      { id: 's2', steps: [{ title: 'Abort', say: 'abort', hide: ['b_left', 'b_right'], show: ['b_abort'] }] },
+    ],
+  });
+  const sById = new Map(seqDoc.elements.map(e => [e.id, e]));
+  assert.equal(
+    sById.get('b_left').route[0][1],
+    sById.get('b_right').route[0][1],
+    'non-overlapping left/right dual-broadcasts on row:0 share identical vertical slot Y'
+  );
+  assert.equal(
+    sById.get('b_abort').route[0][1],
+    sById.get('b_left').route[0][1],
+    'mutually exclusive hidden scene branch reuses row:0 slot cleanly'
+  );
+
+  // 2. Grid 0-gap bitfield with uniformCols + side vertical brace column preserves equal bitfield widths & 10px brace gap
+  const bfDoc = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 0, rowGap: 0, uniformCols: true, stretchCells: true },
+    elements: [
+      { id: 'f0', type: 'node', shape: 'box', sharp: true, row: 0, col: 0, colSpan: 1, label: 'B0' },
+      { id: 'f1', type: 'node', shape: 'box', sharp: true, row: 0, col: 1, colSpan: 2, label: 'WideField' },
+      { id: 'f2', type: 'node', shape: 'box', sharp: true, row: 1, col: 0, colSpan: 3, label: 'FullRow3' },
+      { id: 'br_r', type: 'node', shape: 'brace', orient: 'right', row: 0, rowSpan: 2, col: 3, label: 'HeaderZone' },
+    ],
+  });
+  const bById = new Map(bfDoc.elements.map(e => [e.id, e]));
+  assert.equal(bById.get('f1').w, bById.get('f0').w * 2, '2-col bitfield is strictly 2x 1-col bitfield');
+  assert.equal(bById.get('f2').y, round1(bById.get('f0').y + bById.get('f0').h), 'contiguous bitfield rows remain 0px flush');
+  assert.equal(bById.get('br_r').x, round1(bById.get('f2').x + bById.get('f2').w + 10), 'side brace column gets crisp 10px clearance');
+  assert.equal(bById.get('br_r').w, 18, 'side brace column is excluded from uniformCols stretching');
+
+  // 3. Clos adjacent-row wide cross-column link exits top -> bottom through inter-row channel (never colliding into row-mates)
+  const closDoc = await layoutDiagram({
+    layout: { engine: 'grid', colGap: 36, rowGap: 60, uniformCols: true },
+    elements: [
+      { id: 'leaf0', type: 'node', row: 0, col: 0, colSpan: 2, label: 'Leaf0' },
+      { id: 'g0', type: 'node', row: 1, col: 0, label: 'G0' },
+      { id: 'g4', type: 'node', row: 1, col: 4, label: 'G4' },
+      { id: 'g5', type: 'node', row: 1, col: 5, label: 'G5' },
+      { id: 'u4', type: 'link', from: 'g4', to: 'leaf0' },
+      { id: 'u5', type: 'link', from: 'g5', to: 'leaf0' },
+    ],
+  });
+  const cById = new Map(closDoc.elements.map(e => [e.id, e]));
+  assert.equal(cById.get('u5').route[0][1], cById.get('g5').y, 'wide cross-column Clos uplink exits from top of G5');
+});
+
+function gpu2XEnd(el) {
+  return el.x + el.w;
+}
+
+function round1(v) {
+  return Math.round(v * 10) / 10;
+}

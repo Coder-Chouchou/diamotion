@@ -1,0 +1,127 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "text-mixed-sets-topology",
+  "title": "多形状报文流水线与交并集正交包络",
+  "source": "纯文本规格输入 · 异构硬件原语与跨域集合切分",
+  "summary": "7 种硬件形状组成快慢双径流水线，安全可信域与低延迟直通集呈 90° 正交交集包络。",
+  "prompt": "芯片入口 PHY 接收器（pill）将报文送入包头解析器（hexagon），随后分两路进入 CRC 校验（xor）与路由仲裁（diamond）：命中快径时由路由仲裁直达通道复用器（mux）并输出至 TX 发送引擎（chip）；需重排缓存时经 SRAM 缓冲池（cylinder）再汇入通道复用器。跨域集合定义：安全可信域（Trusted Domain）覆盖包头解析器、CRC 校验、路由仲裁与 SRAM 缓冲池；低延迟直通集（Cut-Through Set）覆盖 PHY 接收器、包头解析器、路由仲裁、通道复用器与 TX 发送引擎（精确绕开外部节点 CRC 校验与 SRAM 缓冲池）。",
+  "sourceItems": [
+    "PHY 接收器",
+    "包头解析器",
+    "CRC 校验",
+    "路由仲裁",
+    "SRAM 缓冲池",
+    "通道复用器",
+    "TX 发送引擎",
+    "Trusted Domain",
+    "Cut-Through Set"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 54,
+    "layerGap": 68,
+    "groupPad": 22,
+    "pad": 28
+  },
+  "kinds": {
+    "io": { "slot": 1, "name": "收发接口" },
+    "parse": { "slot": 2, "name": "解析与仲裁" },
+    "buf": { "slot": 5, "name": "校验与缓冲" },
+    "trust": { "slot": 3, "name": "安全可信域" },
+    "cut": { "slot": 4, "name": "低延迟直通集" }
+  },
+  "glossary": {
+    "PHY 接收器": "高速串行物理层入口接收模块（pill 胶囊原语）",
+    "包头解析器": "提取路由头字段的流水级（hexagon 六边形原语）",
+    "CRC 校验": "并行循环冗余奇偶校验单元（xor 异或门原语）",
+    "路由仲裁": "快径直通与缓冲重排分支判决（diamond 菱形原语）",
+    "SRAM 缓冲池": "片上共享乱序重排队列存储（cylinder 圆柱存储原语）",
+    "通道复用器": "合并快径与缓冲读出的数据选择器（mux 梯形原语）",
+    "TX 发送引擎": "芯片出口帧封装与驱动核（chip 芯片原语）"
+  },
+  "elements": [
+    { "id": "phy", "type": "node", "shape": "pill", "kind": "io", "label": "PHY 接收器", "sub": "Ingress RX", "order": 0 },
+    { "id": "parser", "type": "node", "shape": "hexagon", "kind": "parse", "label": "包头解析器", "sub": "Header Parse", "order": 1 },
+    { "id": "crc", "type": "node", "shape": "xor", "kind": "buf", "label": "CRC 校验", "order": 2 },
+    { "id": "arb", "type": "node", "shape": "diamond", "kind": "parse", "label": "路由仲裁", "order": 3 },
+    { "id": "sram", "type": "node", "shape": "cylinder", "kind": "buf", "label": "SRAM 缓冲池", "sub": "Reorder Buf", "order": 4 },
+    { "id": "mux", "type": "node", "shape": "mux", "orient": "right", "kind": "parse", "label": "通道复用器", "sub": "2:1 MUX", "order": 5 },
+    { "id": "tx", "type": "node", "shape": "chip", "kind": "io", "label": "TX 发送引擎", "sub": "Egress Core", "order": 6 },
+
+    {
+      "id": "gTrust",
+      "type": "group",
+      "kind": "trust",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Trusted Domain (安全可信域)",
+      "labelPos": "top-left",
+      "contains": ["parser", "crc", "arb", "sram"]
+    },
+    {
+      "id": "gCut",
+      "type": "group",
+      "kind": "cut",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Cut-Through Set (低延迟直通集)",
+      "labelPos": "bottom-left",
+      "contains": ["phy", "parser", "arb", "mux", "tx"]
+    },
+
+    { "id": "e_in", "type": "link", "kind": "io", "from": "phy", "to": "parser", "arrow": "end" },
+    { "id": "e_crc", "type": "link", "kind": "buf", "from": "parser", "to": "crc", "arrow": "end" },
+    { "id": "e_arb", "type": "link", "kind": "parse", "from": "parser", "to": "arb", "arrow": "end" },
+    { "id": "e_verdict", "type": "link", "kind": "buf", "from": "crc.bottom", "to": "arb.top", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_buf_in", "type": "link", "kind": "buf", "from": "arb", "to": "sram", "arrow": "end", "label": "需重排" },
+    { "id": "e_fast", "type": "link", "kind": "cut", "from": "arb", "to": "mux", "arrow": "end", "label": "快径" },
+    { "id": "e_buf_out", "type": "link", "kind": "buf", "from": "sram", "to": "mux", "arrow": "end" },
+    { "id": "e_out", "type": "link", "kind": "io", "from": "mux", "to": "tx", "arrow": "end" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：7 种硬件原语与交叉域",
+          "say": "流水线含 **安全可信域** 实线框与 **低延迟直通集** 90° 正交折线虚线包络。"
+        },
+        {
+          "title": "安全可信域：核内解析与存储",
+          "say": "**Trusted Domain** 严密包裹解析器、CRC 校验、路由仲裁与 SRAM 缓冲池。",
+          "focus": ["gTrust"],
+          "trace": ["e_crc", "e_verdict"]
+        },
+        {
+          "title": "正交避让包络：低延迟直通集",
+          "say": "**Cut-Through Set** 以 90° 硬朗折线精准绕开 CRC 与 SRAM，串起快径链路。",
+          "focus": ["gCut"],
+          "tokens": [
+            { "via": ["e_in", "e_arb", "e_fast", "e_out"], "from": "phy", "text": "Fast", "tone": "accent", "once": true }
+          ]
+        },
+        {
+          "title": "交集核心：解析与路由仲裁",
+          "say": "**包头解析器** 与 **路由仲裁** 处于两域交集内，决定报文走直通还是入缓冲。",
+          "focus": ["parser", "arb"],
+          "badges": [{ "at": "parser", "text": "1" }, { "at": "arb", "text": "2" }],
+          "notes": [{ "at": "arb", "text": "双域交集核" }]
+        },
+        {
+          "title": "慢径重排：经 SRAM 汇合输出",
+          "say": "乱序报文写入 **SRAM 缓冲池** 整队，读出后经 **通道复用器** 汇入 TX 引擎。",
+          "focus": ["sram", "mux", "tx"],
+          "tokens": [
+            { "via": ["e_buf_in", "e_buf_out", "e_out"], "from": "arb", "text": "Buf", "tone": "ok", "once": true }
+          ],
+          "mark": { "tx": "ok" }
+        }
+      ]
+    }
+  ]
+}

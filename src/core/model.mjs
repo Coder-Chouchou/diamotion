@@ -13,6 +13,7 @@ export const GROUP_FILLS = new Set(['none', 'tint']);
 export const GROUP_LABEL_POS = new Set([
   'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right',
   'top-outside', 'bottom-outside',
+  'top-left-outside', 'top-right-outside', 'bottom-left-outside', 'bottom-right-outside',
 ]);
 export const VERTICAL_DIRS = new Set(['up', 'down']);
 export const WAVE_SEG_TYPES = new Set(['high', 'low', 'mid', 'data', 'clk', 'x', 'gap', 'ramp']);
@@ -22,7 +23,10 @@ export const BADGE_CORNERS = new Set(['tl', 'tr', 'bl', 'br']);
 export const SCENE_TRAILS = new Set(['off', 'auto']);
 export const LINK_STYLES = new Set(['line', 'bus', 'guide', 'block']);
 export const LINK_Z_LAYERS = new Set(['auto', 'top']);
-export const LAYOUT_ENGINES = new Set(['faithful', 'elk', 'manual']);
+export const LAYOUT_ENGINES = new Set(['faithful', 'elk', 'grid', 'sequence', 'graphviz', 'manual']);
+export const AUTO_LAYOUT_ENGINES = new Set(['elk', 'grid', 'sequence', 'graphviz']);
+export const GV_ENGINES = new Set(['dot', 'circo', 'neato', 'fdp']);
+export const GV_SPLINES = new Set(['spline', 'curved', 'polyline', 'ortho', 'line']);
 export const LAYOUT_DIRS = new Set(['DOWN', 'RIGHT', 'UP', 'LEFT']);
 export const LAYOUT_ROUTING = new Set(['ORTHOGONAL', 'POLYLINE']);
 export const LAYOUT_WRAPPING = new Set(['OFF', 'SINGLE_EDGE', 'MULTI_EDGE']);
@@ -72,12 +76,38 @@ export function escHtml(s) {
 }
 
 /**
- * Parse a link endpoint spec: 'id', 'id.side', or 'id.side:frac'.
- * Rejects empty or non-numeric fractions (e.g. 'a.top:', 'a.top:0.5x') as NaN
- * so lint catches malformed specs while valid specs parse identically.
+ * Parse a link endpoint spec:
+ * - Node/Group: 'id', 'id.side', or 'id.side:frac' -> `{ id, side, at }`
+ * - Wave cycle/node anchor: 'waveId@cycle', 'waveId@cycle:top|bottom|mid',
+ *   'waveId.top@cycle', or 'waveId@a' -> `{ id, side, at: null, cycle }`
+ * Rejects empty or malformed fractions/cycles as NaN so lint catches malformed specs.
  */
 export function parseEndpoint(spec) {
   const s = String(spec == null ? '' : spec);
+  const atIdx = s.indexOf('@');
+  if (atIdx >= 0) {
+    const leftPart = s.slice(0, atIdx);
+    const rightPart = s.slice(atIdx + 1);
+    const dotIdx = leftPart.indexOf('.');
+    const id = dotIdx >= 0 ? leftPart.slice(0, dotIdx) : leftPart;
+    let side = dotIdx >= 0 ? (leftPart.slice(dotIdx + 1) || null) : null;
+    const colonIdx = rightPart.indexOf(':');
+    const cycStr = colonIdx >= 0 ? rightPart.slice(0, colonIdx) : rightPart;
+    if (colonIdx >= 0) {
+      const modStr = rightPart.slice(colonIdx + 1);
+      if (!modStr || side !== null) {
+        return { id, side: modStr || side, at: null, cycle: NaN };
+      }
+      side = modStr;
+    }
+    let cycle = NaN;
+    if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(cycStr)) {
+      cycle = Number(cycStr);
+    } else if (/^[A-Za-z]$/.test(cycStr)) {
+      cycle = cycStr;
+    }
+    return { id, side, at: null, cycle };
+  }
   const colonIdx = s.indexOf(':');
   const idPart = colonIdx >= 0 ? s.slice(0, colonIdx) : s;
   const atStr = colonIdx >= 0 ? s.slice(colonIdx + 1) : null;
@@ -92,7 +122,7 @@ export function parseEndpoint(spec) {
 }
 
 /**
- * Single source of truth for resolved layout mode: 'faithful' | 'elk' | 'manual'.
+ * Single source of truth for resolved layout mode: 'faithful' | 'elk' | 'grid' | 'sequence' | 'manual'.
  */
 export function getLayoutMode(d) {
   if (!d || typeof d !== 'object') return 'manual';
@@ -101,6 +131,24 @@ export function getLayoutMode(d) {
     (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'faithful')
   ) {
     return 'faithful';
+  }
+  if (
+    d.layout === 'grid' ||
+    (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'grid')
+  ) {
+    return 'grid';
+  }
+  if (
+    d.layout === 'sequence' ||
+    (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'sequence')
+  ) {
+    return 'sequence';
+  }
+  if (
+    d.layout === 'graphviz' ||
+    (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'graphviz')
+  ) {
+    return 'graphviz';
   }
   if (
     d.layout === false ||
@@ -121,10 +169,10 @@ export function getLayoutMode(d) {
 }
 
 /**
- * Returns true when the diagram should be laid out automatically by ELK.
+ * Returns true when the diagram uses an automatic coordinate-free layout engine ('elk' | 'grid' | 'sequence').
  */
 export function needsLayout(d) {
-  return getLayoutMode(d) === 'elk';
+  return AUTO_LAYOUT_ENGINES.has(getLayoutMode(d));
 }
 
 /**

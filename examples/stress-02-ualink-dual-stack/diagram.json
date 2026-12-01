@@ -1,0 +1,133 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-02-ualink-dual-stack",
+  "title": "双端 5 层互连协议栈与重传流控环",
+  "source": "纯自然语言压测 02 · 对称分层协议栈与跨层监控集",
+  "summary": "Initiator 与 Target 五层对等封装，挂载重传流控小环与跨层遥测监控包络。",
+  "prompt": "绘制两端对称的 5 层高速互连协议栈（左侧 Initiator 端，右侧 Target 端），自顶向下依次为：Application 层、Transaction 层、Data Link 层、PHY PCS 层、SerDes PMA 层。同层之间在对等中轴线上标示逻辑协议帧虚线对应关系（依次为 Mem Read/Write 语义、TL Flit 封装、DL Flit + CRC、64B/66B 编码块），最底层 SerDes PMA 层 之间通过实线高速物理差分通道 8x Differential Lanes 双向互联。此外，在左侧 Initiator 端 的 Data Link 层 旁挂载 Retry Buffer 与 Tx Credit 计数器 构成重传与流控小环路；并用一个跨层集合框 Telemetry 遥测监控集 圈住左侧的 Transaction 层、Data Link 层 和 PHY PCS 层（不包含顶层 Application 和底层 PMA）。",
+  "sourceItems": [
+    "Initiator 端",
+    "Target 端",
+    "Application 层",
+    "Transaction 层",
+    "Data Link 层",
+    "PHY PCS 层",
+    "SerDes PMA 层",
+    "Mem Read/Write 语义",
+    "TL Flit 封装",
+    "DL Flit + CRC",
+    "64B/66B 编码块",
+    "8x Differential Lanes",
+    "Retry Buffer",
+    "Tx Credit 计数器",
+    "Telemetry 遥测监控集"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 130,
+    "rowGap": 52,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "app": { "slot": 1, "name": "事务与应用层" },
+    "dl": { "slot": 2, "name": "数据链路与重传" },
+    "phy": { "slot": 3, "name": "PCS 与物理差分" },
+    "telem": { "slot": 4, "name": "Telemetry 遥测监控集" },
+    "peer": { "slot": 5, "name": "对等逻辑帧映射" },
+    "side": { "slot": "neutral", "name": "协议栈端", "legend": false }
+  },
+  "glossary": {
+    "Application 层": "发起与响应读写请求语义的顶层业务接口",
+    "Transaction 层": "将请求拆装为标准 TL Flit 事务微片的协议层",
+    "Data Link 层": "负责 CRC 保护、ACK/NAK 重传与信用流控的可靠链路层",
+    "PHY PCS 层": "执行 64B/66B 块编码、扰码与通道对齐的物理编码子层",
+    "SerDes PMA 层": "驱动 8x Differential Lanes 高速串行差分信号的物理介质附加层",
+    "Retry Buffer": "暂存已发未确认 DL Flit 以备链路误码重传的环形缓冲",
+    "Tx Credit 计数器": "跟踪对端接收缓冲余量、防止溢出的发送信用计数器",
+    "Telemetry 遥测监控集": "跨 Transaction、Data Link 与 PHY PCS 三层的性能与误码遥测面"
+  },
+  "elements": [
+    { "id": "retry_buf", "type": "node", "shape": "cylinder", "kind": "dl", "label": "Retry Buffer", "sub": "重传副本池", "row": 1, "col": 0 },
+    { "id": "tx_cred", "type": "node", "shape": "round", "kind": "dl", "label": "Tx Credit 计数器", "sub": "流控信用闭环", "row": 3, "col": 0 },
+
+    { "id": "i_app", "type": "node", "shape": "round", "kind": "app", "label": "Application 层", "sub": "Initiator", "row": 0, "col": 1 },
+    { "id": "i_tl", "type": "node", "shape": "round", "kind": "app", "label": "Transaction 层", "sub": "Initiator", "row": 1, "col": 1 },
+    { "id": "i_dl", "type": "node", "shape": "round", "kind": "dl", "label": "Data Link 层", "sub": "Initiator", "row": 2, "col": 1 },
+    { "id": "i_pcs", "type": "node", "shape": "round", "kind": "phy", "label": "PHY PCS 层", "sub": "Initiator", "row": 3, "col": 1 },
+    { "id": "i_pma", "type": "node", "shape": "chip", "kind": "phy", "label": "SerDes PMA 层", "sub": "Initiator", "row": 4, "col": 1 },
+
+    { "id": "t_app", "type": "node", "shape": "round", "kind": "app", "label": "Application 层", "sub": "Target", "row": 0, "col": 2 },
+    { "id": "t_tl", "type": "node", "shape": "round", "kind": "app", "label": "Transaction 层", "sub": "Target", "row": 1, "col": 2 },
+    { "id": "t_dl", "type": "node", "shape": "round", "kind": "dl", "label": "Data Link 层", "sub": "Target", "row": 2, "col": 2 },
+    { "id": "t_pcs", "type": "node", "shape": "round", "kind": "phy", "label": "PHY PCS 层", "sub": "Target", "row": 3, "col": 2 },
+    { "id": "t_pma", "type": "node", "shape": "chip", "kind": "phy", "label": "SerDes PMA 层", "sub": "Target", "row": 4, "col": 2 },
+
+    { "id": "g_init", "type": "group", "kind": "side", "border": "solid", "fill": "tint", "label": "Initiator 端", "labelPos": "top-outside", "contains": ["i_app", "i_tl", "i_dl", "i_pcs", "i_pma"] },
+    { "id": "g_tgt", "type": "group", "kind": "side", "border": "solid", "fill": "tint", "label": "Target 端", "labelPos": "top-outside", "contains": ["t_app", "t_tl", "t_dl", "t_pcs", "t_pma"] },
+    { "id": "g_telem", "type": "group", "kind": "telem", "overlay": true, "border": "dashed", "label": "Telemetry 遥测监控集", "labelPos": "bottom-left", "contains": ["i_tl", "i_dl", "i_pcs"] },
+
+    { "id": "li_01", "type": "link", "kind": "app", "from": "i_app.bottom", "to": "i_tl.top", "arrow": "both" },
+    { "id": "li_12", "type": "link", "kind": "dl", "from": "i_tl.bottom", "to": "i_dl.top", "arrow": "both" },
+    { "id": "li_23", "type": "link", "kind": "phy", "from": "i_dl.bottom", "to": "i_pcs.top", "arrow": "both" },
+    { "id": "li_34", "type": "link", "kind": "phy", "from": "i_pcs.bottom", "to": "i_pma.top", "arrow": "both" },
+
+    { "id": "lt_01", "type": "link", "kind": "app", "from": "t_app.bottom", "to": "t_tl.top", "arrow": "both" },
+    { "id": "lt_12", "type": "link", "kind": "dl", "from": "t_tl.bottom", "to": "t_dl.top", "arrow": "both" },
+    { "id": "lt_23", "type": "link", "kind": "phy", "from": "t_dl.bottom", "to": "t_pcs.top", "arrow": "both" },
+    { "id": "lt_34", "type": "link", "kind": "phy", "from": "t_pcs.bottom", "to": "t_pma.top", "arrow": "both" },
+
+    { "id": "p_app", "type": "link", "kind": "peer", "from": "i_app.right:0.5", "to": "t_app.left:0.5", "dashed": true, "arrow": "both", "label": "Mem Read/Write 语义", "labelBg": true },
+    { "id": "p_tl", "type": "link", "kind": "peer", "from": "i_tl.right:0.5", "to": "t_tl.left:0.5", "dashed": true, "arrow": "both", "label": "TL Flit 封装", "labelBg": true },
+    { "id": "p_dl", "type": "link", "kind": "peer", "from": "i_dl.right:0.5", "to": "t_dl.left:0.5", "dashed": true, "arrow": "both", "label": "DL Flit + CRC", "labelBg": true },
+    { "id": "p_pcs", "type": "link", "kind": "peer", "from": "i_pcs.right:0.5", "to": "t_pcs.left:0.5", "dashed": true, "arrow": "both", "label": "64B/66B 编码块", "labelBg": true },
+    { "id": "p_pma", "type": "link", "kind": "phy", "style": "bus", "from": "i_pma.right:0.5", "to": "t_pma.left:0.5", "arrow": "both", "label": "8x Differential Lanes", "labelBg": true },
+
+    { "id": "l_dl_retry", "type": "link", "kind": "dl", "from": "i_dl.left:0.32", "to": "retry_buf.right:0.5", "arrow": "both" },
+    { "id": "l_retry_cred", "type": "link", "kind": "dl", "from": "retry_buf.bottom:0.5", "to": "tx_cred.top:0.5", "arrow": "end", "dashed": true },
+    { "id": "l_cred_dl", "type": "link", "kind": "dl", "from": "tx_cred.right:0.5", "to": "i_dl.left:0.68", "arrow": "end" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：双端五层对称协议栈",
+          "say": "左右 **Initiator 端** 与 **Target 端** 按五层严格对齐，底层实线互联。"
+        },
+        {
+          "title": "对等语义：四层逻辑帧映射",
+          "say": "上四层虚线标示 **TL Flit 封装** 至 **64B/66B 编码块** 的对等解封装。",
+          "focus": ["p_app", "p_tl", "p_dl", "p_pcs"],
+          "trace": ["p_app", "p_tl", "p_dl", "p_pcs"]
+        },
+        {
+          "title": "物理实通路：端到端差分传输",
+          "say": "报文自 Initiator 逐层下沉，经 **8x Differential Lanes** 抵达 Target。",
+          "focus": ["i_pma", "t_pma", "p_pma"],
+          "tokens": [
+            { "via": ["li_01", "li_12", "li_23", "li_34", "p_pma", "lt_34", "lt_23", "lt_12", "lt_01"], "from": "i_app", "text": "Flit", "tone": "accent", "once": true }
+          ]
+        },
+        {
+          "title": "链路可靠环：重传与发送信用",
+          "say": "左侧 Data Link 层联动 **Retry Buffer** 与 **Tx Credit 计数器** 闭环流控。",
+          "focus": ["i_dl", "retry_buf", "tx_cred", "l_dl_retry", "l_retry_cred", "l_cred_dl"],
+          "tokens": [
+            { "via": ["l_dl_retry", "l_retry_cred", "l_cred_dl"], "from": "i_dl", "text": "Cred", "tone": "kind", "once": true }
+          ],
+          "notes": [{ "at": "retry_buf", "text": "误码快速重传" }]
+        },
+        {
+          "title": "跨层切片：Telemetry 遥测集",
+          "say": "**Telemetry 遥测监控集** 精准包裹中间三层，排除顶层与底层 PMA。",
+          "focus": ["g_telem"],
+          "badges": [{ "at": "i_tl", "text": "1" }, { "at": "i_dl", "text": "2" }, { "at": "i_pcs", "text": "3" }],
+          "notes": [{ "at": "i_pcs", "text": "三层统一遥测", "tone": "ok" }]
+        }
+      ]
+    }
+  ]
+}

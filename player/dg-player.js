@@ -41,6 +41,7 @@ const GROUP_FILLS = new Set(['none', 'tint']);
 const GROUP_LABEL_POS = new Set([
   'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right',
   'top-outside', 'bottom-outside',
+  'top-left-outside', 'top-right-outside', 'bottom-left-outside', 'bottom-right-outside',
 ]);
 const VERTICAL_DIRS = new Set(['up', 'down']);
 const WAVE_SEG_TYPES = new Set(['high', 'low', 'mid', 'data', 'clk', 'x', 'gap', 'ramp']);
@@ -50,7 +51,10 @@ const BADGE_CORNERS = new Set(['tl', 'tr', 'bl', 'br']);
 const SCENE_TRAILS = new Set(['off', 'auto']);
 const LINK_STYLES = new Set(['line', 'bus', 'guide', 'block']);
 const LINK_Z_LAYERS = new Set(['auto', 'top']);
-const LAYOUT_ENGINES = new Set(['faithful', 'elk', 'manual']);
+const LAYOUT_ENGINES = new Set(['faithful', 'elk', 'grid', 'sequence', 'graphviz', 'manual']);
+const AUTO_LAYOUT_ENGINES = new Set(['elk', 'grid', 'sequence', 'graphviz']);
+const GV_ENGINES = new Set(['dot', 'circo', 'neato', 'fdp']);
+const GV_SPLINES = new Set(['spline', 'curved', 'polyline', 'ortho', 'line']);
 const LAYOUT_DIRS = new Set(['DOWN', 'RIGHT', 'UP', 'LEFT']);
 const LAYOUT_ROUTING = new Set(['ORTHOGONAL', 'POLYLINE']);
 const LAYOUT_WRAPPING = new Set(['OFF', 'SINGLE_EDGE', 'MULTI_EDGE']);
@@ -100,12 +104,38 @@ function escHtml(s) {
 }
 
 /**
- * Parse a link endpoint spec: 'id', 'id.side', or 'id.side:frac'.
- * Rejects empty or non-numeric fractions (e.g. 'a.top:', 'a.top:0.5x') as NaN
- * so lint catches malformed specs while valid specs parse identically.
+ * Parse a link endpoint spec:
+ * - Node/Group: 'id', 'id.side', or 'id.side:frac' -> `{ id, side, at }`
+ * - Wave cycle/node anchor: 'waveId@cycle', 'waveId@cycle:top|bottom|mid',
+ *   'waveId.top@cycle', or 'waveId@a' -> `{ id, side, at: null, cycle }`
+ * Rejects empty or malformed fractions/cycles as NaN so lint catches malformed specs.
  */
 function parseEndpoint(spec) {
   const s = String(spec == null ? '' : spec);
+  const atIdx = s.indexOf('@');
+  if (atIdx >= 0) {
+    const leftPart = s.slice(0, atIdx);
+    const rightPart = s.slice(atIdx + 1);
+    const dotIdx = leftPart.indexOf('.');
+    const id = dotIdx >= 0 ? leftPart.slice(0, dotIdx) : leftPart;
+    let side = dotIdx >= 0 ? (leftPart.slice(dotIdx + 1) || null) : null;
+    const colonIdx = rightPart.indexOf(':');
+    const cycStr = colonIdx >= 0 ? rightPart.slice(0, colonIdx) : rightPart;
+    if (colonIdx >= 0) {
+      const modStr = rightPart.slice(colonIdx + 1);
+      if (!modStr || side !== null) {
+        return { id, side: modStr || side, at: null, cycle: NaN };
+      }
+      side = modStr;
+    }
+    let cycle = NaN;
+    if (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(cycStr)) {
+      cycle = Number(cycStr);
+    } else if (/^[A-Za-z]$/.test(cycStr)) {
+      cycle = cycStr;
+    }
+    return { id, side, at: null, cycle };
+  }
   const colonIdx = s.indexOf(':');
   const idPart = colonIdx >= 0 ? s.slice(0, colonIdx) : s;
   const atStr = colonIdx >= 0 ? s.slice(colonIdx + 1) : null;
@@ -120,7 +150,7 @@ function parseEndpoint(spec) {
 }
 
 /**
- * Single source of truth for resolved layout mode: 'faithful' | 'elk' | 'manual'.
+ * Single source of truth for resolved layout mode: 'faithful' | 'elk' | 'grid' | 'sequence' | 'manual'.
  */
 function getLayoutMode(d) {
   if (!d || typeof d !== 'object') return 'manual';
@@ -129,6 +159,24 @@ function getLayoutMode(d) {
     (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'faithful')
   ) {
     return 'faithful';
+  }
+  if (
+    d.layout === 'grid' ||
+    (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'grid')
+  ) {
+    return 'grid';
+  }
+  if (
+    d.layout === 'sequence' ||
+    (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'sequence')
+  ) {
+    return 'sequence';
+  }
+  if (
+    d.layout === 'graphviz' ||
+    (typeof d.layout === 'object' && d.layout !== null && d.layout.engine === 'graphviz')
+  ) {
+    return 'graphviz';
   }
   if (
     d.layout === false ||
@@ -149,10 +197,10 @@ function getLayoutMode(d) {
 }
 
 /**
- * Returns true when the diagram should be laid out automatically by ELK.
+ * Returns true when the diagram uses an automatic coordinate-free layout engine ('elk' | 'grid' | 'sequence').
  */
 function needsLayout(d) {
-  return getLayoutMode(d) === 'elk';
+  return AUTO_LAYOUT_ENGINES.has(getLayoutMode(d));
 }
 
 /**
@@ -487,6 +535,9 @@ __exports.SCENE_TRAILS = SCENE_TRAILS;
 __exports.LINK_STYLES = LINK_STYLES;
 __exports.LINK_Z_LAYERS = LINK_Z_LAYERS;
 __exports.LAYOUT_ENGINES = LAYOUT_ENGINES;
+__exports.AUTO_LAYOUT_ENGINES = AUTO_LAYOUT_ENGINES;
+__exports.GV_ENGINES = GV_ENGINES;
+__exports.GV_SPLINES = GV_SPLINES;
 __exports.LAYOUT_DIRS = LAYOUT_DIRS;
 __exports.LAYOUT_ROUTING = LAYOUT_ROUTING;
 __exports.LAYOUT_WRAPPING = LAYOUT_WRAPPING;
@@ -749,14 +800,18 @@ function estimateFreeLabelBox(e, baseFontSize) {
 function groupLabelBox(e, baseFontSize) {
   if (!e || e.type !== 'group' || !e.label || !isFinNum(e.x) || !isFinNum(e.y)) return null;
   const gSize = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize * 0.95;
+  const lines = String(e.label).split('\n');
+  const gw = Math.max(...lines.map(l => estimateBoldWidth(l, gSize))) + 6;
+  const gh = lines.length > 1 ? lines.length * gSize * 1.25 : gSize * 1.35;
+  if (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1])) {
+    return { x: e.labelPos[0] - gw / 2, y: e.labelPos[1] - gh / 2, w: gw, h: gh };
+  }
   const p = gSize * 0.7;
-  const pos = e.labelPos || 'bottom-left';
+  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
   const left = !/right/.test(pos);
   const top = /top/.test(pos);
   const outside = /-outside$/.test(pos);
   const mid = /^(top|bottom)(-outside)?$/.test(pos);
-  const gw = estimateBoldWidth(e.label, gSize) + 6;
-  const gh = gSize * 1.35;
   const gx = mid ? e.x + e.w / 2 - gw / 2 : left ? e.x + p - 3 : e.x + e.w - p - gw + 3;
   let gy;
   if (outside) {
@@ -782,10 +837,747 @@ __exports.labelCoordsToBox = labelCoordsToBox;
 __exports.estimateFreeLabelBox = estimateFreeLabelBox;
 __exports.groupLabelBox = groupLabelBox;
 };
+__mods["core/wave.mjs"] = function(__exports, __req) {
+// Pure isomorphic WaveDrom-compatible waveform parser, uniform cycle sizing,
+// and cross-track causal timing link (`<waveId>@<cycle>`) geometry.
+// ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
+
+const { arr, clamp, isFinNum, round1 } = __req("core/model.mjs");
+const { estimateBoldWidth } = __req("core/text.mjs");
+
+const VALID_WAVE_RE = /^[pPnN01lhLH=2-9xz.|]+$/;
+const WAVE_ENDPOINT_SIDES = new Set(['top', 'bottom', 'mid', 'center']);
+const WAVE_TICK_BAND_H = 20;
+const DEFAULT_WAVE_CYCLE_W = 80;
+
+/**
+ * Parse a WaveDrom-style compact `wave` string + optional `data` array into normalized
+ * time-ordered token runs in cycle units.
+ *
+ * Character semantics (1 char = `period` cycles, default 1):
+ * - `'p'` / `'P'`: posedge digital square-wave clock (50% duty high-then-low; `'P'` draws ↑ arrow on posedge)
+ * - `'n'` / `'N'`: negedge digital square-wave clock (50% duty low-then-high; `'N'` draws ↓ arrow on negedge)
+ * - `'0'` / `'l'` / `'L'`: low level (`yBot`)
+ * - `'1'` / `'h'` / `'H'`: high level (`yTop`, with translucent high-fill underneath)
+ * - `'='` / `'2'`..`'9'`: multi-bit data bus envelope (`'='` uses track `--k`; `'2'..'9'` map to semantic slots)
+ * - `'x'`: invalid / unknown bus envelope (diagonal hatch)
+ * - `'z'`: high-Z tri-state (`yMid` dashed line)
+ * - `'.'`: extend / repeat previous state (`"P..."` = 4 clock pulses; `"=."` = 2-cycle wide data beat)
+ * - `'|'`: time-compression gap break (cross-track aligned double-wave break)
+ */
+function parseWaveTokens(waveStr, dataArr = [], period = 1, phase = 0) {
+  const s = typeof waveStr === 'string' ? waveStr : '';
+  if (!s.length) return [];
+  const per = isFinNum(period) && period > 0 ? period : 1;
+  const ph = isFinNum(phase) ? phase : 0;
+  const data = Array.isArray(dataArr) ? dataArr : [];
+  let dataIdx = 0;
+
+  const tokens = [];
+  let lastSignalCh = 'x';
+  let i = 0;
+  while (i < s.length) {
+    const isRepeat = s[i] === '.';
+    let ch = isRepeat ? lastSignalCh : s[i];
+    let spanChars = 1;
+    // '|' is always a single-cycle time-compression break; '.' after '|' repeats the pre-gap signal state!
+    if (ch !== '|') {
+      if (!isRepeat) lastSignalCh = ch;
+      while (i + spanChars < s.length && s[i + spanChars] === '.') {
+        spanChars++;
+      }
+    }
+
+    const rawT0 = i * per - ph;
+    const rawT1 = (i + spanChars) * per - ph;
+    const t0 = Math.max(0, rawT0);
+    const t1 = Math.max(t0, rawT1);
+    const spanCycles = t1 - t0;
+
+    if (spanCycles > 1e-6) {
+      if (ch === 'p' || ch === 'P' || ch === 'n' || ch === 'N') {
+        tokens.push({
+          kind: 'clk',
+          char: ch,
+          posedge: ch === 'p' || ch === 'P',
+          arrowEdge: ch === 'P' || ch === 'N',
+          pulses: spanChars,
+          period: per,
+          rawT0,
+          t0,
+          t1,
+          spanCycles,
+        });
+      } else if (ch === '0' || ch === 'l' || ch === 'L') {
+        tokens.push({
+          kind: 'level',
+          level: 'low',
+          char: ch,
+          arrowEdge: ch === 'L',
+          t0,
+          t1,
+          spanCycles,
+        });
+      } else if (ch === '1' || ch === 'h' || ch === 'H') {
+        tokens.push({
+          kind: 'level',
+          level: 'high',
+          char: ch,
+          arrowEdge: ch === 'H',
+          t0,
+          t1,
+          spanCycles,
+        });
+      } else if (ch === '=' || (ch >= '2' && ch <= '9')) {
+        const label = !isRepeat && dataIdx < data.length && data[dataIdx] != null ? String(data[dataIdx]) : '';
+        if (!isRepeat) dataIdx++;
+        tokens.push({
+          kind: 'data',
+          char: ch,
+          slotCode: ch === '=' ? null : Number(ch),
+          label,
+          t0,
+          t1,
+          spanCycles,
+        });
+      } else if (ch === 'x') {
+        tokens.push({
+          kind: 'x',
+          char: ch,
+          t0,
+          t1,
+          spanCycles,
+        });
+      } else if (ch === 'z') {
+        tokens.push({
+          kind: 'z',
+          char: ch,
+          t0,
+          t1,
+          spanCycles,
+        });
+      } else if (ch === '|') {
+        tokens.push({
+          kind: 'gap',
+          char: ch,
+          t0,
+          t1,
+          spanCycles,
+        });
+      }
+    }
+
+    i += spanChars;
+  }
+
+  return tokens;
+}
+
+/**
+ * Total cycle count covered by a `type: "wave"` element.
+ */
+function waveTotalCycles(e) {
+  if (!e || typeof e !== 'object') return 0;
+  if (typeof e.wave === 'string' && e.wave.length > 0) {
+    const per = isFinNum(e.period) && e.period > 0 ? e.period : 1;
+    const ph = isFinNum(e.phase) ? e.phase : 0;
+    return Math.max(0.5, e.wave.length * per - Math.max(0, ph));
+  }
+  if (Array.isArray(e.segments) && e.segments.length > 0) {
+    let clkCycles = 0;
+    let totalW = 0;
+    for (const seg of e.segments) {
+      if (!seg || !isFinNum(seg.w) || !(seg.w > 0)) continue;
+      totalW += seg.w;
+      if (seg.type === 'clk' && isFinNum(seg.cycles) && seg.cycles > 0) {
+        clkCycles += seg.cycles;
+      }
+    }
+    if (clkCycles > 0) return clkCycles;
+    const cw = isFinNum(e.cycleW) && e.cycleW > 0 ? e.cycleW : DEFAULT_WAVE_CYCLE_W;
+    return totalW > 0 ? totalW / cw : 0;
+  }
+  return 0;
+}
+
+/**
+ * Effective pixel width per cycle (`cycleW`) for a single wave element.
+ */
+function effectiveWaveCycleW(e, baseFontSize = 16) {
+  if (e && isFinNum(e.cycleW) && e.cycleW > 0) return e.cycleW;
+  if (e && typeof e.wave === 'string' && e.wave.length > 0) {
+    return computeUniformCycleWidth([e], baseFontSize);
+  }
+  return DEFAULT_WAVE_CYCLE_W;
+}
+
+/**
+ * Compute a shared, strictly uniform `cycleW` across a co-aligned group of `wave` elements
+ * so every single-cycle and multi-cycle `data` label fits with crisp breathing room inside its
+ * hexagonal envelope, while all tracks share exact 0.0px cycle-edge alignment.
+ */
+function computeUniformCycleWidth(waves, baseFontSize = 16, opts = {}) {
+  const minCycleW = isFinNum(opts.minCycleW) && opts.minCycleW > 0 ? opts.minCycleW : 68;
+  const defaultCycleW = isFinNum(opts.defaultCycleW) && opts.defaultCycleW > 0 ? opts.defaultCycleW : DEFAULT_WAVE_CYCLE_W;
+  const targetTrackW = isFinNum(opts.targetTrackW) && opts.targetTrackW > 0 ? opts.targetTrackW : 0;
+
+  let needCycleW = defaultCycleW;
+  let maxCycles = 0;
+
+  for (const e of arr(waves)) {
+    if (!e || e.type !== 'wave') continue;
+    if (isFinNum(e.cycleW) && e.cycleW > 0 && opts.respectExisting !== false) {
+      needCycleW = Math.max(needCycleW, e.cycleW);
+    }
+    if (typeof e.wave !== 'string' || !e.wave.length) continue;
+
+    const totalCyc = waveTotalCycles(e);
+    if (totalCyc > maxCycles) maxCycles = totalCyc;
+
+    const size = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize;
+    const segLabelSize = size * 0.84;
+    const tokens = parseWaveTokens(e.wave, arr(e.data), e.period, e.phase);
+    for (const tok of tokens) {
+      if (tok.kind === 'data' && tok.label) {
+        const textW = estimateBoldWidth(tok.label, segLabelSize) + 24;
+        const perCycle = textW / Math.max(0.25, tok.spanCycles);
+        if (perCycle > needCycleW) needCycleW = perCycle;
+      }
+    }
+  }
+
+  if (targetTrackW > 0 && maxCycles > 0) {
+    const fitted = clamp(targetTrackW / maxCycles, minCycleW, 185);
+    if (fitted > needCycleW) needCycleW = fitted;
+  }
+
+  return round1(Math.max(minCycleW, Math.ceil(needCycleW)));
+}
+
+/**
+ * Whether a top wave track in a wave band should render a cycle ruler (`.wave-tick`) above it.
+ */
+function shouldShowWaveTicks(topWave, groupWaveCount = 1) {
+  if (!topWave || topWave.type !== 'wave') return false;
+  if (topWave.ticks === false) return false;
+  if (topWave.ticks === true || typeof topWave.ticks === 'string') return true;
+  if (typeof topWave.wave === 'string' && topWave.wave.length > 0 && groupWaveCount >= 2) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Format a cycle index `c` (0-based) for `.wave-tick` ruler rendering.
+ */
+function formatWaveTickLabel(topWave, c) {
+  const start = Number.isInteger(topWave?.tickStart) ? topWave.tickStart : 0;
+  const num = start + c;
+  if (typeof topWave?.ticks === 'string' && topWave.ticks.length > 0) {
+    return `${topWave.ticks}${num}`;
+  }
+  return String(num);
+}
+
+/**
+ * Map WaveDrom data slot code `'2'..'9'` to theme-agnostic CSS variable reference.
+ * - `2`: slot 1 (primary accent / info)
+ * - `3`: ok / success (`--_ok`, e.g. valid retry / pass beat)
+ * - `4`: slot 2 (amber / backpressure / wait state)
+ * - `5`: danger / error (`--_danger`, e.g. `SLVERR` / parity error)
+ * - `6`: slot 5 (purple / control)
+ * - `7`: slot 6 (cyan / aux)
+ * - `8`: slot 3 (emerald / alt)
+ * - `9`: neutral (`--_neutral`)
+ */
+function waveDataSlotVar(slotCode) {
+  switch (slotCode) {
+    case 2: return 'var(--_c1)';
+    case 3: return 'var(--_ok)';
+    case 4: return 'var(--_c2)';
+    case 5: return 'var(--_danger)';
+    case 6: return 'var(--_c5)';
+    case 7: return 'var(--_c6)';
+    case 8: return 'var(--_c3)';
+    case 9: return 'var(--_neutral)';
+    default: return null;
+  }
+}
+
+/**
+ * Resolve numeric cycle offset on `waveEl` from an endpoint's `cycle` field
+ * (supports numeric `@2`, `@4.5` OR WaveDrom single-letter `nodes` anchor `@a`).
+ * Returns finite cycle `>= 0` or `NaN` if unresolvable.
+ */
+function resolveWaveCycleValue(waveEl, cycleOrNode) {
+  if (isFinNum(cycleOrNode) && cycleOrNode >= 0) return cycleOrNode;
+  if (typeof cycleOrNode === 'string' && /^[A-Za-z]$/.test(cycleOrNode) && typeof waveEl?.nodes === 'string') {
+    const idx = waveEl.nodes.indexOf(cycleOrNode);
+    if (idx >= 0) {
+      const per = isFinNum(waveEl.period) && waveEl.period > 0 ? waveEl.period : 1;
+      const ph = isFinNum(waveEl.phase) ? waveEl.phase : 0;
+      const wStr = typeof waveEl.wave === 'string' ? waveEl.wave : '';
+      // If `idx` sits on a transition character (`!= '.'`), anchor right on the cycle boundary;
+      // if `idx` sits on a continuation `'.'`, anchor at the cycle center `(idx + 0.5)`.
+      const ch = wStr[idx];
+      const frac = (idx > 0 && ch && ch !== '.') ? 0 : 0.5;
+      return Math.max(0, (idx + frac) * per - ph);
+    }
+  }
+  return NaN;
+}
+
+/**
+ * Inspect `waveEl` at `cycle` to classify local waveform state for smart anchor Y placement.
+ * Returns `{ kind: 'high'|'low'|'mid'|'edge'|'envelope'|'clk', hasTextAtMid: boolean }`.
+ */
+function inspectWaveAtCycle(waveEl, cycle) {
+  if (!waveEl || !isFinNum(cycle)) return { kind: 'mid', hasTextAtMid: false };
+
+  if (typeof waveEl.wave === 'string' && waveEl.wave.length > 0) {
+    const tokens = parseWaveTokens(waveEl.wave, arr(waveEl.data), waveEl.period, waveEl.phase);
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const nearStart = Math.abs(cycle - tok.t0) <= 0.14;
+      const nearEnd = Math.abs(cycle - tok.t1) <= 0.14;
+      if (cycle >= tok.t0 - 1e-6 && cycle <= tok.t1 + 1e-6) {
+        if (tok.kind === 'clk') {
+          return { kind: 'clk', hasTextAtMid: false };
+        }
+        if (tok.kind === 'data' || tok.kind === 'x') {
+          if ((nearStart && i > 0) || (nearEnd && i < tokens.length - 1)) {
+            return { kind: 'edge', hasTextAtMid: false };
+          }
+          return { kind: 'envelope', hasTextAtMid: Boolean(tok.label) };
+        }
+        if (tok.kind === 'level') {
+          if ((nearStart && i > 0) || (nearEnd && i < tokens.length - 1)) {
+            return { kind: 'edge', hasTextAtMid: false };
+          }
+          return { kind: tok.level, hasTextAtMid: false };
+        }
+        if (tok.kind === 'z' || tok.kind === 'gap') {
+          return { kind: 'mid', hasTextAtMid: false };
+        }
+      }
+    }
+  }
+
+  return { kind: 'mid', hasTextAtMid: false };
+}
+
+/**
+ * Resolve exact `[x, y]` canvas point on a `wave` element for a link endpoint `{ id, side, cycle }`.
+ */
+function resolveWaveAnchorPoint(waveEl, ep, peerY = null, baseFontSize = 16) {
+  if (!waveEl) return [0, 0];
+  const box = waveEl._box || {
+    x: isFinNum(waveEl.x) ? waveEl.x : 0,
+    y: isFinNum(waveEl.y) ? waveEl.y : 0,
+    w: isFinNum(waveEl.w) && waveEl.w > 0 ? waveEl.w : 240,
+    h: isFinNum(waveEl.h) && waveEl.h > 0 ? waveEl.h : round1(baseFontSize * 2.2),
+  };
+  const cw = effectiveWaveCycleW(waveEl, baseFontSize);
+  const cyc = ep && ep.cycle !== undefined ? resolveWaveCycleValue(waveEl, ep.cycle) : 0;
+  const safeCyc = isFinNum(cyc) ? cyc : 0;
+
+  let x;
+  if (typeof waveEl.wave === 'string' && waveEl.wave.length > 0) {
+    x = box.x + safeCyc * cw;
+  } else if (Array.isArray(waveEl.segments) && waveEl.segments.length > 0) {
+    const totalCyc = waveTotalCycles(waveEl);
+    const totalW = waveEl.segments.reduce((acc, s) => acc + (s && isFinNum(s.w) ? s.w : 0), 0);
+    x = totalCyc > 0 ? box.x + (safeCyc / totalCyc) * totalW : box.x + safeCyc * cw;
+  } else {
+    x = box.x + safeCyc * cw;
+  }
+
+  const padY = Math.max(2, box.h * 0.14);
+  const yTop = box.y + padY;
+  const yBot = box.y + box.h - padY;
+  const yMid = box.y + box.h / 2;
+
+  const side = ep?.side || null;
+  if (side === 'top') return [round1(x), round1(yTop - 2)];
+  if (side === 'bottom') return [round1(x), round1(yBot + 2)];
+  if (side === 'mid' || side === 'center') return [round1(x), round1(yMid)];
+
+  const info = inspectWaveAtCycle(waveEl, safeCyc);
+  const peerBelow = isFinNum(peerY) ? peerY > yMid + 2 : true;
+  const peerAbove = isFinNum(peerY) ? peerY < yMid - 2 : false;
+
+  let y = yMid;
+  if (info.kind === 'high') {
+    y = peerBelow ? yTop + 1.5 : yTop - 1;
+  } else if (info.kind === 'low') {
+    y = peerAbove ? yBot - 1.5 : yBot;
+  } else if (info.kind === 'envelope' || info.kind === 'clk') {
+    // Anchor on outer top/bottom edge of data envelope so arrows NEVER cover centered `.wave-lbl` text
+    y = peerAbove ? yTop - 1 : yBot + 1;
+    if (isFinNum(peerY)) {
+      y = peerY < yMid ? yTop - 1 : yBot + 1;
+    }
+  } else if (info.kind === 'edge') {
+    y = peerAbove ? yMid - 2 : peerBelow ? yMid + 2 : yMid;
+  }
+
+  return [round1(x), round1(y)];
+}
+
+/**
+ * Collect exact bounding boxes of all text rendered inside/around `waves`
+ * (`.wave-rail-lbl`, `.wave-tick` ruler band, and `.wave-lbl` bus data strings)
+ * so causal S-curves and `.llbl` timing callouts never slice through signal text.
+ */
+function collectWaveTextBoxes(waves, baseFontSize = 16) {
+  const boxes = [];
+  for (const wv of arr(waves)) {
+    if (!wv || wv.type !== 'wave') continue;
+    const x = isFinNum(wv.x) ? wv.x : (wv._box ? wv._box.x : null);
+    const y = isFinNum(wv.y) ? wv.y : (wv._box ? wv._box.y : null);
+    if (!isFinNum(x) || !isFinNum(y)) continue;
+    const h = isFinNum(wv.h) && wv.h > 0 ? wv.h : (wv._box ? wv._box.h : round1(baseFontSize * 2.2));
+    const size = isFinNum(wv.size) && wv.size > 0 ? wv.size : baseFontSize;
+    const cw = effectiveWaveCycleW(wv, baseFontSize);
+
+    // Left rail label
+    if (wv.label) {
+      const rSize = isFinNum(wv.size) && wv.size > 0 ? wv.size : baseFontSize * 0.9;
+      const lines = String(wv.label).split('\n');
+      const lw = Math.max(...lines.map(l => estimateBoldWidth(l, rSize)));
+      const lh = lines.length * rSize * 1.3;
+      boxes.push({ x: x - 10 - lw, y: y + h / 2 - lh / 2, w: lw, h: lh, kind: 'rail', waveId: wv.id });
+    }
+
+    // Top cycle ruler band
+    const totalW = typeof wv.wave === 'string' && wv.wave.length > 0
+      ? waveTotalCycles(wv) * cw
+      : (Array.isArray(wv.segments) ? wv.segments.reduce((s, sg) => s + (sg && isFinNum(sg.w) ? sg.w : 0), 0) : 0);
+    if (wv._showTicks || wv.ticks === true || typeof wv.ticks === 'string') {
+      boxes.push({ x, y: y - WAVE_TICK_BAND_H, w: Math.max(40, totalW), h: WAVE_TICK_BAND_H - 2, kind: 'ticks', waveId: wv.id });
+    }
+
+    // Data beat labels inside wave track
+    const segLblSize = size * 0.84;
+    if (typeof wv.wave === 'string' && wv.wave.length > 0) {
+      const tokens = parseWaveTokens(wv.wave, arr(wv.data), wv.period, wv.phase);
+      for (const tok of tokens) {
+        if (tok.kind === 'data' && tok.label) {
+          const cx = x + (tok.t0 + tok.spanCycles / 2) * cw;
+          const lw = estimateBoldWidth(tok.label, segLblSize);
+          const lh = segLblSize * 1.25;
+          boxes.push({
+            x: cx - lw / 2 - 4,
+            y: y + h / 2 - lh / 2 - 2,
+            w: lw + 8,
+            h: lh + 4,
+            kind: 'data',
+            waveId: wv.id,
+          });
+        }
+      }
+    } else if (Array.isArray(wv.segments)) {
+      let curX = x;
+      for (const seg of wv.segments) {
+        if (!seg || !isFinNum(seg.w) || !(seg.w > 0)) continue;
+        if (seg.label != null && String(seg.label).trim() !== '') {
+          const cx = curX + seg.w / 2;
+          const lw = estimateBoldWidth(String(seg.label), segLblSize);
+          const lh = segLblSize * 1.25;
+          boxes.push({
+            x: cx - lw / 2 - 4,
+            y: y + h / 2 - lh / 2 - 2,
+            w: lw + 8,
+            h: lh + 4,
+            kind: 'data',
+            waveId: wv.id,
+          });
+        }
+        curX += seg.w;
+      }
+    }
+  }
+  return boxes;
+}
+
+function segIntersectsBox(ax, ay, bx, by, box, pad = 0) {
+  const minX = box.x - pad;
+  const maxX = box.x + box.w + pad;
+  const minY = box.y - pad;
+  const maxY = box.y + box.h + pad;
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const checks = [
+    [-dx, ax - minX],
+    [dx, maxX - ax],
+    [-dy, ay - minY],
+    [dy, maxY - ay],
+  ];
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-9) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+function sampleCubicPoints(p0, c1, c2, p3, steps = 16) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    pts.push(evalCubicAt(p0, c1, c2, p3, i / steps));
+  }
+  return pts;
+}
+
+/**
+ * Evaluate cubic Bezier `B(t)` at `t` in `[0, 1]`.
+ */
+function evalCubicAt(p0, c1, c2, p3, t) {
+  const u = 1 - t;
+  const b0 = u * u * u;
+  const b1 = 3 * u * u * t;
+  const b2 = 3 * u * t * t;
+  const b3 = t * t * t;
+  return [
+    b0 * p0[0] + b1 * c1[0] + b2 * c2[0] + b3 * p3[0],
+    b0 * p0[1] + b1 * c1[1] + b2 * c2[1] + b3 * p3[1],
+  ];
+}
+
+/**
+ * Build smooth WaveDrom-grade timing link geometry (`path` cubic-Bezier S-curve or horizontal `route`)
+ * for a link where at least one endpoint is a `type: "wave"` element.
+ */
+function buildWaveTimingLinkGeometry(linkEl, srcEl, fSpec, tgtEl, tSpec, {
+  baseFontSize = 16,
+  allWaves = [],
+  shapePortFn = null,
+} = {}) {
+  const srcIsWave = srcEl?.type === 'wave';
+  const tgtIsWave = tgtEl?.type === 'wave';
+  if (!srcIsWave && !tgtIsWave) return null;
+
+  const srcBox = srcEl._box || {
+    x: srcEl.x || 0,
+    y: srcEl.y || 0,
+    w: srcEl.w || 120,
+    h: srcEl.h || round1(baseFontSize * 2.2),
+  };
+  const tgtBox = tgtEl._box || {
+    x: tgtEl.x || 0,
+    y: tgtEl.y || 0,
+    w: tgtEl.w || 120,
+    h: tgtEl.h || round1(baseFontSize * 2.2),
+  };
+
+  const srcCenterY = srcBox.y + srcBox.h / 2;
+  const tgtCenterY = tgtBox.y + tgtBox.h / 2;
+
+  // Same-track timing link (`w_x@... -> w_x@...`)
+  if (srcIsWave && tgtIsWave && srcEl.id === tgtEl.id) {
+    const padY = Math.max(2, srcBox.h * 0.14);
+    const yTop = srcBox.y + padY;
+    const yBot = srcBox.y + srcBox.h - padY;
+    const isDimSpan = linkEl.arrow === 'both' || linkEl.style === 'guide';
+
+    // Determine whether this track is closer to the bottom or top of its wave band
+    const bandWaves = allWaves.filter(w => w && isFinNum(w.y));
+    const maxBandY = bandWaves.length ? Math.max(...bandWaves.map(w => w.y)) : srcBox.y;
+    const minBandY = bandWaves.length ? Math.min(...bandWaves.map(w => w.y)) : srcBox.y;
+    const preferBottom =
+      fSpec?.side === 'bottom' ||
+      tSpec?.side === 'bottom' ||
+      (fSpec?.side !== 'top' && tSpec?.side !== 'top' && srcBox.y >= (minBandY + maxBandY) / 2);
+
+    const p0 = resolveWaveAnchorPoint(
+      srcEl,
+      { ...fSpec, side: fSpec?.side || (preferBottom ? 'bottom' : 'top') },
+      preferBottom ? yBot + 24 : yTop - 24,
+      baseFontSize
+    );
+    const p3 = resolveWaveAnchorPoint(
+      tgtEl,
+      { ...tSpec, side: tSpec?.side || (preferBottom ? 'bottom' : 'top') },
+      preferBottom ? yBot + 24 : yTop - 24,
+      baseFontSize
+    );
+
+    if (isDimSpan) {
+      const ySpan = round1(preferBottom ? Math.max(p0[1], p3[1]) + 6 : Math.min(p0[1], p3[1]) - 6);
+      const route = [[p0[0], ySpan], [p3[0], ySpan]];
+      const labelPos = [round1((p0[0] + p3[0]) / 2), round1(preferBottom ? ySpan + 13 : ySpan - 11)];
+      return { route, path: null, labelPos };
+    }
+
+    // Causal hop arc along same track (e.g. Beat2 SLVERR -> Beat2_Retry)
+    const dx = p3[0] - p0[0];
+    const sign = preferBottom ? 1 : -1;
+    const arch = clamp(Math.abs(dx) * 0.18, 22, 34);
+    const c1 = [round1(p0[0] + dx * 0.24), round1(p0[1] + sign * arch)];
+    const c2 = [round1(p3[0] - dx * 0.24), round1(p3[1] + sign * arch)];
+    const mid = evalCubicAt(p0, c1, c2, p3, 0.5);
+    const path = `M ${p0[0]} ${p0[1]} C ${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${p3[0]} ${p3[1]}`;
+    const labelPos = [round1(mid[0]), round1(mid[1] + sign * 11)];
+    return { path, route: null, labelPos };
+  }
+
+  // Cross-track (`wave -> wave`) or Hybrid (`node/group <-> wave`)
+  let p0;
+  let p3;
+  if (srcIsWave) {
+    p0 = resolveWaveAnchorPoint(srcEl, fSpec, tgtCenterY, baseFontSize);
+  } else if (typeof shapePortFn === 'function') {
+    const side = fSpec?.side || (tgtCenterY >= srcCenterY ? 'bottom' : 'top');
+    const at = isFinNum(fSpec?.at) ? fSpec.at : 0.5;
+    p0 = shapePortFn(srcBox, side, at, srcEl.shape, srcEl.orient ? { orient: srcEl.orient } : undefined).map(round1);
+  } else {
+    p0 = [round1(srcBox.x + srcBox.w / 2), round1(tgtCenterY >= srcCenterY ? srcBox.y + srcBox.h : srcBox.y)];
+  }
+
+  if (tgtIsWave) {
+    p3 = resolveWaveAnchorPoint(tgtEl, tSpec, srcCenterY, baseFontSize);
+  } else if (typeof shapePortFn === 'function') {
+    const side = tSpec?.side || (srcCenterY <= tgtCenterY ? 'top' : 'bottom');
+    const at = isFinNum(tSpec?.at) ? tSpec.at : 0.5;
+    p3 = shapePortFn(tgtBox, side, at, tgtEl.shape, tgtEl.orient ? { orient: tgtEl.orient } : undefined).map(round1);
+  } else {
+    p3 = [round1(tgtBox.x + tgtBox.w / 2), round1(srcCenterY <= tgtCenterY ? tgtBox.y : tgtBox.y + tgtBox.h)];
+  }
+
+  const dx = p3[0] - p0[0];
+  const dy = p3[1] - p0[1];
+  const dataTextBoxes = collectWaveTextBoxes(allWaves, baseFontSize).filter(b => b.kind === 'data');
+
+  const candidateProfiles = [];
+  if (Math.abs(dx) <= 10) {
+    const bow = 16;
+    candidateProfiles.push(
+      {
+        c1: [round1(p0[0] + bow), round1(p0[1] + dy * 0.32)],
+        c2: [round1(p3[0] + bow), round1(p3[1] - dy * 0.32)],
+        pref: 0,
+      },
+      {
+        c1: [round1(p0[0] - bow), round1(p0[1] + dy * 0.32)],
+        c2: [round1(p3[0] - bow), round1(p3[1] - dy * 0.32)],
+        pref: 4,
+      },
+      {
+        c1: [round1(p0[0] + 34), round1(p0[1] + dy * 0.26)],
+        c2: [round1(p3[0] + 34), round1(p3[1] - dy * 0.26)],
+        pref: 12,
+      }
+    );
+  } else if (dx > 10) {
+    const hLead = clamp(dx * 0.24, 14, 68);
+    const hTrail = clamp(dx * 0.46, 18, 92);
+    candidateProfiles.push(
+      // 0: Classic WaveDrom `~>` S-curve
+      {
+        c1: [round1(p0[0] + hLead), round1(p0[1] + dy * 0.48)],
+        c2: [round1(p3[0] - hTrail), round1(p3[1] - dy * 0.08)],
+        pref: 0,
+      },
+      // 1: Horizontal-first glide then drop (dodges intermediate bus text near source cycle)
+      {
+        c1: [round1(p0[0] + dx * 0.78), round1(p0[1] + dy * 0.06)],
+        c2: [round1(p3[0] - Math.min(28, dx * 0.22)), round1(p3[1] - dy * 0.52)],
+        pref: 8,
+      },
+      // 2: Vertical-first drop then horizontal glide (dodges intermediate bus text near target cycle)
+      {
+        c1: [round1(p0[0] + Math.min(24, dx * 0.14)), round1(p0[1] + dy * 0.78)],
+        c2: [round1(p3[0] - dx * 0.72), round1(p3[1] - dy * 0.04)],
+        pref: 10,
+      },
+      // 3: Wide right bow around crowded intermediate beats
+      {
+        c1: [round1(Math.max(p0[0], p3[0]) + 28), round1(p0[1] + dy * 0.2)],
+        c2: [round1(Math.max(p0[0], p3[0]) + 28), round1(p3[1] - dy * 0.2)],
+        pref: 22,
+      }
+    );
+  } else {
+    const hSpan = clamp(Math.abs(dx) * 0.36, 18, 84);
+    candidateProfiles.push(
+      {
+        c1: [round1(p0[0] - hSpan), round1(p0[1] + dy * 0.42)],
+        c2: [round1(p3[0] + hSpan), round1(p3[1] - dy * 0.14)],
+        pref: 0,
+      },
+      {
+        c1: [round1(p0[0] - Math.abs(dx) * 0.76), round1(p0[1] + dy * 0.06)],
+        c2: [round1(p3[0] + Math.min(28, Math.abs(dx) * 0.22)), round1(p3[1] - dy * 0.52)],
+        pref: 8,
+      },
+      {
+        c1: [round1(Math.min(p0[0], p3[0]) - 28), round1(p0[1] + dy * 0.2)],
+        c2: [round1(Math.min(p0[0], p3[0]) - 28), round1(p3[1] - dy * 0.2)],
+        pref: 22,
+      }
+    );
+  }
+
+  let bestProf = candidateProfiles[0];
+  let bestScore = Infinity;
+  for (const prof of candidateProfiles) {
+    const pts = sampleCubicPoints(p0, prof.c1, prof.c2, p3, 16);
+    let hits = 0;
+    for (const tb of dataTextBoxes) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (segIntersectsBox(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], tb, 2)) {
+          hits++;
+          break;
+        }
+      }
+    }
+    const score = hits * 500 + prof.pref;
+    if (score < bestScore) {
+      bestScore = score;
+      bestProf = prof;
+      if (hits === 0) break;
+    }
+  }
+
+  const { c1, c2 } = bestProf;
+  const path = `M ${p0[0]} ${p0[1]} C ${c1[0]} ${c1[1]}, ${c2[0]} ${c2[1]}, ${p3[0]} ${p3[1]}`;
+  const mid = evalCubicAt(p0, c1, c2, p3, 0.48);
+  const labelPos = [round1(mid[0]), round1(mid[1] - 9)];
+  return { path, route: null, labelPos };
+}
+__exports.VALID_WAVE_RE = VALID_WAVE_RE;
+__exports.WAVE_ENDPOINT_SIDES = WAVE_ENDPOINT_SIDES;
+__exports.WAVE_TICK_BAND_H = WAVE_TICK_BAND_H;
+__exports.DEFAULT_WAVE_CYCLE_W = DEFAULT_WAVE_CYCLE_W;
+__exports.parseWaveTokens = parseWaveTokens;
+__exports.waveTotalCycles = waveTotalCycles;
+__exports.effectiveWaveCycleW = effectiveWaveCycleW;
+__exports.computeUniformCycleWidth = computeUniformCycleWidth;
+__exports.shouldShowWaveTicks = shouldShowWaveTicks;
+__exports.formatWaveTickLabel = formatWaveTickLabel;
+__exports.waveDataSlotVar = waveDataSlotVar;
+__exports.resolveWaveCycleValue = resolveWaveCycleValue;
+__exports.inspectWaveAtCycle = inspectWaveAtCycle;
+__exports.resolveWaveAnchorPoint = resolveWaveAnchorPoint;
+__exports.collectWaveTextBoxes = collectWaveTextBoxes;
+__exports.buildWaveTimingLinkGeometry = buildWaveTimingLinkGeometry;
+};
 __mods["core/validate.mjs"] = function(__exports, __req) {
 // Lightweight runtime structural validator used by DgPlayer.check.
 // ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
-const { arr, BADGE_CORNERS, isFinNum, parseEndpoint, parseFlowItem, SCENE_TRAILS, TOKEN_TONES, WAVE_SEG_TYPES } = __req("core/model.mjs");
+const { arr, BADGE_CORNERS, isFinNum, needsLayout, parseEndpoint, parseFlowItem, SCENE_TRAILS, TOKEN_TONES, WAVE_SEG_TYPES } = __req("core/model.mjs");
+const { resolveWaveCycleValue, VALID_WAVE_RE, WAVE_ENDPOINT_SIDES } = __req("core/wave.mjs");
 
 function validateDiagramRuntime(d, { staticOnly = false } = {}) {
   const errs = [];
@@ -813,25 +1605,70 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
     if (!e || typeof e !== 'object') continue;
     if (e.type === 'link') {
       const hasRoute = Array.isArray(e.route) && e.route.length >= 2;
+      const hasPath = typeof e.path === 'string' && e.path.trim().length > 0;
+      if (e.path != null && !hasPath) {
+        errs.push(`link ${e.id}.path 必须是非空 SVG 路径字符串`);
+      }
       for (const k of ['from', 'to']) {
-        if (e[k] == null && hasRoute) continue;
-        const t = e[k] != null ? ids[parseEndpoint(e[k]).id] : null;
-        if (!t || (t.type !== 'node' && t.type !== 'group' && t.type)) {
+        if (e[k] == null && (hasRoute || hasPath)) continue;
+        const p = e[k] != null ? parseEndpoint(e[k]) : { id: null };
+        const t = p.id ? ids[p.id] : null;
+        if (!t) {
+          errs.push(`link ${e.id}.${k} 指向不存在的节点: ${e[k]}`);
+        } else if (t.type === 'wave') {
+          if (p.cycle === undefined) {
+            errs.push(`link ${e.id}.${k} 指向波形轨时需指定 @<cycle> 锚点: ${e[k]}`);
+          } else {
+            const cyc = resolveWaveCycleValue(t, p.cycle);
+            if (!isFinNum(cyc) || cyc < 0) {
+              errs.push(`link ${e.id}.${k} 波形周期锚点无效: ${e[k]}`);
+            }
+            if (p.side != null && !WAVE_ENDPOINT_SIDES.has(p.side)) {
+              errs.push(`link ${e.id}.${k} 波形侧向修饰无效: ${p.side}`);
+            }
+          }
+        } else if (p.cycle !== undefined || (t.type !== 'node' && t.type !== 'group' && t.type)) {
           errs.push(`link ${e.id}.${k} 指向不存在的节点: ${e[k]}`);
         }
       }
-    } else if (e.type === 'group' && Array.isArray(e.contains)) {
-      for (const cid of e.contains) {
-        if (!ids[cid]) errs.push(`group ${e.id}.contains 引用了不存在的 id: ${cid}`);
+    } else if (e.type === 'group') {
+      if (Array.isArray(e.contains)) {
+        for (const cid of e.contains) {
+          if (!ids[cid]) errs.push(`group ${e.id}.contains 引用了不存在的 id: ${cid}`);
+        }
+      }
+      if (e.contour != null && (typeof e.contour !== 'string' || !e.contour.trim())) {
+        errs.push(`group ${e.id}.contour 必须是非空字符串`);
       }
     } else if (e.type === 'wave') {
-      if (!isFinNum(e.x) || !isFinNum(e.y)) {
+      const autoMode = needsLayout(d);
+      if (autoMode) {
+        if ((e.x != null && !isFinNum(e.x)) || (e.y != null && !isFinNum(e.y))) {
+          errs.push(`wave ${e.id} 需要数字坐标 x, y`);
+        }
+      } else if (!isFinNum(e.x) || !isFinNum(e.y)) {
         errs.push(`wave ${e.id} 需要数字坐标 x, y`);
       }
       if (e.h != null && (!isFinNum(e.h) || !(e.h > 0))) {
         errs.push(`wave ${e.id}.h 必须为正数`);
       }
-      if (!Array.isArray(e.segments) || e.segments.length === 0) {
+      if (e.wave != null) {
+        if (typeof e.wave !== 'string' || e.wave.length === 0 || !VALID_WAVE_RE.test(e.wave)) {
+          errs.push(`wave ${e.id}.wave 必须是非空合法 WaveDrom 字符序列`);
+        }
+        if (e.data != null && (!Array.isArray(e.data) || e.data.some(v => typeof v !== 'string'))) {
+          errs.push(`wave ${e.id}.data 必须是字符串数组`);
+        }
+        if (e.period != null && (!isFinNum(e.period) || !(e.period > 0))) {
+          errs.push(`wave ${e.id}.period 必须为正数`);
+        }
+        if (e.phase != null && !isFinNum(e.phase)) {
+          errs.push(`wave ${e.id}.phase 必须为数字`);
+        }
+        if (e.cycleW != null && (!isFinNum(e.cycleW) || !(e.cycleW > 0))) {
+          errs.push(`wave ${e.id}.cycleW 必须为正数`);
+        }
+      } else if (!Array.isArray(e.segments) || e.segments.length === 0) {
         errs.push(`wave ${e.id}.segments 必须是非空数组`);
       } else {
         e.segments.forEach((seg, si) => {
@@ -896,6 +1733,12 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
         }
         if (reg.dashed != null && typeof reg.dashed !== 'boolean') {
           errs.push(`${where}.regions[${ri}].dashed 必须是布尔值`);
+        }
+        if (reg.t0 != null && (!isFinNum(reg.t0) || reg.t0 < 0 || reg.t0 > 1)) {
+          errs.push(`${where}.regions[${ri}].t0 必须是 0..1 之间的数字`);
+        }
+        if (reg.t1 != null && (!isFinNum(reg.t1) || reg.t1 < 0 || reg.t1 > 1)) {
+          errs.push(`${where}.regions[${ri}].t1 必须是 0..1 之间的数字`);
         }
       });
       arr(st.badges).forEach((b, bi) => {
@@ -1117,6 +1960,7 @@ text{ font-family:var(--_font); }
 .node .lbl{ fill:var(--_ink); font-weight:var(--_label-weight); }
 .node .lbl.on-solid{ fill:var(--_on-solid); }
 .node .sub{ fill:var(--_ink2); font-weight:400; }
+.node .lbl.on-solid .sub{ fill:var(--_on-solid); fill-opacity:.86; }
 .node .xmark{ stroke:var(--_danger); stroke-width:calc(var(--_fw) * 1.2); stroke-linecap:round; opacity:0; transition:opacity var(--_dur); }
 .node.is-changed .shape{ fill:color-mix(in srgb, var(--_accent) 22%, var(--_bg)); stroke:var(--_accent); stroke-width:calc(var(--_sw) * 1.6); }
 .node.is-changed .cyl-cap, .node.is-changed .xor-cross{ stroke:var(--_accent); }
@@ -1131,7 +1975,7 @@ text{ font-family:var(--_font); }
 .node.is-focus .shape.brace-path{ stroke:var(--_accent); stroke-width:var(--_fw); filter:var(--_focus-fx); }
 .node.s-tag.is-focus .shape{ stroke:var(--_accent); }
 
-.group .frame{ fill:transparent; stroke:var(--_group); stroke-width:var(--_sw); stroke-dasharray:7 5; rx:var(--_radius); transition:stroke var(--_dur), fill var(--_dur); }
+.group .frame{ fill:transparent; stroke:var(--_group); stroke-width:var(--_sw); stroke-dasharray:7 5; stroke-linejoin:round; rx:var(--_radius); transition:stroke var(--_dur), fill var(--_dur); }
 .group.has-kind .frame{ stroke:var(--k); }
 .group.b-solid .frame{ stroke-dasharray:none; }
 .group.b-none .frame{ stroke:none; stroke-dasharray:none; fill:transparent; rx:2px; }
@@ -1140,9 +1984,17 @@ text{ font-family:var(--_font); }
 .group.is-focus .frame{ stroke:var(--_accent); stroke-width:var(--_fw); fill:color-mix(in srgb, var(--_accent) 6%, transparent); }
 .group.is-focus .glbl{ fill:var(--_accent); font-weight:600; }
 
+.L-wave-grid .wave-grid{ stroke:color-mix(in srgb, var(--_ink3) 34%, transparent); stroke-width:1; stroke-dasharray:3 3; pointer-events:none; }
+.L-wave-grid .wave-tick{ fill:var(--_ink3); font-family:var(--dg-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none; }
+
 .wave .wave-stroke{ fill:none; stroke:var(--k); stroke-width:calc(var(--_sw) * 1.25); stroke-linecap:round; stroke-linejoin:round; transition:stroke var(--_dur), stroke-width var(--_dur); }
-.wave .wave-data, .wave .wave-clk{ fill:color-mix(in srgb, var(--k) var(--_fm), var(--_bg)); stroke:var(--k); stroke-width:calc(var(--_sw) * 1.15); stroke-linejoin:round; transition:stroke var(--_dur), fill var(--_dur), stroke-width var(--_dur); }
-.wave .wave-data.is-hi, .wave .wave-clk.is-hi{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 2.2), var(--_bg)); stroke-width:calc(var(--_sw) * 1.45); }
+.wave .wave-stroke.wave-z{ stroke:var(--_ink3); stroke-dasharray:4 3; stroke-width:calc(var(--_sw) * 1.05); }
+.wave .wave-clk{ fill:none; stroke:var(--k); stroke-width:calc(var(--_sw) * 1.25); stroke-linecap:round; stroke-linejoin:round; transition:stroke var(--_dur), stroke-width var(--_dur); }
+.wave .wave-clk.is-hi{ stroke-width:calc(var(--_sw) * 1.5); }
+.wave .wave-edge-arr{ fill:var(--k); stroke:none; pointer-events:none; transition:fill var(--_dur); }
+.wave .wave-hi-fill{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * .58), transparent); stroke:none; pointer-events:none; }
+.wave .wave-data{ fill:color-mix(in srgb, var(--k) var(--_fm), var(--_bg)); stroke:var(--k); stroke-width:calc(var(--_sw) * 1.15); stroke-linejoin:round; transition:stroke var(--_dur), fill var(--_dur), stroke-width var(--_dur); }
+.wave .wave-data.is-hi{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 2.2), var(--_bg)); stroke-width:calc(var(--_sw) * 1.45); }
 .wave .wave-hi{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 1.6), transparent); stroke:none; }
 .wave .wave-x{ fill:color-mix(in srgb, var(--_neutral) 14%, var(--_bg)); stroke:var(--k); stroke-width:calc(var(--_sw) * 1.1); stroke-linejoin:round; }
 .wave .wave-hatch{ fill:none; stroke:color-mix(in srgb, var(--k) 45%, var(--_ink3)); stroke-width:1; }
@@ -1150,6 +2002,7 @@ text{ font-family:var(--_font); }
 .wave .wave-rail-lbl{ fill:var(--_ink); font-weight:var(--_label-weight); }
 .wave .wave-lbl{ fill:var(--_ink); font-weight:600; paint-order:stroke; stroke:var(--_bg); stroke-width:3px; stroke-linejoin:round; }
 .wave.is-focus .wave-stroke, .wave.is-focus .wave-data, .wave.is-focus .wave-clk, .wave.is-focus .wave-x{ stroke:var(--_accent); stroke-width:calc(var(--_fw) * .85); filter:var(--_focus-fx); }
+.wave.is-focus .wave-edge-arr{ fill:var(--_accent); }
 .wave.is-focus .wave-rail-lbl{ fill:var(--_accent); }
 
 .link .wire{ fill:none; stroke:var(--k); stroke-width:var(--_lw); stroke-linecap:round; stroke-linejoin:round; transition:stroke-width var(--_dur), stroke var(--_dur), fill var(--_dur); }
@@ -1175,7 +2028,7 @@ text{ font-family:var(--_font); }
 .link.is-focus .arrow{ filter:var(--_focus-fx); }
 .link.is-focus.is-flow .flow{ stroke-width:calc(var(--_lw) * .8); }
 .link.s-guide.is-focus.is-flow .flow{ stroke-width:calc(var(--_sw) * .9); }
-.link .llbl-bg{ fill:var(--_bg); stroke:none; }
+.link .llbl-bg{ fill:var(--_bg); stroke:color-mix(in srgb, var(--k) 22%, transparent); stroke-width:.8; }
 .llbl, .label{ fill:var(--_ink2); paint-order:stroke; stroke:var(--_bg); stroke-width:4px; stroke-linejoin:round; }
 .label.strong{ fill:var(--_ink); font-weight:600; }
 
@@ -1246,263 +2099,29 @@ text{ font-family:var(--_font); }
 :host([still]) *{ transition:none !important; animation:none !important; }`;
 __exports.PLAYER_STYLES = PLAYER_STYLES;
 };
-__mods["core/geometry.mjs"] = function(__exports, __req) {
-// Pure isomorphic geometry, shape ports/rays, SVG CTM projection, and spline/polyline math.
+__mods["core/shapes.mjs"] = function(__exports, __req) {
+// Schematic shape vertices, perimeter port/ray anchors, self-loops, and waveform bounding boxes.
 // ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
 const { clamp, isFinNum, round1 } = __req("core/model.mjs");
 const { estimateBoldWidth } = __req("core/text.mjs");
+const { effectiveWaveCycleW, WAVE_TICK_BAND_H, waveTotalCycles } = __req("core/wave.mjs");
 
-const f1 = n => +n.toFixed(1);
 const lerpPt = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-
-/* ---------- Box operations ---------- */
-
-function boxCenter(b) {
-  return [b.x + b.w / 2, b.y + b.h / 2];
-}
-
-function boxesOverlap(a, b, margin = 0) {
-  return (
-    a.x - margin < b.x + b.w &&
-    b.x - margin < a.x + a.w &&
-    a.y - margin < b.y + b.h &&
-    b.y - margin < a.y + a.h
-  );
-}
-
-function boxOverlapDims(a, b) {
-  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-  const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-  return { ox, oy };
-}
-
-function interArea(a, b) {
-  const { ox, oy } = boxOverlapDims(a, b);
-  return (ox > 0 && oy > 0) ? ox * oy : 0;
-}
-
-function expandBox(b, pad) {
-  return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
-}
-
-function overflowOutside(inner, outer) {
-  return Math.max(
-    outer.x - inner.x,
-    (inner.x + inner.w) - (outer.x + outer.w),
-    outer.y - inner.y,
-    (inner.y + inner.h) - (outer.y + outer.h)
-  );
-}
-
-/**
- * Conservative overflow distance of `inner` box outside a diamond polygon inscribed in `outer`.
- * Matches audit.mjs diamond polygon edge check.
- */
-function diamondEdgeOverflow(inner, outer) {
-  let over = overflowOutside(inner, outer);
-  if (outer.w > 0 && outer.h > 0) {
-    const cx = outer.x + outer.w / 2;
-    const cy = outer.y + outer.h / 2;
-    const rx = outer.w / 2;
-    const ry = outer.h / 2;
-    const norm = Math.hypot(rx, ry) || 1;
-    const corners = [
-      [inner.x, inner.y],
-      [inner.x + inner.w, inner.y],
-      [inner.x, inner.y + inner.h],
-      [inner.x + inner.w, inner.y + inner.h],
-    ];
-    for (const [px, py] of corners) {
-      const d = (Math.abs(px - cx) * ry + Math.abs(py - cy) * rx - rx * ry) / norm;
-      if (d > over) over = d;
-    }
-  }
-  return over;
-}
-
-/* ---------- Shared SVG CTM BBox projection ---------- */
-
-/**
- * Project a bounding box through a 2D affine SVGMatrix `{ a, b, c, d, e, f }`.
- * Accepts `{ x, y, width, height }` (SVGRect) or `{ x, y, w, h }`.
- */
-function projectBBox(bb, m) {
-  const w = bb.width != null ? bb.width : bb.w;
-  const h = bb.height != null ? bb.height : bb.h;
-  if (
-    !m ||
-    (
-      Math.abs(m.a - 1) < 1e-4 && Math.abs(m.d - 1) < 1e-4 &&
-      Math.abs(m.b) < 1e-4 && Math.abs(m.c) < 1e-4 &&
-      Math.abs(m.e) < 1e-4 && Math.abs(m.f) < 1e-4
-    )
-  ) {
-    return { x: bb.x, y: bb.y, w, h };
-  }
-  const corners = [
-    [bb.x, bb.y],
-    [bb.x + w, bb.y],
-    [bb.x, bb.y + h],
-    [bb.x + w, bb.y + h],
-  ].map(([px, py]) => [m.a * px + m.c * py + m.e, m.b * px + m.d * py + m.f]);
-  const xs = corners.map(c => c[0]);
-  const ys = corners.map(c => c[1]);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
-  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-}
-
-/**
- * Compute an SVG element's axis-aligned bounding box in `svg` viewBox coordinates,
- * accounting for element transforms (e.g. rotated vertical text) via CTM projection.
- */
-function getSvgBBox(svg, svgInv, el) {
-  if (!el) return null;
-  let bb;
-  try { bb = el.getBBox(); } catch { return null; }
-  if (
-    !bb ||
-    !Number.isFinite(bb.x) || !Number.isFinite(bb.y) ||
-    !Number.isFinite(bb.width) || !Number.isFinite(bb.height)
-  ) {
-    return null;
-  }
-  if (bb.width === 0 && bb.height === 0) return null;
-
-  let inv = svgInv;
-  if (!inv && svg && typeof svg.getScreenCTM === 'function') {
-    try {
-      const sc = svg.getScreenCTM();
-      if (sc && typeof sc.inverse === 'function') inv = sc.inverse();
-    } catch { inv = null; }
-  }
-  if (!inv) return { x: bb.x, y: bb.y, w: bb.width, h: bb.height };
-
-  let ctm = null;
-  try { ctm = typeof el.getScreenCTM === 'function' ? el.getScreenCTM() : null; } catch { ctm = null; }
-  if (!ctm) return { x: bb.x, y: bb.y, w: bb.width, h: bb.height };
-
-  const m = inv.multiply(ctm);
-  return projectBBox(bb, m);
-}
-
-/* ---------- Segment / obstacle intersections & border tests ---------- */
-
-/**
- * Exact Liang-Barsky line-segment vs axis-aligned box intersection test.
- */
-function segHitsBox(ax, ay, bx, by, rect, margin = 0) {
-  const rx0 = rect.x - margin;
-  const ry0 = rect.y - margin;
-  const rx1 = rect.x + rect.w + margin;
-  const ry1 = rect.y + rect.h + margin;
-  if (
-    Math.max(ax, bx) < rx0 || Math.min(ax, bx) > rx1 ||
-    Math.max(ay, by) < ry0 || Math.min(ay, by) > ry1
-  ) {
-    return false;
-  }
-  let t0 = 0;
-  let t1 = 1;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const clip = (p, q) => {
-    if (Math.abs(p) < 1e-9) return q >= 0;
-    const t = q / p;
-    if (p < 0) {
-      if (t > t1) return false;
-      if (t > t0) t0 = t;
-    } else {
-      if (t < t0) return false;
-      if (t < t1) t1 = t;
-    }
-    return true;
-  };
-  return (
-    clip(-dx, ax - rx0) &&
-    clip(dx, rx1 - ax) &&
-    clip(-dy, ay - ry0) &&
-    clip(dy, ry1 - ay) &&
-    t0 <= t1
-  );
-}
-
-/**
- * Exact 2D closed line-segment intersection test between [a1, a2] and [b1, b2].
- * Handles proper crossings, touching endpoints, and collinear overlaps.
- */
-function segmentHitsSegment(a1, a2, b1, b2, eps = 1e-9) {
-  const [ax1, ay1] = a1;
-  const [ax2, ay2] = a2;
-  const [bx1, by1] = b1;
-  const [bx2, by2] = b2;
-  if (
-    Math.max(ax1, ax2) + eps < Math.min(bx1, bx2) ||
-    Math.max(bx1, bx2) + eps < Math.min(ax1, ax2) ||
-    Math.max(ay1, ay2) + eps < Math.min(by1, by2) ||
-    Math.max(by1, by2) + eps < Math.min(ay1, ay2)
-  ) {
-    return false;
-  }
-  const cross = (ox, oy, px, py, qx, qy) => (px - ox) * (qy - oy) - (py - oy) * (qx - ox);
-  const d1 = cross(ax1, ay1, ax2, ay2, bx1, by1);
-  const d2 = cross(ax1, ay1, ax2, ay2, bx2, by2);
-  const d3 = cross(bx1, by1, bx2, by2, ax1, ay1);
-  const d4 = cross(bx1, by1, bx2, by2, ax2, ay2);
-  if (
-    ((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) &&
-    ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
-  ) {
-    return true;
-  }
-  const onSeg = (px, py, qx, qy, rx, ry) =>
-    rx >= Math.min(px, qx) - eps && rx <= Math.max(px, qx) + eps &&
-    ry >= Math.min(py, qy) - eps && ry <= Math.max(py, qy) + eps;
-  if (Math.abs(d1) <= eps && onSeg(ax1, ay1, ax2, ay2, bx1, by1)) return true;
-  if (Math.abs(d2) <= eps && onSeg(ax1, ay1, ax2, ay2, bx2, by2)) return true;
-  if (Math.abs(d3) <= eps && onSeg(bx1, by1, bx2, by2, ax1, ay1)) return true;
-  if (Math.abs(d4) <= eps && onSeg(bx1, by1, bx2, by2, ax2, ay2)) return true;
-  return false;
-}
-
-function routeHitsObstacles(pts, obstacles, ignoreIds, margin = 3) {
-  if (!Array.isArray(pts) || pts.length < 2) return false;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    for (const ob of obstacles) {
-      if (ignoreIds && ignoreIds.has(ob.id)) continue;
-      if (segHitsBox(a[0], a[1], b[0], b[1], ob, margin)) return true;
-    }
-  }
-  return false;
-}
-
-function pointOnBoxBorder(pt, box, tol = 3.0) {
-  if (!pt || !box || !isFinNum(box.x) || !isFinNum(box.y)) return true;
-  const [x, y] = pt;
-  const inX = x >= box.x - tol && x <= box.x + box.w + tol;
-  const inY = y >= box.y - tol && y <= box.y + box.h + tol;
-  const onLeft = Math.abs(x - box.x) <= tol && inY;
-  const onRight = Math.abs(x - (box.x + box.w)) <= tol && inY;
-  const onTop = Math.abs(y - box.y) <= tol && inX;
-  const onBottom = Math.abs(y - (box.y + box.h)) <= tol && inX;
-  return onLeft || onRight || onTop || onBottom;
-}
 
 /* ---------- Waveform bounding boxes ---------- */
 
 /**
  * Bounding box of a `type: "wave"` element's waveform track itself.
- * Contract: `(e.x, e.y)` is top-left of the track, `w = sum(seg.w)`, `h = e.h || baseFontSize * 2.2`.
+ * Contract: `(e.x, e.y)` is top-left of the track, `w = sum(seg.w)` (or `cycles * cycleW`),
+ * `h = e.h || baseFontSize * 2.2`.
  */
 function waveTrackBox(e, baseFontSize = 16) {
   if (!e || !isFinNum(e.x) || !isFinNum(e.y)) return null;
   const h = isFinNum(e.h) && e.h > 0 ? e.h : round1(baseFontSize * 2.2);
   let w = 0;
-  if (Array.isArray(e.segments)) {
+  if (typeof e.wave === 'string' && e.wave.length > 0) {
+    w = waveTotalCycles(e) * effectiveWaveCycleW(e, baseFontSize);
+  } else if (Array.isArray(e.segments)) {
     for (const seg of e.segments) {
       if (seg && isFinNum(seg.w) && seg.w > 0) w += seg.w;
     }
@@ -1531,17 +2150,20 @@ function waveLabelBox(e, baseFontSize = 16) {
 }
 
 /**
- * Full bounding box of a `type: "wave"` element (union of track box and optional left-rail label box).
+ * Full bounding box of a `type: "wave"` element (union of track box, optional left-rail label box,
+ * and optional top `.wave-tick` cycle ruler band).
  */
 function waveBox(e, baseFontSize = 16) {
   const track = waveTrackBox(e, baseFontSize);
   if (!track) return null;
   const lbl = waveLabelBox(e, baseFontSize);
-  if (!lbl) return track;
-  const minX = Math.min(track.x, lbl.x);
-  const minY = Math.min(track.y, lbl.y);
-  const maxX = Math.max(track.x + track.w, lbl.x + lbl.w);
-  const maxY = Math.max(track.y + track.h, lbl.y + lbl.h);
+  const showTicks = Boolean(e._showTicks || e.ticks === true || typeof e.ticks === 'string');
+  const tickTopY = showTicks ? track.y - WAVE_TICK_BAND_H : track.y;
+  if (!lbl && !showTicks) return track;
+  const minX = lbl ? Math.min(track.x, lbl.x) : track.x;
+  const minY = lbl ? Math.min(tickTopY, lbl.y) : tickTopY;
+  const maxX = lbl ? Math.max(track.x + track.w, lbl.x + lbl.w) : track.x + track.w;
+  const maxY = lbl ? Math.max(track.y + track.h, lbl.y + lbl.h) : track.y + track.h;
   return { x: round1(minX), y: round1(minY), w: round1(maxX - minX), h: round1(maxY - minY) };
 }
 
@@ -1611,7 +2233,6 @@ function muxPoints(box, opts = {}) {
       [x, y + h],
     ];
   }
-  // default: 'right' (wide left edge = h, narrow right edge = 0.55 * h)
   const ins = h * 0.225;
   return [
     [x, y],
@@ -1645,7 +2266,7 @@ function rayConvexPolygonPoint(cx, cy, dx, dy, verts) {
 
 /**
  * Compute an anchor point on a node/group perimeter for a given side, fraction `at`, and `shape`.
- * Pass `{ clamp: true }` (defaults to [0.08, 0.92]) or `{ clamp: [lo, hi] }` for ELK post-routing,
+ * Pass `{ clamp: true }` (defaults to [0.08, 0.92]) or `{ clamp: [lo, hi] }` for post-routing,
  * and `{ orient: 'right'|'left'|'down'|'up' }` for oriented shapes (`mux`, `hexagon`).
  */
 function shapePortPoint(box, side, at = 0.5, shape = 'box', opts = {}) {
@@ -1764,7 +2385,8 @@ function shapePortPoint(box, side, at = 0.5, shape = 'box', opts = {}) {
 }
 
 function shapeRayPoint(box, toward, shape = 'box', opts = {}) {
-  const [cx, cy] = boxCenter(box);
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
   const dx = toward[0] - cx;
   const dy = toward[1] - cy;
   if (!dx && !dy) return [cx, cy];
@@ -1814,8 +2436,12 @@ function selfLoopPoints(box, A, B, base, shape = 'box', opts = {}) {
   let sB = B.side;
   let atA = A.at;
   let atB = B.at;
-  if (!sA && !sB) { sA = 'right'; sB = 'right'; atA = 0.28; atB = 0.72; }
-  else if (sA && !sB) {
+  if (!sA && !sB) {
+    sA = 'right';
+    sB = 'right';
+    atA = 0.28;
+    atB = 0.72;
+  } else if (sA && !sB) {
     sB = sA;
     if (atA == null) atA = 0.28;
     atB = atA > 0.5 ? Math.max(0.15, atA - 0.36) : Math.min(0.85, atA + 0.36);
@@ -1846,8 +2472,73 @@ function selfLoopPoints(box, A, B, base, shape = 'box', opts = {}) {
   const corner = [na[0] ? p1[0] : p2[0], na[1] ? p1[1] : p2[1]];
   return [pa, p1, corner, p2, pb];
 }
+__exports.waveTrackBox = waveTrackBox;
+__exports.waveLabelBox = waveLabelBox;
+__exports.waveBox = waveBox;
+__exports.hexagonPoints = hexagonPoints;
+__exports.muxPoints = muxPoints;
+__exports.shapePortPoint = shapePortPoint;
+__exports.shapeRayPoint = shapeRayPoint;
+__exports.selfLoopPoints = selfLoopPoints;
+};
+__mods["core/svg-path.mjs"] = function(__exports, __req) {
+// Isomorphic Catmull-Rom splines, rounded orthogonal polylines, cubic-Bezier trimming,
+// and SVG `<path d="...">` lexical parsing & coordinate translation.
+// ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
+const { clamp, isFinNum, round1 } = __req("core/model.mjs");
 
-/* ---------- Centripetal Catmull-Rom splines & SVG paths ---------- */
+const f1 = n => +n.toFixed(1);
+const lerpPt = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+const SVG_PATH_TOKEN_RE = /([MmLlHhVvCcSsQqTtAaZz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/g;
+
+const CMD_ARITY = {
+  M: 2, m: 2, L: 2, l: 2, H: 1, h: 1, V: 1, v: 1,
+  C: 6, c: 6, S: 4, s: 4, Q: 4, q: 4, T: 2, t: 2, A: 7, a: 7, Z: 0, z: 0,
+};
+
+function tokenizeSvgPath(d) {
+  if (typeof d !== 'string' || !d.trim()) return [];
+  const raw = [];
+  SVG_PATH_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = SVG_PATH_TOKEN_RE.exec(d)) !== null) {
+    if (m[1]) raw.push({ cmd: m[1] });
+    else raw.push({ num: Number(m[2]) });
+  }
+  const cmds = [];
+  let i = 0;
+  let curCmd = null;
+  while (i < raw.length) {
+    if (raw[i].cmd) {
+      curCmd = raw[i].cmd;
+      i++;
+      if (curCmd === 'Z' || curCmd === 'z') {
+        cmds.push({ cmd: curCmd, args: [] });
+        curCmd = null;
+        continue;
+      }
+    }
+    if (!curCmd) break;
+    const arity = CMD_ARITY[curCmd];
+    if (!arity || i + arity > raw.length) break;
+    const args = [];
+    let ok = true;
+    for (let k = 0; k < arity; k++) {
+      if (raw[i + k].num === undefined) {
+        ok = false;
+        break;
+      }
+      args.push(raw[i + k].num);
+    }
+    if (!ok) break;
+    cmds.push({ cmd: curCmd, args });
+    i += arity;
+    if (curCmd === 'M') curCmd = 'L';
+    else if (curCmd === 'm') curCmd = 'l';
+  }
+  return cmds;
+}
 
 function evalCubic(s, t) {
   const u = 1 - t;
@@ -1877,7 +2568,7 @@ function beziersToD(segs) {
 }
 
 function cubicArcParam(seg, targetDist, fromEnd) {
-  const N = 16;
+  const N = 32;
   let acc = 0;
   let prev = evalCubic(seg, fromEnd ? 1 : 0);
   for (let i = 1; i <= N; i++) {
@@ -1893,6 +2584,130 @@ function cubicArcParam(seg, targetDist, fromEnd) {
     prev = cur;
   }
   return fromEnd ? 0.55 : 0.45;
+}
+
+function cubicSegLength(seg, steps = 20) {
+  let len = 0;
+  let prev = seg.p0;
+  for (let i = 1; i <= steps; i++) {
+    const cur = evalCubic(seg, i / steps);
+    len += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    prev = cur;
+  }
+  return len;
+}
+
+/**
+ * Parse an SVG path `d` (`M ... C ...` and optional straight `L/H/V` commands)
+ * into an ordered chain of cubic Bezier segments `Array<{ p0, c1, c2, p3 }>`.
+ */
+function parseCubicBezierSegments(d) {
+  if (typeof d !== 'string' || !d.trim()) return [];
+  const cmds = tokenizeSvgPath(d);
+  if (!cmds.length) return [];
+  const segs = [];
+  let cx = 0;
+  let cy = 0;
+  let prevCtrlX = 0;
+  let prevCtrlY = 0;
+  let prevUp = null;
+  for (const { cmd, args } of cmds) {
+    const rel = cmd >= 'a' && cmd <= 'z';
+    const up = cmd.toUpperCase();
+    if (up === 'M') {
+      cx = rel ? cx + args[0] : args[0];
+      cy = rel ? cy + args[1] : args[1];
+    } else if (up === 'C') {
+      const x1 = rel ? cx + args[0] : args[0];
+      const y1 = rel ? cy + args[1] : args[1];
+      const x2 = rel ? cx + args[2] : args[2];
+      const y2 = rel ? cy + args[3] : args[3];
+      const x3 = rel ? cx + args[4] : args[4];
+      const y3 = rel ? cy + args[5] : args[5];
+      segs.push({ p0: [cx, cy], c1: [x1, y1], c2: [x2, y2], p3: [x3, y3] });
+      prevCtrlX = x2;
+      prevCtrlY = y2;
+      cx = x3;
+      cy = y3;
+    } else if (up === 'S') {
+      const x1 = (prevUp === 'C' || prevUp === 'S') ? 2 * cx - prevCtrlX : cx;
+      const y1 = (prevUp === 'C' || prevUp === 'S') ? 2 * cy - prevCtrlY : cy;
+      const x2 = rel ? cx + args[0] : args[0];
+      const y2 = rel ? cy + args[1] : args[1];
+      const x3 = rel ? cx + args[2] : args[2];
+      const y3 = rel ? cy + args[3] : args[3];
+      segs.push({ p0: [cx, cy], c1: [x1, y1], c2: [x2, y2], p3: [x3, y3] });
+      prevCtrlX = x2;
+      prevCtrlY = y2;
+      cx = x3;
+      cy = y3;
+    } else if (up === 'L' || up === 'H' || up === 'V') {
+      const x3 = up === 'V' ? cx : (rel ? cx + args[0] : args[0]);
+      const y3 = up === 'H' ? cy : (up === 'V' ? (rel ? cy + args[0] : args[0]) : (rel ? cy + args[1] : args[1]));
+      const p0 = [cx, cy];
+      const p3 = [x3, y3];
+      if (Math.hypot(x3 - cx, y3 - cy) > 1e-4) {
+        segs.push({ p0, c1: lerpPt(p0, p3, 1 / 3), c2: lerpPt(p0, p3, 2 / 3), p3 });
+      }
+      cx = x3;
+      cy = y3;
+    }
+    prevUp = up;
+  }
+  return segs;
+}
+
+/**
+ * Trim exact arc length `trimStart` and/or `trimEnd` off a cubic-Bezier SVG path `d` (`M ... C ...`)
+ * using De Casteljau `splitCubic` so `.wire` stops cleanly inside arrowheads without piercing tips.
+ */
+function trimBezierPathD(d, trimStart = 0, trimEnd = 0) {
+  if (typeof d !== 'string' || !d.trim()) return '';
+  if (!(trimStart > 0) && !(trimEnd > 0)) return d.trim();
+  const segs = parseCubicBezierSegments(d);
+  if (!segs.length) return d.trim();
+
+  let totalLen = 0;
+  const lens = segs.map(s => {
+    const l = cubicSegLength(s);
+    totalLen += l;
+    return l;
+  });
+  if (!(totalLen > 1)) return d.trim();
+
+  let remStart = Math.min(Math.max(0, trimStart), totalLen * 0.42);
+  let remEnd = Math.min(Math.max(0, trimEnd), totalLen * 0.42);
+
+  while (remStart > 0 && segs.length > 0) {
+    const l0 = lens[0];
+    if (segs.length > 1 && remStart >= l0 - 0.25) {
+      remStart -= l0;
+      segs.shift();
+      lens.shift();
+    } else {
+      const t = clamp(cubicArcParam(segs[0], remStart, false), 0, segs.length === 1 ? 0.45 : 0.96);
+      segs[0] = splitCubic(segs[0], t)[1];
+      lens[0] = cubicSegLength(segs[0]);
+      remStart = 0;
+    }
+  }
+
+  while (remEnd > 0 && segs.length > 0) {
+    const last = segs.length - 1;
+    const lLast = lens[last];
+    if (segs.length > 1 && remEnd >= lLast - 0.25) {
+      remEnd -= lLast;
+      segs.pop();
+      lens.pop();
+    } else {
+      const t = clamp(cubicArcParam(segs[last], remEnd, true), segs.length === 1 ? 0.55 : 0.04, 1);
+      segs[last] = splitCubic(segs[last], t)[0];
+      lens[last] = cubicSegLength(segs[last]);
+      remEnd = 0;
+    }
+  }
+
+  return segs.length ? beziersToD(segs) : d.trim();
 }
 
 function curveBeziers(pts) {
@@ -1952,24 +2767,68 @@ function sampleCurvePts(pts, perSeg = 12) {
   return out;
 }
 
-function pathD(pts, curve) {
+function roundedOrthoD(pts, maxRadius = 6) {
+  const n = pts.length;
+  if (n === 0) return '';
+  if (n < 3 || !(maxRadius > 0)) {
+    return 'M' + pts.map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L');
+  }
+  const cmds = [`M${f1(pts[0][0])} ${f1(pts[0][1])}`];
+  for (let i = 1; i < n - 1; i++) {
+    const prev = pts[i - 1];
+    const cur = pts[i];
+    const next = pts[i + 1];
+    const dx1 = cur[0] - prev[0];
+    const dy1 = cur[1] - prev[1];
+    const dx2 = next[0] - cur[0];
+    const dy2 = next[1] - cur[1];
+    const len1 = Math.hypot(dx1, dy1);
+    const len2 = Math.hypot(dx2, dy2);
+    const isOrthoTurn =
+      (Math.abs(dx1) <= 1.2 && Math.abs(dy2) <= 1.2 && Math.abs(dy1) > 10 && Math.abs(dx2) > 10) ||
+      (Math.abs(dy1) <= 1.2 && Math.abs(dx2) <= 1.2 && Math.abs(dx1) > 10 && Math.abs(dy2) > 10);
+    if (isOrthoTurn && len1 > 10 && len2 > 10) {
+      const r = Math.min(maxRadius, len1 * 0.35, len2 * 0.35);
+      if (r >= 1.5) {
+        const u1x = dx1 / len1;
+        const u1y = dy1 / len1;
+        const u2x = dx2 / len2;
+        const u2y = dy2 / len2;
+        const pIn = [cur[0] - u1x * r, cur[1] - u1y * r];
+        const pOut = [cur[0] + u2x * r, cur[1] + u2y * r];
+        cmds.push(`L${f1(pIn[0])} ${f1(pIn[1])} Q${f1(cur[0])} ${f1(cur[1])} ${f1(pOut[0])} ${f1(pOut[1])}`);
+        continue;
+      }
+    }
+    cmds.push(`L${f1(cur[0])} ${f1(cur[1])}`);
+  }
+  cmds.push(`L${f1(pts[n - 1][0])} ${f1(pts[n - 1][1])}`);
+  return cmds.join(' ');
+}
+
+function pathD(pts, curve, cornerRadius = 0) {
   if (!Array.isArray(pts) || pts.length === 0) return '';
   if (!curve || pts.length < 3) {
-    return 'M' + pts.map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L');
+    return cornerRadius > 0 ? roundedOrthoD(pts, cornerRadius) : 'M' + pts.map(p => f1(p[0]) + ' ' + f1(p[1])).join(' L');
   }
   return beziersToD(curveBeziers(pts));
 }
 
-function trimPathD(pts, curve, trimStart, trimEnd) {
-  if (!(trimStart > 0) && !(trimEnd > 0)) return pathD(pts, curve);
+function trimPathD(pts, curve, trimStart, trimEnd, cornerRadius = 0) {
+  if (!(trimStart > 0) && !(trimEnd > 0)) return pathD(pts, curve, cornerRadius);
   if (!curve || pts.length < 3) {
     let arrPts = pts.map(p => [p[0], p[1]]);
     const trimFront = (list, dist) => {
       let rem = dist;
       while (list.length > 2 && rem > 0) {
         const L = Math.hypot(list[1][0] - list[0][0], list[1][1] - list[0][1]);
-        if (rem >= L - 0.5) { rem -= L; list.shift(); }
-        else { list[0] = lerpPt(list[0], list[1], rem / L); rem = 0; }
+        if (rem >= L - 0.5) {
+          rem -= L;
+          list.shift();
+        } else {
+          list[0] = lerpPt(list[0], list[1], rem / L);
+          rem = 0;
+        }
       }
       if (list.length === 2 && rem > 0) {
         const L = Math.hypot(list[1][0] - list[0][0], list[1][1] - list[0][1]);
@@ -1979,7 +2838,7 @@ function trimPathD(pts, curve, trimStart, trimEnd) {
     };
     if (trimStart > 0) arrPts = trimFront(arrPts, trimStart);
     if (trimEnd > 0) arrPts = trimFront(arrPts.reverse(), trimEnd).reverse();
-    return pathD(arrPts, false);
+    return pathD(arrPts, false, cornerRadius);
   }
   const segs = curveBeziers(pts);
   if (trimStart > 0) {
@@ -1994,6 +2853,509 @@ function trimPathD(pts, curve, trimStart, trimEnd) {
   return beziersToD(segs);
 }
 
+/**
+ * Translate all absolute coordinates in an SVG `d` path string by `(dx, dy)`.
+ */
+function translateSvgPath(d, dx, dy) {
+  if (typeof d !== 'string' || !d.trim()) return d;
+  if ((!dx && !dy) || (!isFinNum(dx) && !isFinNum(dy))) return d;
+  const cmds = tokenizeSvgPath(d);
+  if (!cmds.length) return d;
+  const out = [];
+  let isFirst = true;
+  for (const { cmd, args } of cmds) {
+    if (cmd === 'Z' || cmd === 'z') {
+      out.push('Z');
+      isFirst = false;
+      continue;
+    }
+    const a = [...args];
+    if (cmd === 'M' || cmd === 'L' || cmd === 'T') {
+      a[0] = round1(a[0] + dx);
+      a[1] = round1(a[1] + dy);
+    } else if (cmd === 'm' && isFirst) {
+      a[0] = round1(a[0] + dx);
+      a[1] = round1(a[1] + dy);
+    } else if (cmd === 'H') {
+      a[0] = round1(a[0] + dx);
+    } else if (cmd === 'V') {
+      a[0] = round1(a[0] + dy);
+    } else if (cmd === 'C') {
+      a[0] = round1(a[0] + dx); a[1] = round1(a[1] + dy);
+      a[2] = round1(a[2] + dx); a[3] = round1(a[3] + dy);
+      a[4] = round1(a[4] + dx); a[5] = round1(a[5] + dy);
+    } else if (cmd === 'S' || cmd === 'Q') {
+      a[0] = round1(a[0] + dx); a[1] = round1(a[1] + dy);
+      a[2] = round1(a[2] + dx); a[3] = round1(a[3] + dy);
+    } else if (cmd === 'A') {
+      a[0] = round1(a[0]);
+      a[1] = round1(a[1]);
+      a[5] = round1(a[5] + dx);
+      a[6] = round1(a[6] + dy);
+    }
+    out.push(`${cmd}${a.join(' ')}`);
+    isFirst = false;
+  }
+  return out.join(' ');
+}
+
+function shiftSvgPathD(d, dx, dy) {
+  return translateSvgPath(d, dx, dy);
+}
+
+/**
+ * Parse an SVG `d` path string into an array of sampled polylines `Array<Array<[number, number]>>`.
+ * Exact on M/L/H/V/Z segments and subdivides C/Q/A curves for accurate geometry/audit checks.
+ */
+function parseSvgPathPolylines(d, curveSamples = 8) {
+  const cmds = tokenizeSvgPath(d);
+  if (!cmds.length) return [];
+  const polys = [];
+  let cur = null;
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  let prevCtrlX = 0;
+  let prevCtrlY = 0;
+  let prevCmd = '';
+
+  const ensureSub = () => {
+    if (!cur) {
+      cur = [[cx, cy]];
+      polys.push(cur);
+    }
+  };
+
+  for (const { cmd, args } of cmds) {
+    const rel = cmd === cmd.toLowerCase() && cmd !== 'Z' && cmd !== 'z';
+    const up = cmd.toUpperCase();
+    if (up === 'M') {
+      cx = rel ? cx + args[0] : args[0];
+      cy = rel ? cy + args[1] : args[1];
+      sx = cx;
+      sy = cy;
+      cur = [[cx, cy]];
+      polys.push(cur);
+    } else if (up === 'L') {
+      ensureSub();
+      cx = rel ? cx + args[0] : args[0];
+      cy = rel ? cy + args[1] : args[1];
+      cur.push([cx, cy]);
+    } else if (up === 'H') {
+      ensureSub();
+      cx = rel ? cx + args[0] : args[0];
+      cur.push([cx, cy]);
+    } else if (up === 'V') {
+      ensureSub();
+      cy = rel ? cy + args[0] : args[0];
+      cur.push([cx, cy]);
+    } else if (up === 'C') {
+      ensureSub();
+      const x1 = rel ? cx + args[0] : args[0];
+      const y1 = rel ? cy + args[1] : args[1];
+      const x2 = rel ? cx + args[2] : args[2];
+      const y2 = rel ? cy + args[3] : args[3];
+      const x3 = rel ? cx + args[4] : args[4];
+      const y3 = rel ? cy + args[5] : args[5];
+      const p0 = [cx, cy];
+      const seg = { p0, c1: [x1, y1], c2: [x2, y2], p3: [x3, y3] };
+      for (let k = 1; k <= curveSamples; k++) {
+        cur.push(evalCubic(seg, k / curveSamples));
+      }
+      prevCtrlX = x2;
+      prevCtrlY = y2;
+      cx = x3;
+      cy = y3;
+    } else if (up === 'S') {
+      ensureSub();
+      const x1 = (prevCmd === 'C' || prevCmd === 'S') ? 2 * cx - prevCtrlX : cx;
+      const y1 = (prevCmd === 'C' || prevCmd === 'S') ? 2 * cy - prevCtrlY : cy;
+      const x2 = rel ? cx + args[0] : args[0];
+      const y2 = rel ? cy + args[1] : args[1];
+      const x3 = rel ? cx + args[2] : args[2];
+      const y3 = rel ? cy + args[3] : args[3];
+      const seg = { p0: [cx, cy], c1: [x1, y1], c2: [x2, y2], p3: [x3, y3] };
+      for (let k = 1; k <= curveSamples; k++) {
+        cur.push(evalCubic(seg, k / curveSamples));
+      }
+      prevCtrlX = x2;
+      prevCtrlY = y2;
+      cx = x3;
+      cy = y3;
+    } else if (up === 'Q') {
+      ensureSub();
+      const qx = rel ? cx + args[0] : args[0];
+      const qy = rel ? cy + args[1] : args[1];
+      const x3 = rel ? cx + args[2] : args[2];
+      const y3 = rel ? cy + args[3] : args[3];
+      const p0x = cx;
+      const p0y = cy;
+      for (let k = 1; k <= curveSamples; k++) {
+        const t = k / curveSamples;
+        const u = 1 - t;
+        cur.push([
+          u * u * p0x + 2 * u * t * qx + t * t * x3,
+          u * u * p0y + 2 * u * t * qy + t * t * y3,
+        ]);
+      }
+      prevCtrlX = qx;
+      prevCtrlY = qy;
+      cx = x3;
+      cy = y3;
+    } else if (up === 'T') {
+      ensureSub();
+      const qx = (prevCmd === 'Q' || prevCmd === 'T') ? 2 * cx - prevCtrlX : cx;
+      const qy = (prevCmd === 'Q' || prevCmd === 'T') ? 2 * cy - prevCtrlY : cy;
+      const x3 = rel ? cx + args[0] : args[0];
+      const y3 = rel ? cy + args[1] : args[1];
+      const p0x = cx;
+      const p0y = cy;
+      for (let k = 1; k <= curveSamples; k++) {
+        const t = k / curveSamples;
+        const u = 1 - t;
+        cur.push([
+          u * u * p0x + 2 * u * t * qx + t * t * x3,
+          u * u * p0y + 2 * u * t * qy + t * t * y3,
+        ]);
+      }
+      prevCtrlX = qx;
+      prevCtrlY = qy;
+      cx = x3;
+      cy = y3;
+    } else if (up === 'A') {
+      ensureSub();
+      const ex = rel ? cx + args[5] : args[5];
+      const ey = rel ? cy + args[6] : args[6];
+      const rx = Math.abs(args[0]);
+      const ry = Math.abs(args[1]);
+      const sweep = args[4] ? 1 : 0;
+      if (rx > 1e-4 && ry > 1e-4 && (Math.hypot(ex - cx, ey - cy) > 1e-4)) {
+        const dx = ex - cx;
+        const dy = ey - cy;
+        if (Math.abs(Math.abs(dx) - rx) < 1.5 && Math.abs(Math.abs(dy) - ry) < 1.5) {
+          const c1 = [cx, ey];
+          const c2 = [ex, cy];
+          const cross1 = (cx - c1[0]) * (ey - c1[1]) - (cy - c1[1]) * (ex - c1[0]);
+          const center = ((cross1 > 0 ? 1 : 0) === sweep) ? c1 : c2;
+          const a0 = Math.atan2(cy - center[1], cx - center[0]);
+          let da = Math.atan2(ey - center[1], ex - center[0]) - a0;
+          if (sweep && da < 0) da += Math.PI * 2;
+          if (!sweep && da > 0) da -= Math.PI * 2;
+          const steps = Math.max(3, Math.min(8, curveSamples));
+          for (let k = 1; k <= steps; k++) {
+            const ang = a0 + da * (k / steps);
+            cur.push([center[0] + rx * Math.cos(ang), center[1] + ry * Math.sin(ang)]);
+          }
+        } else {
+          cur.push([ex, ey]);
+        }
+      } else {
+        cur.push([ex, ey]);
+      }
+      cx = ex;
+      cy = ey;
+    } else if (up === 'Z') {
+      if (cur && cur.length > 0) {
+        if (Math.hypot(cx - sx, cy - sy) > 1e-4) cur.push([sx, sy]);
+        cx = sx;
+        cy = sy;
+      }
+    }
+    prevCmd = up;
+  }
+  return polys.filter(p => p.length >= 2);
+}
+__exports.parseCubicBezierSegments = parseCubicBezierSegments;
+__exports.trimBezierPathD = trimBezierPathD;
+__exports.curveBeziers = curveBeziers;
+__exports.sampleCurvePts = sampleCurvePts;
+__exports.pathD = pathD;
+__exports.trimPathD = trimPathD;
+__exports.translateSvgPath = translateSvgPath;
+__exports.shiftSvgPathD = shiftSvgPathD;
+__exports.parseSvgPathPolylines = parseSvgPathPolylines;
+};
+__mods["core/geometry.mjs"] = function(__exports, __req) {
+// Pure isomorphic 2D box, CTM projection, segment/polygon intersection, and polyline math.
+// Re-exports schematic shape & SVG path helpers for backward compatibility.
+// ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
+const { clamp, isFinNum, round1 } = __req("core/model.mjs");
+
+const __re_0 = __req("core/shapes.mjs");
+__exports.waveTrackBox = __re_0.waveTrackBox;
+__exports.waveLabelBox = __re_0.waveLabelBox;
+__exports.waveBox = __re_0.waveBox;
+__exports.hexagonPoints = __re_0.hexagonPoints;
+__exports.muxPoints = __re_0.muxPoints;
+__exports.shapePortPoint = __re_0.shapePortPoint;
+__exports.shapeRayPoint = __re_0.shapeRayPoint;
+__exports.selfLoopPoints = __re_0.selfLoopPoints;
+
+const __re_1 = __req("core/svg-path.mjs");
+__exports.parseCubicBezierSegments = __re_1.parseCubicBezierSegments;
+__exports.trimBezierPathD = __re_1.trimBezierPathD;
+__exports.curveBeziers = __re_1.curveBeziers;
+__exports.sampleCurvePts = __re_1.sampleCurvePts;
+__exports.pathD = __re_1.pathD;
+__exports.trimPathD = __re_1.trimPathD;
+__exports.translateSvgPath = __re_1.translateSvgPath;
+__exports.shiftSvgPathD = __re_1.shiftSvgPathD;
+__exports.parseSvgPathPolylines = __re_1.parseSvgPathPolylines;
+
+/* ---------- Box operations ---------- */
+
+function boxCenter(b) {
+  return [b.x + b.w / 2, b.y + b.h / 2];
+}
+
+function boxesOverlap(a, b, margin = 0) {
+  return (
+    a.x - margin < b.x + b.w &&
+    b.x - margin < a.x + a.w &&
+    a.y - margin < b.y + b.h &&
+    b.y - margin < a.y + a.h
+  );
+}
+
+function boxOverlapDims(a, b) {
+  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return { ox, oy };
+}
+
+function interArea(a, b) {
+  const { ox, oy } = boxOverlapDims(a, b);
+  return (ox > 0 && oy > 0) ? ox * oy : 0;
+}
+
+function expandBox(b, pad) {
+  return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+}
+
+function overflowOutside(inner, outer) {
+  return Math.max(
+    outer.x - inner.x,
+    (inner.x + inner.w) - (outer.x + outer.w),
+    outer.y - inner.y,
+    (inner.y + inner.h) - (outer.y + outer.h)
+  );
+}
+
+/**
+ * Conservative overflow distance of `inner` box outside a diamond polygon inscribed in `outer`.
+ */
+function diamondEdgeOverflow(inner, outer) {
+  let over = overflowOutside(inner, outer);
+  if (outer.w > 0 && outer.h > 0) {
+    const cx = outer.x + outer.w / 2;
+    const cy = outer.y + outer.h / 2;
+    const rx = outer.w / 2;
+    const ry = outer.h / 2;
+    const norm = Math.hypot(rx, ry) || 1;
+    const corners = [
+      [inner.x, inner.y],
+      [inner.x + inner.w, inner.y],
+      [inner.x, inner.y + inner.h],
+      [inner.x + inner.w, inner.y + inner.h],
+    ];
+    for (const [px, py] of corners) {
+      const d = (Math.abs(px - cx) * ry + Math.abs(py - cy) * rx - rx * ry) / norm;
+      if (d > over) over = d;
+    }
+  }
+  return over;
+}
+
+/* ---------- Shared SVG CTM BBox projection ---------- */
+
+/**
+ * Project a bounding box through a 2D affine SVGMatrix `{ a, b, c, d, e, f }`.
+ * Accepts `{ x, y, width, height }` (SVGRect) or `{ x, y, w, h }`.
+ */
+function projectBBox(bb, m) {
+  const w = bb.width != null ? bb.width : bb.w;
+  const h = bb.height != null ? bb.height : bb.h;
+  if (
+    !m ||
+    (
+      Math.abs(m.a - 1) < 1e-4 && Math.abs(m.d - 1) < 1e-4 &&
+      Math.abs(m.b) < 1e-4 && Math.abs(m.c) < 1e-4 &&
+      Math.abs(m.e) < 1e-4 && Math.abs(m.f) < 1e-4
+    )
+  ) {
+    return { x: bb.x, y: bb.y, w, h };
+  }
+  const corners = [
+    [bb.x, bb.y],
+    [bb.x + w, bb.y],
+    [bb.x, bb.y + h],
+    [bb.x + w, bb.y + h],
+  ].map(([px, py]) => [m.a * px + m.c * py + m.e, m.b * px + m.d * py + m.f]);
+  const xs = corners.map(c => c[0]);
+  const ys = corners.map(c => c[1]);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+/**
+ * Compute an SVG element's axis-aligned bounding box in `svg` viewBox coordinates,
+ * accounting for element transforms (e.g. rotated vertical text) via CTM projection.
+ */
+function getSvgBBox(svg, svgInv, el) {
+  if (!el) return null;
+  let bb;
+  try { bb = el.getBBox(); } catch { return null; }
+  if (
+    !bb ||
+    !Number.isFinite(bb.x) || !Number.isFinite(bb.y) ||
+    !Number.isFinite(bb.width) || !Number.isFinite(bb.height)
+  ) {
+    return null;
+  }
+  if (bb.width === 0 && bb.height === 0) return null;
+
+  let inv = svgInv;
+  if (!inv && svg && typeof svg.getScreenCTM === 'function') {
+    try {
+      const sc = svg.getScreenCTM();
+      if (sc && typeof sc.inverse === 'function') inv = sc.inverse();
+    } catch { inv = null; }
+  }
+  if (!inv) return { x: bb.x, y: bb.y, w: bb.width, h: bb.height };
+
+  let ctm = null;
+  try { ctm = typeof el.getScreenCTM === 'function' ? el.getScreenCTM() : null; } catch { ctm = null; }
+  if (!ctm) return { x: bb.x, y: bb.y, w: bb.width, h: bb.height };
+
+  const m = inv.multiply(ctm);
+  return projectBBox(bb, m);
+}
+
+/* ---------- Segment / polygon / obstacle tests ---------- */
+
+/**
+ * Exact Liang-Barsky line-segment vs axis-aligned box intersection test.
+ */
+function segHitsBox(ax, ay, bx, by, rect, margin = 0) {
+  const rx0 = rect.x - margin;
+  const ry0 = rect.y - margin;
+  const rx1 = rect.x + rect.w + margin;
+  const ry1 = rect.y + rect.h + margin;
+  if (
+    Math.max(ax, bx) < rx0 || Math.min(ax, bx) > rx1 ||
+    Math.max(ay, by) < ry0 || Math.min(ay, by) > ry1
+  ) {
+    return false;
+  }
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const clip = (p, q) => {
+    if (Math.abs(p) < 1e-9) return q >= 0;
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      if (t > t0) t0 = t;
+    } else {
+      if (t < t0) return false;
+      if (t < t1) t1 = t;
+    }
+    return true;
+  };
+  return (
+    clip(-dx, ax - rx0) &&
+    clip(dx, rx1 - ax) &&
+    clip(-dy, ay - ry0) &&
+    clip(dy, ry1 - ay) &&
+    t0 <= t1
+  );
+}
+
+/**
+ * Exact 2D closed line-segment intersection test between [a1, a2] and [b1, b2].
+ */
+function segmentHitsSegment(a1, a2, b1, b2, eps = 1e-9) {
+  const [ax1, ay1] = a1;
+  const [ax2, ay2] = a2;
+  const [bx1, by1] = b1;
+  const [bx2, by2] = b2;
+  if (
+    Math.max(ax1, ax2) + eps < Math.min(bx1, bx2) ||
+    Math.max(bx1, bx2) + eps < Math.min(ax1, ax2) ||
+    Math.max(ay1, ay2) + eps < Math.min(by1, by2) ||
+    Math.max(by1, by2) + eps < Math.min(ay1, ay2)
+  ) {
+    return false;
+  }
+  const cross = (ox, oy, px, py, qx, qy) => (px - ox) * (qy - oy) - (py - oy) * (qx - ox);
+  const d1 = cross(ax1, ay1, ax2, ay2, bx1, by1);
+  const d2 = cross(ax1, ay1, ax2, ay2, bx2, by2);
+  const d3 = cross(bx1, by1, bx2, by2, ax1, ay1);
+  const d4 = cross(bx1, by1, bx2, by2, ax2, ay2);
+  if (
+    ((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) &&
+    ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))
+  ) {
+    return true;
+  }
+  const onSeg = (px, py, qx, qy, rx, ry) =>
+    rx >= Math.min(px, qx) - eps && rx <= Math.max(px, qx) + eps &&
+    ry >= Math.min(py, qy) - eps && ry <= Math.max(py, qy) + eps;
+  if (Math.abs(d1) <= eps && onSeg(ax1, ay1, ax2, ay2, bx1, by1)) return true;
+  if (Math.abs(d2) <= eps && onSeg(ax1, ay1, ax2, ay2, bx2, by2)) return true;
+  if (Math.abs(d3) <= eps && onSeg(bx1, by1, bx2, by2, ax1, ay1)) return true;
+  if (Math.abs(d4) <= eps && onSeg(bx1, by1, bx2, by2, ax2, ay2)) return true;
+  return false;
+}
+
+/**
+ * Even-odd ray-casting point-in-polygon test for closed or open vertex ring `poly`.
+ */
+function pointInPolygon(px, py, poly) {
+  if (!Array.isArray(poly) || poly.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function routeHitsObstacles(pts, obstacles, ignoreIds, margin = 3) {
+  if (!Array.isArray(pts) || pts.length < 2) return false;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    for (const ob of obstacles) {
+      if (ignoreIds && ignoreIds.has(ob.id)) continue;
+      if (segHitsBox(a[0], a[1], b[0], b[1], ob, margin)) return true;
+    }
+  }
+  return false;
+}
+
+function pointOnBoxBorder(pt, box, tol = 3.0) {
+  if (!pt || !box || !isFinNum(box.x) || !isFinNum(box.y)) return true;
+  const [x, y] = pt;
+  const inX = x >= box.x - tol && x <= box.x + box.w + tol;
+  const inY = y >= box.y - tol && y <= box.y + box.h + tol;
+  const onLeft = Math.abs(x - box.x) <= tol && inY;
+  const onRight = Math.abs(x - (box.x + box.w)) <= tol && inY;
+  const onTop = Math.abs(y - box.y) <= tol && inX;
+  const onBottom = Math.abs(y - (box.y + box.h)) <= tol && inX;
+  return onLeft || onRight || onTop || onBottom;
+}
+
+/* ---------- Polyline operations, metrics & distance helpers ---------- */
+
 function offsetPts(pts, off) {
   const n = pts.length;
   const out = [];
@@ -2003,7 +3365,7 @@ function offsetPts(pts, off) {
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const L = Math.hypot(dx, dy) || 1;
-    out.push([pts[i][0] - dy / L * off, pts[i][1] + dx / L * off]);
+    out.push([pts[i][0] - (dy / L) * off, pts[i][1] + (dx / L) * off]);
   }
   return out;
 }
@@ -2023,8 +3385,6 @@ function dedupePoints(pts, { minDist = 0.05, round = false } = {}) {
   }
   return out;
 }
-
-/* ---------- Polyline metrics & distance helpers ---------- */
 
 function polylineLength(pts) {
   let total = 0;
@@ -2119,20 +3479,9 @@ __exports.projectBBox = projectBBox;
 __exports.getSvgBBox = getSvgBBox;
 __exports.segHitsBox = segHitsBox;
 __exports.segmentHitsSegment = segmentHitsSegment;
+__exports.pointInPolygon = pointInPolygon;
 __exports.routeHitsObstacles = routeHitsObstacles;
 __exports.pointOnBoxBorder = pointOnBoxBorder;
-__exports.waveTrackBox = waveTrackBox;
-__exports.waveLabelBox = waveLabelBox;
-__exports.waveBox = waveBox;
-__exports.hexagonPoints = hexagonPoints;
-__exports.muxPoints = muxPoints;
-__exports.shapePortPoint = shapePortPoint;
-__exports.shapeRayPoint = shapeRayPoint;
-__exports.selfLoopPoints = selfLoopPoints;
-__exports.curveBeziers = curveBeziers;
-__exports.sampleCurvePts = sampleCurvePts;
-__exports.pathD = pathD;
-__exports.trimPathD = trimPathD;
 __exports.offsetPts = offsetPts;
 __exports.dedupePoints = dedupePoints;
 __exports.polylineLength = polylineLength;
@@ -2232,7 +3581,7 @@ function ptsAttr(pts) {
 
 function buildBracePath(box, orient) {
   const { x, y, w, h } = box;
-  const dir = orient || (h >= w ? 'right' : 'bottom');
+  const dir = orient || (h >= w ? 'right' : 'down');
   if (dir === 'right' || dir === 'left') {
     const xm = x + w * 0.5;
     const armX = dir === 'right' ? x : x + w;
@@ -2251,8 +3600,9 @@ function buildBracePath(box, orient) {
     ].join(' ');
   }
   const ym = y + h * 0.5;
-  const armY = dir === 'bottom' ? y : y + h;
-  const tipY = dir === 'bottom' ? y + h : y;
+  const isDown = dir === 'down' || dir === 'bottom';
+  const armY = isDown ? y : y + h;
+  const tipY = isDown ? y + h : y;
   const cx = x + w * 0.5;
   const r = Math.min(h * 0.55, w * 0.22);
   const d1 = r * 0.3;
@@ -2463,11 +3813,394 @@ __exports.drawShapePrimitive = drawShapePrimitive;
 __exports.buildBlockArrowD = buildBlockArrowD;
 };
 __mods["player/svg-wave.mjs"] = function(__exports, __req) {
-// Declarative protocol timing waveform track renderer (<g class="el wave">).
+// Declarative protocol timing waveform track & cycle-grid renderer
+// (<g class="L-wave-grid"> + <g class="el wave">).
+// Supports both WaveDrom compact character strings (`wave` + `data` + `period` + `phase` + `ticks`)
+// and legacy `segments` arrays with 100% backward compatibility.
+
 const { arr, clamp, isFinNum, round1 } = __req("core/model.mjs");
 const { estimateTextWidth } = __req("core/text.mjs");
 const { waveLabelBox, waveTrackBox } = __req("core/geometry.mjs");
+const { effectiveWaveCycleW, formatWaveTickLabel, parseWaveTokens, shouldShowWaveTicks, waveDataSlotVar, waveTotalCycles } = __req("core/wave.mjs");
 const { kindVar, ptsAttr, svgEl, writeRichSpanContent, writeSvgLines } = __req("player/svg-primitives.mjs");
+
+/**
+ * Render background vertical sampling grid lines (`.wave-grid`) and top cycle rulers (`.wave-tick`)
+ * across co-aligned bands of `wave` tracks in `layers.waveGrid` (behind `.wave` strokes & envelopes).
+ */
+function drawWaveBandsGrid(ctx, waves) {
+  const { layers, base } = ctx;
+  const hostLayer = layers.waveGrid || layers.groups;
+  if (!hostLayer || !Array.isArray(waves) || !waves.length) return;
+  let gridGroup = null;
+  const ensureGridGroup = () => {
+    if (!gridGroup) gridGroup = svgEl('g', { class: 'L-wave-grid' }, hostLayer);
+    return gridGroup;
+  };
+
+  // Group co-aligned wave tracks sharing the same t=0 X origin
+  const bands = [];
+  for (const wv of waves) {
+    if (!wv || wv.hidden) continue;
+    const tb = wv._box || waveTrackBox(wv, base);
+    if (!tb || !(tb.w > 0)) continue;
+    const found = bands.find(b => Math.abs(b.x - tb.x) <= 2);
+    if (found) {
+      found.items.push({ wv, tb });
+    } else {
+      bands.push({ x: tb.x, items: [{ wv, tb }] });
+    }
+  }
+
+  for (const band of bands) {
+    band.items.sort((a, b) => a.tb.y - b.tb.y);
+    const orderedWaves = band.items.map(it => it.wv);
+    const topItem = band.items[0];
+    const botItem = band.items[band.items.length - 1];
+    const topWave = topItem.wv;
+
+    const hasWaveStr = orderedWaves.some(w => typeof w.wave === 'string' && w.wave.length > 0);
+    const hasClkSeg = orderedWaves.some(w => Array.isArray(w.segments) && w.segments.some(s => s && s.type === 'clk'));
+    const showTicks = Boolean(topWave._showTicks || shouldShowWaveTicks(topWave, orderedWaves.length));
+    const showGrid = topWave.ticks !== false && (hasWaveStr || hasClkSeg || showTicks);
+    if (!showGrid && !showTicks) continue;
+
+    const cw = effectiveWaveCycleW(topWave, base);
+    if (!(cw > 4)) continue;
+
+    let maxCycles = 0;
+    for (const it of band.items) {
+      const c = waveTotalCycles(it.wv);
+      if (c > maxCycles) maxCycles = c;
+    }
+    const intCycles = Math.max(1, Math.round(maxCycles));
+    const x0 = topItem.tb.x;
+    const maxRightX = Math.max(...band.items.map(it => it.tb.x + it.tb.w));
+
+    if (showGrid) {
+      const yGridTop = round1(topItem.tb.y - 3);
+      const yGridBot = round1(botItem.tb.y + botItem.tb.h + 3);
+      for (let c = 0; c <= intCycles; c++) {
+        const gx = round1(x0 + c * cw);
+        if (gx > maxRightX + 2) break;
+        svgEl('line', {
+          class: 'wave-grid',
+          x1: gx,
+          y1: yGridTop,
+          x2: gx,
+          y2: yGridBot,
+        }, ensureGridGroup());
+      }
+    }
+
+    if (showTicks) {
+      const tickSize = round1(clamp(base * 0.72, 10, 12.5));
+      const ty = round1(topItem.tb.y - 7);
+      for (let c = 0; c < intCycles; c++) {
+        const tx = round1(x0 + (c + 0.5) * cw);
+        if (tx > maxRightX + cw * 0.45) break;
+        const t = svgEl('text', {
+          class: 'wave-tick',
+          x: tx,
+          y: ty,
+          'font-size': tickSize,
+          'text-anchor': 'middle',
+        }, ensureGridGroup());
+        t.textContent = formatWaveTickLabel(topWave, c);
+      }
+    }
+  }
+}
+
+function appendHatchLines(g, lx0, lx1, yTop, yBot, innerH) {
+  if (!(lx1 > lx0 + 2)) return;
+  const pitch = Math.max(6, Math.round(innerH * 0.42));
+  const dxSpan = innerH * 0.48;
+  const hCmds = [];
+  for (let sx = lx0 - dxSpan; sx < lx1; sx += pitch) {
+    const ax = sx;
+    const bx = sx + dxSpan;
+    const u0 = Math.max(0, (lx0 - ax) / dxSpan);
+    const u1 = Math.min(1, (lx1 - ax) / dxSpan);
+    if (u1 > u0 + 0.02) {
+      const px0 = ax + (bx - ax) * u0;
+      const py0 = yBot + (yTop - yBot) * u0;
+      const px1 = ax + (bx - ax) * u1;
+      const py1 = yBot + (yTop - yBot) * u1;
+      hCmds.push(`M${round1(px0)} ${round1(py0)} L${round1(px1)} ${round1(py1)}`);
+    }
+  }
+  if (hCmds.length) svgEl('path', { class: 'wave-hatch', d: hCmds.join(' ') }, g);
+}
+
+function appendClockSquareWave(g, {
+  x0,
+  pulses,
+  cw,
+  yTop,
+  yBot,
+  yMid,
+  innerH,
+  posedge = true,
+  arrowEdge = false,
+  highlight = false,
+}) {
+  const hiFillCmds = [];
+  const clkCmds = [];
+  const arrCmds = [];
+  const aw = clamp(innerH * 0.14, 2.2, 3.3);
+  const ah = clamp(innerH * 0.19, 2.8, 4.2);
+
+  for (let i = 0; i < pulses; i++) {
+    const cx0 = x0 + i * cw;
+    const cx1 = cx0 + cw;
+    const cm = cx0 + cw * 0.5;
+
+    if (posedge) {
+      hiFillCmds.push(
+        `M${round1(cx0)} ${round1(yBot)} L${round1(cx0)} ${round1(yTop)} L${round1(cm)} ${round1(yTop)} L${round1(cm)} ${round1(yBot)} Z`
+      );
+      if (i === 0) {
+        clkCmds.push(`M${round1(cx0)} ${round1(yBot)}`);
+      }
+      clkCmds.push(
+        `L${round1(cx0)} ${round1(yTop)} L${round1(cm)} ${round1(yTop)} L${round1(cm)} ${round1(yBot)} L${round1(cx1)} ${round1(yBot)}`
+      );
+      if (arrowEdge) {
+        arrCmds.push(
+          `M${round1(cx0)} ${round1(yMid - ah)} L${round1(cx0 - aw)} ${round1(yMid + ah * 0.72)} L${round1(cx0 + aw)} ${round1(yMid + ah * 0.72)} Z`
+        );
+      }
+    } else {
+      hiFillCmds.push(
+        `M${round1(cm)} ${round1(yBot)} L${round1(cm)} ${round1(yTop)} L${round1(cx1)} ${round1(yTop)} L${round1(cx1)} ${round1(yBot)} Z`
+      );
+      if (i === 0) {
+        clkCmds.push(`M${round1(cx0)} ${round1(yTop)}`);
+      }
+      clkCmds.push(
+        `L${round1(cx0)} ${round1(yBot)} L${round1(cm)} ${round1(yBot)} L${round1(cm)} ${round1(yTop)} L${round1(cx1)} ${round1(yTop)}`
+      );
+      if (arrowEdge) {
+        arrCmds.push(
+          `M${round1(cx0)} ${round1(yMid + ah)} L${round1(cx0 - aw)} ${round1(yMid - ah * 0.72)} L${round1(cx0 + aw)} ${round1(yMid - ah * 0.72)} Z`
+        );
+      }
+    }
+  }
+
+  if (hiFillCmds.length) {
+    svgEl('path', { class: 'wave-hi-fill', d: hiFillCmds.join(' ') }, g);
+  }
+  svgEl('path', {
+    class: 'wave-clk' + (highlight ? ' is-hi' : ''),
+    d: clkCmds.join(' '),
+  }, g);
+  if (arrCmds.length) {
+    svgEl('path', { class: 'wave-edge-arr', d: arrCmds.join(' ') }, g);
+  }
+}
+
+function appendGapBreak(g, mx, sw, yTop, yBot, innerH) {
+  const sGap = Math.min(sw * 0.16, 3.8);
+  const amp = Math.min(sw * 0.12, 2.8);
+  const y0 = yTop - 2.5;
+  const y1 = yBot + 2.5;
+  const ym = (y0 + y1) / 2;
+  const waveBreak = cx =>
+    `M${round1(cx)} ${round1(y0)} Q${round1(cx + amp)} ${round1((y0 + ym) / 2)} ${round1(cx)} ${round1(ym)} Q${round1(cx - amp)} ${round1((ym + y1) / 2)} ${round1(cx)} ${round1(y1)}`;
+  svgEl('path', {
+    class: 'wave-gap',
+    d: `${waveBreak(mx - sGap)} ${waveBreak(mx + sGap)}`,
+  }, g);
+}
+
+/**
+ * Render WaveDrom compact string (`e.wave`) into `<g class="el wave">` with slew-matched
+ * single-bit & multi-bit transitions, breathing high-fills, and slot-colored data beats.
+ */
+function renderWaveDromStringTrack(g, e, { x, yTop, yBot, yMid, innerH, base, queueSegLabel }) {
+  const cw = effectiveWaveCycleW(e, base);
+  const tokens = parseWaveTokens(e.wave, arr(e.data), e.period, e.phase);
+  if (!tokens.length) return;
+
+  const halfSlew = clamp(cw * 0.045, 2.2, 3.8);
+  const isSingleBit = tok => tok && (tok.kind === 'level' || tok.kind === 'z');
+  const singleBitY = tok => {
+    if (!tok) return null;
+    if (tok.kind === 'level') return tok.level === 'high' ? yTop : yBot;
+    if (tok.kind === 'z') return yMid;
+    return null;
+  };
+
+  let strokeCmds = [];
+  const flushStroke = () => {
+    if (!strokeCmds.length) return;
+    svgEl('path', { class: 'wave-stroke', d: strokeCmds.join(' ') }, g);
+    strokeCmds = [];
+  };
+
+  const hiFillCmds = [];
+  const edgeArrCmds = [];
+  const zCmds = [];
+  const aw = clamp(innerH * 0.14, 2.2, 3.2);
+  const ah = clamp(innerH * 0.18, 2.6, 4.0);
+
+  // First pass for background high-level fills so `.wave-hi-fill` always renders behind `.wave-stroke`
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.kind !== 'level' || tok.level !== 'high') continue;
+    const x0 = x + tok.t0 * cw;
+    const x1 = x + tok.t1 * cw;
+    const prev = i > 0 ? tokens[i - 1] : null;
+    const next = i < tokens.length - 1 ? tokens[i + 1] : null;
+    const prevFromLow = prev && prev.kind === 'level' && prev.level === 'low';
+    const nextToLow = next && next.kind === 'level' && next.level === 'low';
+    const prevSlew = isSingleBit(prev) && singleBitY(prev) !== yTop;
+    const nextSlew = isSingleBit(next) && singleBitY(next) !== yTop;
+    const topL = prevSlew ? x0 + halfSlew : x0;
+    const botL = prevFromLow ? x0 - halfSlew : topL;
+    const topR = nextSlew ? x1 - halfSlew : x1;
+    const botR = nextToLow ? x1 + halfSlew : topR;
+    if (topR > topL) {
+      hiFillCmds.push(
+        `M${round1(botL)} ${round1(yBot)} L${round1(topL)} ${round1(yTop)} L${round1(topR)} ${round1(yTop)} L${round1(botR)} ${round1(yBot)} Z`
+      );
+    }
+  }
+  if (hiFillCmds.length) {
+    svgEl('path', { class: 'wave-hi-fill', d: hiFillCmds.join(' ') }, g);
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const x0 = x + tok.t0 * cw;
+    const x1 = x + tok.t1 * cw;
+    const sw = Math.max(1, x1 - x0);
+    const prev = i > 0 ? tokens[i - 1] : null;
+    const next = i < tokens.length - 1 ? tokens[i + 1] : null;
+
+    if (tok.kind === 'clk') {
+      flushStroke();
+      appendClockSquareWave(g, {
+        x0,
+        pulses: tok.pulses,
+        cw: cw * tok.period,
+        yTop,
+        yBot,
+        yMid,
+        innerH,
+        posedge: tok.posedge,
+        arrowEdge: tok.arrowEdge,
+        highlight: false,
+      });
+    } else if (tok.kind === 'level' || tok.kind === 'z') {
+      const sy = singleBitY(tok);
+      const prevY = isSingleBit(prev) ? singleBitY(prev) : null;
+      const nextY = isSingleBit(next) ? singleBitY(next) : null;
+      const hasStartSlew = prevY != null && Math.abs(prevY - sy) > 0.5;
+      const hasEndSlew = nextY != null && Math.abs(nextY - sy) > 0.5;
+
+      const flatStart = hasStartSlew ? Math.min(x1, x0 + halfSlew) : x0;
+      const flatEnd = hasEndSlew ? Math.max(flatStart, x1 - halfSlew) : x1;
+
+      if (tok.kind === 'z') {
+        if (hasStartSlew) {
+          strokeCmds.push(`L${round1(flatStart)} ${round1(sy)}`);
+        }
+        flushStroke();
+        zCmds.push(`M${round1(flatStart)} ${round1(sy)} L${round1(flatEnd)} ${round1(sy)}`);
+        if (hasEndSlew) {
+          strokeCmds.push(`M${round1(flatEnd)} ${round1(sy)}`);
+        }
+      } else {
+        if (!strokeCmds.length) {
+          if (hasStartSlew) {
+            strokeCmds.push(`M${round1(x0 - halfSlew)} ${round1(prevY)} L${round1(flatStart)} ${round1(sy)}`);
+          } else if (prev && (prev.kind === 'data' || prev.kind === 'x')) {
+            strokeCmds.push(`M${round1(x0)} ${round1(yMid)} L${round1(Math.min(x1, x0 + halfSlew))} ${round1(sy)}`);
+          } else {
+            strokeCmds.push(`M${round1(flatStart)} ${round1(sy)}`);
+          }
+        } else if (hasStartSlew) {
+          strokeCmds.push(`L${round1(flatStart)} ${round1(sy)}`);
+        }
+
+        const endTargetX = (next && (next.kind === 'data' || next.kind === 'x'))
+          ? Math.max(flatStart, x1 - halfSlew)
+          : flatEnd;
+        strokeCmds.push(`L${round1(endTargetX)} ${round1(sy)}`);
+        if (next && (next.kind === 'data' || next.kind === 'x')) {
+          strokeCmds.push(`L${round1(x1)} ${round1(yMid)}`);
+        }
+
+        if (tok.arrowEdge && hasStartSlew) {
+          const isRise = sy < prevY;
+          edgeArrCmds.push(
+            isRise
+              ? `M${round1(x0)} ${round1(yMid - ah)} L${round1(x0 - aw)} ${round1(yMid + ah * 0.72)} L${round1(x0 + aw)} ${round1(yMid + ah * 0.72)} Z`
+              : `M${round1(x0)} ${round1(yMid + ah)} L${round1(x0 - aw)} ${round1(yMid - ah * 0.72)} L${round1(x0 + aw)} ${round1(yMid - ah * 0.72)} Z`
+          );
+        }
+      }
+    } else if (tok.kind === 'data') {
+      flushStroke();
+      const taper = Math.min(sw * 0.22, halfSlew * 1.45, 6);
+      const poly = [
+        [x0, yMid],
+        [x0 + taper, yTop],
+        [x1 - taper, yTop],
+        [x1, yMid],
+        [x1 - taper, yBot],
+        [x0 + taper, yBot],
+      ];
+      const polyEl = svgEl('polygon', {
+        class: 'wave-data',
+        points: ptsAttr(poly),
+      }, g);
+      const slotVar = waveDataSlotVar(tok.slotCode);
+      if (slotVar) {
+        polyEl.style.setProperty('--k', slotVar);
+      }
+      if (tok.label) {
+        queueSegLabel(tok.label, (x0 + x1) / 2, yMid);
+      }
+    } else if (tok.kind === 'x') {
+      flushStroke();
+      const taper = Math.min(sw * 0.22, halfSlew * 1.45, 6);
+      const poly = [
+        [x0, yMid],
+        [x0 + taper, yTop],
+        [x1 - taper, yTop],
+        [x1, yMid],
+        [x1 - taper, yBot],
+        [x0 + taper, yBot],
+      ];
+      svgEl('polygon', { class: 'wave-x', points: ptsAttr(poly) }, g);
+      appendHatchLines(g, x0 + taper, x1 - taper, yTop, yBot, innerH);
+    } else if (tok.kind === 'gap') {
+      flushStroke();
+      const mx = (x0 + x1) / 2;
+      const prevY = isSingleBit(prev) ? singleBitY(prev) : null;
+      const nextY = isSingleBit(next) ? singleBitY(next) : null;
+      if (prevY != null) {
+        svgEl('path', { class: 'wave-stroke', d: `M${round1(x0)} ${round1(prevY)} L${round1(mx - 4)} ${round1(prevY)}` }, g);
+      }
+      if (nextY != null) {
+        svgEl('path', { class: 'wave-stroke', d: `M${round1(mx + 4)} ${round1(nextY)} L${round1(x1)} ${round1(nextY)}` }, g);
+      }
+      appendGapBreak(g, mx, sw, yTop, yBot, innerH);
+    }
+  }
+
+  flushStroke();
+  if (zCmds.length) {
+    svgEl('path', { class: 'wave-stroke wave-z', d: zCmds.join(' ') }, g);
+  }
+  if (edgeArrCmds.length) {
+    svgEl('path', { class: 'wave-edge-arr', d: edgeArrCmds.join(' ') }, g);
+  }
+}
 
 function drawWave(ctx, e) {
   const { layers, kinds, base, gMap } = ctx;
@@ -2508,29 +4241,12 @@ function drawWave(ctx, e) {
     waveLbls.push({ el: t, fallback: waveLabelBox(e, base) });
   }
 
-  const padY = Math.max(2, h * 0.12);
+  const padY = Math.max(2, h * 0.14);
   const yTop = y + padY;
   const yBot = y + h - padY;
   const yMid = y + h / 2;
   const innerH = Math.max(4, yBot - yTop);
-  const segLabelSize = Math.min(railSize * 0.92, innerH * 0.62);
-
-  const levelToY = (lv, fallbackY) => {
-    if (lv === 'high') return yTop;
-    if (lv === 'low') return yBot;
-    if (lv === 'mid') return yMid;
-    if (isFinNum(lv)) return yBot - clamp(lv, 0, 1) * (yBot - yTop);
-    return fallbackY;
-  };
-
-  let cx = x;
-  let prevSingleY = null;
-  let strokeCmds = [];
-  const flushStroke = () => {
-    if (!strokeCmds.length) return;
-    svgEl('path', { class: 'wave-stroke', d: strokeCmds.join(' ') }, g);
-    strokeCmds = [];
-  };
+  const segLabelSize = Math.min(railSize * 0.92, innerH * 0.64);
 
   const pendingLabels = [];
   const queueSegLabel = (label, lx, ly) => {
@@ -2538,152 +4254,151 @@ function drawWave(ctx, e) {
     pendingLabels.push({ label, lx, ly });
   };
 
-  for (const seg of arr(e.segments)) {
-    if (!seg || !isFinNum(seg.w) || !(seg.w > 0)) continue;
-    const sw = seg.w;
-    const x0 = cx;
-    const x1 = cx + sw;
-    const st = seg.type || 'mid';
+  if (typeof e.wave === 'string' && e.wave.length > 0) {
+    renderWaveDromStringTrack(g, e, { x, yTop, yBot, yMid, innerH, base, queueSegLabel });
+  } else {
+    const levelToY = (lv, fallbackY) => {
+      if (lv === 'high') return yTop;
+      if (lv === 'low') return yBot;
+      if (lv === 'mid') return yMid;
+      if (isFinNum(lv)) return yBot - clamp(lv, 0, 1) * (yBot - yTop);
+      return fallbackY;
+    };
 
-    if (st === 'high' || st === 'low' || st === 'mid') {
-      const sy = st === 'high' ? yTop : st === 'low' ? yBot : yMid;
-      if (seg.highlight) {
-        svgEl('rect', {
-          class: 'wave-hi',
-          x: round1(x0),
-          y: round1(yTop),
-          width: round1(sw),
-          height: round1(innerH),
-        }, g);
-      }
-      if (prevSingleY == null) {
-        strokeCmds.push(`M${round1(x0)} ${round1(sy)} L${round1(x1)} ${round1(sy)}`);
-      } else {
-        if (Math.abs(prevSingleY - sy) > 0.5) {
-          strokeCmds.push(`L${round1(x0)} ${round1(sy)}`);
+    let cx = x;
+    let prevSingleY = null;
+    let strokeCmds = [];
+    const flushStroke = () => {
+      if (!strokeCmds.length) return;
+      svgEl('path', { class: 'wave-stroke', d: strokeCmds.join(' ') }, g);
+      strokeCmds = [];
+    };
+
+    for (const seg of arr(e.segments)) {
+      if (!seg || !isFinNum(seg.w) || !(seg.w > 0)) continue;
+      const sw = seg.w;
+      const x0 = cx;
+      const x1 = cx + sw;
+      const st = seg.type || 'mid';
+
+      if (st === 'high' || st === 'low' || st === 'mid') {
+        const sy = st === 'high' ? yTop : st === 'low' ? yBot : yMid;
+        if (seg.highlight) {
+          svgEl('rect', {
+            class: 'wave-hi',
+            x: round1(x0),
+            y: round1(yTop),
+            width: round1(sw),
+            height: round1(innerH),
+          }, g);
+        } else if (st === 'high') {
+          svgEl('rect', {
+            class: 'wave-hi-fill',
+            x: round1(x0),
+            y: round1(yTop),
+            width: round1(sw),
+            height: round1(innerH),
+          }, g);
         }
-        strokeCmds.push(`L${round1(x1)} ${round1(sy)}`);
-      }
-      prevSingleY = sy;
-      if (seg.label) {
-        const ly = st === 'high' ? yMid + innerH * 0.08 : st === 'low' ? yMid - innerH * 0.08 : yTop + innerH * 0.25;
-        queueSegLabel(seg.label, x0 + sw / 2, ly);
-      }
-    } else if (st === 'ramp') {
-      const yFrom = levelToY(seg.from, prevSingleY != null ? prevSingleY : yMid);
-      const yTo = levelToY(seg.to, yMid);
-      if (seg.highlight) {
-        svgEl('rect', {
-          class: 'wave-hi',
-          x: round1(x0),
-          y: round1(yTop),
-          width: round1(sw),
-          height: round1(innerH),
-        }, g);
-      }
-      if (prevSingleY == null) {
-        strokeCmds.push(`M${round1(x0)} ${round1(yFrom)} L${round1(x1)} ${round1(yTo)}`);
-      } else {
-        if (Math.abs(prevSingleY - yFrom) > 0.5) {
-          strokeCmds.push(`L${round1(x0)} ${round1(yFrom)}`);
-        }
-        strokeCmds.push(`L${round1(x1)} ${round1(yTo)}`);
-      }
-      prevSingleY = yTo;
-      if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
-    } else if (st === 'data') {
-      flushStroke();
-      const taper = Math.min(sw * 0.24, innerH * 0.35, 10);
-      const poly = [
-        [x0, yMid],
-        [x0 + taper, yTop],
-        [x1 - taper, yTop],
-        [x1, yMid],
-        [x1 - taper, yBot],
-        [x0 + taper, yBot],
-      ];
-      svgEl('polygon', {
-        class: 'wave-data' + (seg.highlight ? ' is-hi' : ''),
-        points: ptsAttr(poly),
-      }, g);
-      if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
-      prevSingleY = null;
-    } else if (st === 'clk') {
-      flushStroke();
-      const count = isFinNum(seg.cycles) && seg.cycles > 0
-        ? Math.max(1, Math.round(seg.cycles))
-        : Math.max(1, Math.round(sw / (h * 0.85)));
-      const cw = sw / count;
-      const cmds = [];
-      for (let i = 0; i < count; i++) {
-        const cx0 = x0 + i * cw;
-        const cx1 = cx0 + cw;
-        const t = Math.min(cw * 0.28, innerH * 0.35);
-        if (cw <= innerH * 0.7) {
-          const cm = (cx0 + cx1) / 2;
-          cmds.push(`M${round1(cx0)} ${round1(yMid)} L${round1(cm)} ${round1(yTop)} L${round1(cx1)} ${round1(yMid)} L${round1(cm)} ${round1(yBot)} Z`);
+        const slew = Math.min(3.2, sw * 0.14);
+        if (prevSingleY == null) {
+          strokeCmds.push(`M${round1(x0)} ${round1(sy)} L${round1(x1)} ${round1(sy)}`);
         } else {
-          cmds.push(`M${round1(cx0)} ${round1(yMid)} L${round1(cx0 + t)} ${round1(yTop)} L${round1(cx1 - t)} ${round1(yTop)} L${round1(cx1)} ${round1(yMid)} L${round1(cx1 - t)} ${round1(yBot)} L${round1(cx0 + t)} ${round1(yBot)} Z`);
-        }
-      }
-      svgEl('path', {
-        class: 'wave-clk' + (seg.highlight ? ' is-hi' : ''),
-        d: cmds.join(' '),
-      }, g);
-      if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
-      prevSingleY = null;
-    } else if (st === 'x') {
-      flushStroke();
-      const taper = Math.min(sw * 0.24, innerH * 0.35, 10);
-      const poly = [
-        [x0, yMid],
-        [x0 + taper, yTop],
-        [x1 - taper, yTop],
-        [x1, yMid],
-        [x1 - taper, yBot],
-        [x0 + taper, yBot],
-      ];
-      svgEl('polygon', { class: 'wave-x', points: ptsAttr(poly) }, g);
-      const lx0 = x0 + taper;
-      const lx1 = x1 - taper;
-      if (lx1 > lx0 + 2) {
-        const pitch = Math.max(6, Math.round(innerH * 0.42));
-        const dxSpan = innerH * 0.48;
-        const hCmds = [];
-        for (let sx = lx0 - dxSpan; sx < lx1; sx += pitch) {
-          const ax = sx;
-          const bx = sx + dxSpan;
-          const t0 = Math.max(0, (lx0 - ax) / dxSpan);
-          const t1 = Math.min(1, (lx1 - ax) / dxSpan);
-          if (t1 > t0 + 0.02) {
-            const px0 = ax + (bx - ax) * t0;
-            const py0 = yBot + (yTop - yBot) * t0;
-            const px1 = ax + (bx - ax) * t1;
-            const py1 = yBot + (yTop - yBot) * t1;
-            hCmds.push(`M${round1(px0)} ${round1(py0)} L${round1(px1)} ${round1(py1)}`);
+          if (Math.abs(prevSingleY - sy) > 0.5) {
+            strokeCmds.push(`L${round1(x0 + slew)} ${round1(sy)}`);
           }
+          strokeCmds.push(`L${round1(x1)} ${round1(sy)}`);
         }
-        if (hCmds.length) svgEl('path', { class: 'wave-hatch', d: hCmds.join(' ') }, g);
+        prevSingleY = sy;
+        if (seg.label) {
+          const ly = st === 'high' ? yMid + innerH * 0.08 : st === 'low' ? yMid - innerH * 0.08 : yTop + innerH * 0.25;
+          queueSegLabel(seg.label, x0 + sw / 2, ly);
+        }
+      } else if (st === 'ramp') {
+        const yFrom = levelToY(seg.from, prevSingleY != null ? prevSingleY : yMid);
+        const yTo = levelToY(seg.to, yMid);
+        if (seg.highlight) {
+          svgEl('rect', {
+            class: 'wave-hi',
+            x: round1(x0),
+            y: round1(yTop),
+            width: round1(sw),
+            height: round1(innerH),
+          }, g);
+        }
+        if (prevSingleY == null) {
+          strokeCmds.push(`M${round1(x0)} ${round1(yFrom)} L${round1(x1)} ${round1(yTo)}`);
+        } else {
+          if (Math.abs(prevSingleY - yFrom) > 0.5) {
+            strokeCmds.push(`L${round1(x0)} ${round1(yFrom)}`);
+          }
+          strokeCmds.push(`L${round1(x1)} ${round1(yTo)}`);
+        }
+        prevSingleY = yTo;
+        if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
+      } else if (st === 'data') {
+        flushStroke();
+        const taper = Math.min(sw * 0.22, innerH * 0.34, 7);
+        const poly = [
+          [x0, yMid],
+          [x0 + taper, yTop],
+          [x1 - taper, yTop],
+          [x1, yMid],
+          [x1 - taper, yBot],
+          [x0 + taper, yBot],
+        ];
+        svgEl('polygon', {
+          class: 'wave-data' + (seg.highlight ? ' is-hi' : ''),
+          points: ptsAttr(poly),
+        }, g);
+        if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
+        prevSingleY = null;
+      } else if (st === 'clk') {
+        flushStroke();
+        const count = isFinNum(seg.cycles) && seg.cycles > 0
+          ? Math.max(1, Math.round(seg.cycles))
+          : Math.max(1, Math.round(sw / (h * 0.85)));
+        appendClockSquareWave(g, {
+          x0,
+          pulses: count,
+          cw: sw / count,
+          yTop,
+          yBot,
+          yMid,
+          innerH,
+          posedge: true,
+          arrowEdge: false,
+          highlight: Boolean(seg.highlight),
+        });
+        if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
+        prevSingleY = null;
+      } else if (st === 'x') {
+        flushStroke();
+        const taper = Math.min(sw * 0.22, innerH * 0.34, 7);
+        const poly = [
+          [x0, yMid],
+          [x0 + taper, yTop],
+          [x1 - taper, yTop],
+          [x1, yMid],
+          [x1 - taper, yBot],
+          [x0 + taper, yBot],
+        ];
+        svgEl('polygon', { class: 'wave-x', points: ptsAttr(poly) }, g);
+        appendHatchLines(g, x0 + taper, x1 - taper, yTop, yBot, innerH);
+        if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
+        prevSingleY = null;
+      } else if (st === 'gap') {
+        flushStroke();
+        const mx = x0 + sw / 2;
+        appendGapBreak(g, mx, sw, yTop, yBot, innerH);
+        if (seg.label) queueSegLabel(seg.label, mx, yMid);
+        prevSingleY = null;
       }
-      if (seg.label) queueSegLabel(seg.label, x0 + sw / 2, yMid);
-      prevSingleY = null;
-    } else if (st === 'gap') {
-      flushStroke();
-      const mx = x0 + sw / 2;
-      const sGap = Math.min(sw * 0.16, 4.5);
-      const tilt = Math.min(sw * 0.14, innerH * 0.22, 5);
-      const dGap = [
-        `M${round1(mx - sGap - tilt)} ${round1(yBot + 2)} L${round1(mx - sGap + tilt)} ${round1(yTop - 2)}`,
-        `M${round1(mx + sGap - tilt)} ${round1(yBot + 2)} L${round1(mx + sGap + tilt)} ${round1(yTop - 2)}`,
-      ].join(' ');
-      svgEl('path', { class: 'wave-gap', d: dGap }, g);
-      if (seg.label) queueSegLabel(seg.label, mx, yMid);
-      prevSingleY = null;
-    }
 
-    cx = x1;
+      cx = x1;
+    }
+    flushStroke();
   }
-  flushStroke();
 
   for (const pl of pendingLabels) {
     const t = svgEl('text', {
@@ -2707,15 +4422,17 @@ function drawWave(ctx, e) {
   e._waveLbls = waveLbls;
   gMap[e.id] = g;
 }
+__exports.drawWaveBandsGrid = drawWaveBandsGrid;
 __exports.drawWave = drawWave;
 };
 __mods["player/svg-renderer.mjs"] = function(__exports, __req) {
 // Static SVG rendering, fallback geometry resolution, group memberships, and tooltips.
 const { arr, clamp, isFinNum, parseEndpoint, round1 } = __req("core/model.mjs");
 const { estimateTextWidth, groupLabelBox, stripRichMarkers } = __req("core/text.mjs");
-const { boxCenter, dedupePoints, offsetPts, pathD, polylinePointAndNormal, sampleCurvePts, selfLoopPoints, shapePortPoint, shapeRayPoint, trimPathD, waveBox, waveTrackBox } = __req("core/geometry.mjs");
+const { boxCenter, dedupePoints, offsetPts, parseSvgPathPolylines, pathD, pointAtArcDist, polylineLength, polylinePointAndNormal, sampleCurvePts, selfLoopPoints, shapePortPoint, shapeRayPoint, trimBezierPathD, trimPathD, waveBox, waveTrackBox } = __req("core/geometry.mjs");
 const { SVG_NS, svgEl, kindVar, writeRichSpanContent, writeSvgLines, buildCylinderGeom, drawShapePrimitive, buildBlockArrowD } = __req("player/svg-primitives.mjs");
-const { drawWave } = __req("player/svg-wave.mjs");
+const { buildWaveTimingLinkGeometry, computeUniformCycleWidth, shouldShowWaveTicks } = __req("core/wave.mjs");
+const { drawWave, drawWaveBandsGrid } = __req("player/svg-wave.mjs");
 
 
 
@@ -2726,11 +4443,36 @@ function resolveFallbackGeometry(data, idx) {
     isFinNum(data.canvas.h) && data.canvas.h > 0;
   const estBase = data.fontSize || (hasCanvas ? Math.round(data.canvas.w / 68) : 16);
 
+  // Pre-compute uniform `cycleW` & top `_showTicks` across co-aligned `wave` bands
+  const rawWaves = data.elements.filter(e => e && e.type === 'wave');
+  const waveBands = [];
+  for (const wv of rawWaves) {
+    const wx = isFinNum(wv.x) ? wv.x : 0;
+    const band = waveBands.find(b => Math.abs((isFinNum(b[0].x) ? b[0].x : 0) - wx) <= 2);
+    if (band) band.push(wv);
+    else waveBands.push([wv]);
+  }
+  for (const band of waveBands) {
+    band.sort((a, b) => (isFinNum(a.y) ? a.y : 0) - (isFinNum(b.y) ? b.y : 0));
+    if (band.some(w => typeof w.wave === 'string' && w.wave.length > 0)) {
+      const uCw = computeUniformCycleWidth(band, estBase);
+      for (const w of band) {
+        if (typeof w.wave === 'string' && w.wave.length > 0 && !(isFinNum(w.cycleW) && w.cycleW > 0)) {
+          w.cycleW = uCw;
+        }
+      }
+    }
+    if (band.length > 0 && band[0]._showTicks == null) {
+      band[0]._showTicks = shouldShowWaveTicks(band[0], band.length);
+    }
+  }
+
   for (const e of data.elements) {
     if (e.type === 'node') {
       const sh = e.shape || 'box';
-      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (e.orient === 'top' || e.orient === 'bottom' ? 64 : 18) : (e.vertical ? 44 : 120);
-      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (e.orient === 'top' || e.orient === 'bottom' ? 18 : 64) : (e.vertical ? 140 : 48);
+      const isHorizBrace = e.orient === 'up' || e.orient === 'down' || e.orient === 'top' || e.orient === 'bottom';
+      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 64 : 18) : (e.vertical ? 44 : 120);
+      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 18 : 64) : (e.vertical ? 140 : 48);
       e._box = {
         x: isFinNum(e.x) ? e.x : 0,
         y: isFinNum(e.y) ? e.y : 0,
@@ -2860,10 +4602,13 @@ function resolveFallbackGeometry(data, idx) {
       addBox(e._fullBox || e._box);
     } else if (e.type === 'group') {
       addBox(e._box);
-      if (e.label && e._box && /-outside$/.test(e.labelPos || '')) {
+      if (e.label && e._box && (Array.isArray(e.labelPos) || /-outside$/.test(e.labelPos || ''))) {
         addBox(groupLabelBox({ ...e, ...e._box }, estBase));
       }
     } else if (e.type === 'link') {
+      if (typeof e.path === 'string' && e.path.trim()) {
+        parseSvgPathPolylines(e.path.trim(), 10).forEach(pl => pl.forEach(addPt));
+      }
       if (Array.isArray(e.route)) {
         (e.curve ? sampleCurvePts(e.route, 10) : e.route).forEach(addPt);
       }
@@ -2933,10 +4678,36 @@ function drawNode(ctx, e) {
     const cy = y + h / 2;
     const rx = w / 2;
     const ry = h / 2;
-    svgEl('path', {
-      class: 'xor-cross',
-      d: `M${round1(cx - rx)} ${round1(cy)} L${round1(cx + rx)} ${round1(cy)} M${round1(cx)} ${round1(cy - ry)} L${round1(cx)} ${round1(cy + ry)}`,
-    }, g);
+    const hasInnerLbl = (e.label != null && String(e.label).trim() !== '') || (e.sub != null && String(e.sub).trim() !== '');
+    if (!hasInnerLbl) {
+      svgEl('path', {
+        class: 'xor-cross',
+        d: `M${round1(cx - rx)} ${round1(cy)} L${round1(cx + rx)} ${round1(cy)} M${round1(cx)} ${round1(cy - ry)} L${round1(cx)} ${round1(cy + ry)}`,
+      }, g);
+    } else {
+      const sz = e.size || base;
+      const lines = String(e.label || '').split('\n');
+      const subLines = e.sub != null && String(e.sub) !== '' ? String(e.sub).split('\n') : [];
+      const tw = Math.max(
+        ...lines.map(l => estimateTextWidth(l, sz)),
+        ...(subLines.length ? subLines.map(l => estimateTextWidth(l, sz * 0.72)) : [0])
+      );
+      const th = lines.length * sz * 1.15 + (subLines.length ? subLines.length * sz * 0.88 : 0);
+      const gx = e.vertical ? th / 2 + 5 : tw / 2 + 6;
+      const gy = e.vertical ? tw / 2 + 6 : th / 2 + 5;
+      const cmds = [];
+      if (rx - gx >= 3) {
+        cmds.push(`M${round1(cx - rx)} ${round1(cy)} L${round1(cx - gx)} ${round1(cy)}`);
+        cmds.push(`M${round1(cx + gx)} ${round1(cy)} L${round1(cx + rx)} ${round1(cy)}`);
+      }
+      if (ry - gy >= 3) {
+        cmds.push(`M${round1(cx)} ${round1(cy - ry)} L${round1(cx)} ${round1(cy - gy)}`);
+        cmds.push(`M${round1(cx)} ${round1(cy + gy)} L${round1(cx)} ${round1(cy + ry)}`);
+      }
+      if (cmds.length) {
+        svgEl('path', { class: 'xor-cross', d: cmds.join(' ') }, g);
+      }
+    }
   } else if (sh === 'chip') {
     const ins = e.inset != null ? e.inset : Math.min(w, h) * 0.17;
     svgEl('rect', { class: 'solid', x: round1(x + ins), y: round1(y + ins), width: round1(w - 2 * ins), height: round1(h - 2 * ins) }, g);
@@ -2954,12 +4725,12 @@ function drawNode(ctx, e) {
   const lp = e.labelPos || 'center';
   const size = e.size || base;
   if (sh === 'brace') {
-    const dir = e.orient || (h >= w ? 'right' : 'bottom');
-    const lines = e.label != null && String(e.label) !== '' ? String(e.label).split('\n') : [];
+    const dir = e.orient || (h >= w ? 'right' : 'down');
+    const lines = e.label != null && String(e.label).trim() !== '' ? String(e.label).split('\n') : [];
     const blockH = lines.length ? lines.length * size + Math.max(0, lines.length - 1) * size * 0.22 : size;
     if (dir === 'right') { tx = x + w + 8; ty = y + h / 2; anchor = 'start'; }
     else if (dir === 'left') { tx = x - 8; ty = y + h / 2; anchor = 'end'; }
-    else if (dir === 'bottom') { tx = x + w / 2; ty = y + h + 6 + blockH / 2; anchor = 'middle'; }
+    else if (dir === 'down' || dir === 'bottom') { tx = x + w / 2; ty = y + h + 6 + blockH / 2; anchor = 'middle'; }
     else { tx = x + w / 2; ty = y - 6 - blockH / 2; anchor = 'middle'; }
   } else if (sh === 'dot') {
     if (w <= 20 && h <= 20) {
@@ -3000,46 +4771,78 @@ function drawGroup(ctx, e) {
   else if (e.border === 'none') cls.push('b-none');
   if (e.fill === 'tint') cls.push('f-tint');
 
-  const pos = e.labelPos || 'bottom-left';
-  const g = svgEl('g', { class: cls.join(' '), 'data-id': e.id, 'data-label-pos': pos }, layers.groups);
+  const hasExactLabelPt = Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]);
+  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
+  const containsCsv = Array.isArray(e.contains) && e.contains.length ? e.contains.join(',') : null;
+  const g = svgEl('g', {
+    class: cls.join(' '),
+    'data-id': e.id,
+    'data-label-pos': hasExactLabelPt ? 'point-outside' : pos,
+    'data-contains': containsCsv,
+    'data-overlay': e.overlay ? '1' : null,
+  }, layers.groups);
   g.style.setProperty('--k', kindVar(kinds, e.kind));
   const { x, y, w, h } = e._box;
-  svgEl('rect', { class: 'frame', x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, g);
+  if (typeof e.contour === 'string' && e.contour.trim()) {
+    svgEl('path', { class: 'frame', d: e.contour.trim() }, g);
+  } else {
+    svgEl('rect', { class: 'frame', x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, g);
+  }
   e._glbl = null;
   e._glblFallback = null;
   if (e.label) {
     const size = e.size || base * 0.95;
-    const p = size * 0.7;
-    const left = !/right/.test(pos);
-    const top = /top/.test(pos);
-    const outside = /-outside$/.test(pos);
-    const mid = /^(top|bottom)(-outside)?$/.test(pos);
-    const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
-    const ly = outside
-      ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
-      : (top ? y + p + size * 0.8 : y + h - p);
-    const anchor = mid ? 'middle' : left ? 'start' : 'end';
-    const t = svgEl('text', {
-      class: 'glbl',
-      'font-size': round1(size),
-      'text-anchor': anchor,
-    }, g);
     const lines = String(e.label).split('\n');
-    if (lines.length > 1) {
-      const cy = outside
-        ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
-        : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
-      writeSvgLines(t, e.label, round1(lx), round1(cy), size);
-    } else {
-      t.setAttribute('x', round1(lx));
-      t.setAttribute('y', round1(ly));
-      writeRichSpanContent(t, e.label, size);
-    }
     const gw = Math.max(...lines.map(s => estimateTextWidth(s, size)));
     const gh = lines.length > 1 ? lines.length * size * 1.22 : size * 1.15;
-    const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
-    e._glbl = t;
-    e._glblFallback = { x: gx, y: ly - size * 0.9, w: gw, h: gh };
+    if (hasExactLabelPt) {
+      const lx = e.labelPos[0];
+      const cy = e.labelPos[1];
+      const ly = cy + size * 0.34;
+      const t = svgEl('text', {
+        class: 'glbl',
+        'font-size': round1(size),
+        'text-anchor': 'middle',
+      }, g);
+      if (lines.length > 1) {
+        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
+      } else {
+        t.setAttribute('x', round1(lx));
+        t.setAttribute('y', round1(ly));
+        writeRichSpanContent(t, e.label, size);
+      }
+      e._glbl = t;
+      e._glblFallback = { x: lx - gw / 2, y: cy - gh / 2, w: gw, h: gh };
+    } else {
+      const p = size * 0.7;
+      const left = !/right/.test(pos);
+      const top = /top/.test(pos);
+      const outside = /-outside$/.test(pos);
+      const mid = /^(top|bottom)(-outside)?$/.test(pos);
+      const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
+      const ly = outside
+        ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
+        : (top ? y + p + size * 0.8 : y + h - p);
+      const anchor = mid ? 'middle' : left ? 'start' : 'end';
+      const t = svgEl('text', {
+        class: 'glbl',
+        'font-size': round1(size),
+        'text-anchor': anchor,
+      }, g);
+      if (lines.length > 1) {
+        const cy = outside
+          ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
+          : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
+        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
+      } else {
+        t.setAttribute('x', round1(lx));
+        t.setAttribute('y', round1(ly));
+        writeRichSpanContent(t, e.label, size);
+      }
+      const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
+      e._glbl = t;
+      e._glblFallback = { x: gx, y: ly - size * 0.9, w: gw, h: gh };
+    }
   }
   gMap[e.id] = g;
 }
@@ -3052,9 +4855,28 @@ function drawLink(ctx, e) {
   const eb = B ? idx[B.id] : null;
   const ba = ea ? ea._box : null;
   const bb = eb ? eb._box : null;
+  const isWaveLink = Boolean((ea && ea.type === 'wave') || (eb && eb.type === 'wave'));
+
+  let rawPath = typeof e.path === 'string' && e.path.trim().length > 0 ? e.path.trim() : null;
+  let fallbackWaveGeom = null;
+  if (!rawPath && !(Array.isArray(e.route) && e.route.length >= 2) && isWaveLink && ea && eb) {
+    fallbackWaveGeom = buildWaveTimingLinkGeometry(e, ea, A, eb, B, {
+      baseFontSize: base,
+      allWaves: ctx.waves || [],
+      shapePortFn: shapePortPoint,
+    });
+    if (fallbackWaveGeom?.path) rawPath = fallbackWaveGeom.path;
+  }
+
+  const hasExactPath = Boolean(rawPath);
   let pts;
-  if (Array.isArray(e.route) && e.route.length >= 2) {
+  if (hasExactPath) {
+    const polys = parseSvgPathPolylines(rawPath, 12);
+    pts = polys.length ? polys[0] : [[0, 0], [0, 0]];
+  } else if (Array.isArray(e.route) && e.route.length >= 2) {
     pts = dedupePoints(e.route.map(p => [p[0], p[1]]));
+  } else if (fallbackWaveGeom?.route) {
+    pts = dedupePoints(fallbackWaveGeom.route);
   } else if (ba && bb) {
     const wps = (e.points || []).map(p => [p[0], p[1]]);
     if (A.id === B.id && !wps.length) {
@@ -3078,31 +4900,41 @@ function drawLink(ctx, e) {
   e._from = A ? A.id : null;
   e._to = B ? B.id : null;
   e._pts = pts;
-  e._wirePts = e.curve ? sampleCurvePts(pts, 10) : pts;
+  e._wirePts = hasExactPath ? pts : (e.curve ? sampleCurvePts(pts, 10) : pts);
 
-  const linkLayer = e.z === 'top' && layers.linksTop ? layers.linksTop : layers.links;
+  const effZ = e.z || (isWaveLink ? 'top' : 'auto');
+  const linkLayer = effZ === 'top' && layers.linksTop ? layers.linksTop : layers.links;
   const stName = e.style || 'line';
-  const g = svgEl('g', { class: `el link s-${stName}`, 'data-id': e.id }, linkLayer);
+  const g = svgEl('g', {
+    class: `el link s-${stName}`,
+    'data-id': e.id,
+    ...(e._from ? { 'data-from': e._from } : {}),
+    ...(e._to ? { 'data-to': e._to } : {}),
+  }, linkLayer);
   g.style.setProperty('--k', kindVar(kinds, e.kind));
-  const d = pathD(pts, e.curve);
+  const orthoR = (!hasExactPath && !e.curve && stName !== 'block') ? 6 : 0;
+  const d = hasExactPath ? rawPath : pathD(pts, e.curve, orthoR);
   const basePath = svgEl('path', { d, fill: 'none', stroke: 'none' }, g);
   wireMap[e.id] = basePath;
-  const Lt = basePath.getTotalLength();
+  const exactLen = hasExactPath && e._wirePts.length >= 2 ? polylineLength(e._wirePts) : 0;
+  const Lt = exactLen > 0.5 ? exactLen : basePath.getTotalLength();
   const arrowS = base * 0.72;
-  const effArrow = e.arrow != null ? e.arrow : (stName === 'block' ? 'end' : 'none');
+  const effArrow = e.arrow != null ? e.arrow : (stName === 'block' || isWaveLink ? 'end' : 'none');
   const hasEndArrow = effArrow === 'end' || effArrow === 'both';
   const hasStartArrow = effArrow === 'start' || effArrow === 'both';
   const trimAmt = Lt > 1 ? Math.min(arrowS * 0.62, Lt * 0.25) : 0;
   const dWire = (stName === 'bus' || stName === 'block' || (!hasEndArrow && !hasStartArrow))
     ? d
-    : trimPathD(pts, e.curve, hasStartArrow ? trimAmt : 0, hasEndArrow ? trimAmt : 0);
+    : hasExactPath
+      ? trimBezierPathD(d, hasStartArrow ? trimAmt : 0, hasEndArrow ? trimAmt : 0)
+      : trimPathD(pts, e.curve, hasStartArrow ? trimAmt : 0, hasEndArrow ? trimAmt : 0, orthoR);
 
   svgEl('path', { class: 'hit', d }, g);
   if (stName === 'bus') {
     const n = e.lanes || 5;
     const gap = e.laneGap || base * 0.25;
     for (let i = 0; i < n; i++) {
-      svgEl('path', { class: 'wire lane', d: pathD(offsetPts(pts, (i - (n - 1) / 2) * gap), e.curve) }, g);
+      svgEl('path', { class: 'wire lane', d: pathD(offsetPts(pts, (i - (n - 1) / 2) * gap), hasExactPath || e.curve, orthoR) }, g);
     }
   } else if (stName === 'block') {
     const halfW = Math.max(4, e.laneGap || base * 0.36);
@@ -3121,8 +4953,16 @@ function drawLink(ctx, e) {
   const arrowAt = atEnd => {
     if (!(Lt > 0.5)) return;
     const step = Math.min(arrowS * 0.65, Lt * 0.35);
-    const p = basePath.getPointAtLength(atEnd ? Lt : 0);
-    const q = basePath.getPointAtLength(atEnd ? Math.max(0, Lt - step) : Math.min(Lt, step));
+    let p;
+    let q;
+    if (exactLen > 0.5) {
+      const endPt = atEnd ? e._wirePts[e._wirePts.length - 1] : e._wirePts[0];
+      p = { x: endPt[0], y: endPt[1] };
+      q = pointAtArcDist(e._wirePts, atEnd ? Math.max(0, exactLen - step) : Math.min(exactLen, step));
+    } else {
+      p = basePath.getPointAtLength(atEnd ? Lt : 0);
+      q = basePath.getPointAtLength(atEnd ? Math.max(0, Lt - step) : Math.min(Lt, step));
+    }
     const ang = Math.atan2(p.y - q.y, p.x - q.x);
     const P = (a, r) => `${round1(p.x + Math.cos(a) * r)},${round1(p.y + Math.sin(a) * r)}`;
     svgEl('polygon', {
@@ -3140,17 +4980,17 @@ function drawLink(ctx, e) {
   if (e.label) {
     const size = e.labelSize || base * 0.9;
     const tPos = e.labelAt != null ? e.labelAt : 0.5;
-    const hasPos =
-      Array.isArray(e.labelPos) &&
-      e.labelPos.length === 2 &&
-      isFinNum(e.labelPos[0]) &&
-      isFinNum(e.labelPos[1]);
+    const effLabelPos =
+      (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]))
+        ? e.labelPos
+        : (fallbackWaveGeom?.labelPos || null);
+    const hasPos = Boolean(effLabelPos);
     let lx;
     let cy;
     let ly;
     if (hasPos) {
-      lx = e.labelPos[0];
-      cy = e.labelPos[1];
+      lx = effLabelPos[0];
+      cy = effLabelPos[1];
       ly = cy + size * 0.35;
     } else {
       const p = basePath.getPointAtLength(Lt * tPos);
@@ -3212,16 +5052,16 @@ function drawLink(ctx, e) {
       : size * 1.25;
 
     let bgRect = null;
-    if (e.labelBg) {
-      const padX = 4;
-      const padY = 2;
+    if (e.labelBg || (isWaveLink && e.labelBg !== false)) {
+      const padX = 5;
+      const padY = 2.5;
       bgRect = svgEl('rect', {
         class: 'llbl-bg',
         x: round1(lx - lw / 2 - padX),
         y: round1(cy - lh / 2 - padY),
         width: round1(lw + padX * 2),
         height: round1(lh + padY * 2),
-        rx: 3,
+        rx: 4,
       }, g);
       if (rotAttr) bgRect.setAttribute('transform', rotAttr);
     }
@@ -3409,12 +5249,14 @@ function renderDiagramSvg({ svg, data, idx, kinds, gloss, vb, base, tipEl, place
   const gMap = {};
   const wireMap = {};
   const txtMap = {};
-  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap };
+  const waves = data.elements.filter(e => e.type === 'wave');
+  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap, waves };
 
   const groups = data.elements.filter(e => e.type === 'group');
   [...groups].sort((a, b) => (b._box.w * b._box.h) - (a._box.w * a._box.h)).forEach(e => drawGroup(ctx, e));
+  if (waves.length) drawWaveBandsGrid(ctx, waves);
   data.elements.forEach(e => { if (e.type === 'node') drawNode(ctx, e); });
-  data.elements.forEach(e => { if (e.type === 'wave') drawWave(ctx, e); });
+  waves.forEach(e => drawWave(ctx, e));
   data.elements.forEach(e => { if (e.type === 'link') drawLink(ctx, e); });
   data.elements.forEach(e => { if (e.type === 'label') drawLabel(ctx, e); });
 
@@ -3429,6 +5271,7 @@ __exports.kindVar = kindVar;
 __exports.writeRichSpanContent = writeRichSpanContent;
 __exports.writeSvgLines = writeSvgLines;
 __exports.drawWave = drawWave;
+__exports.drawWaveBandsGrid = drawWaveBandsGrid;
 __exports.resolveFallbackGeometry = resolveFallbackGeometry;
 __exports.drawNode = drawNode;
 __exports.drawGroup = drawGroup;
@@ -3725,7 +5568,7 @@ const { collectNoteObstacles, getTargetBox } = __req("player/notes.mjs");
  * Supports nodes, groups, labels, waves (track box), and links (`_wirePts` / `_pts` / `route`).
  * Expands by `pad` and clamps strictly inside `vb` (inset by 2px) so regions never clip viewBox.
  */
-function computeRegionBox(ofIds, idx, vb, pad = 8) {
+function computeRegionBox(ofIds, idx, vb, pad = 8, slice = null) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -3760,6 +5603,14 @@ function computeRegionBox(ofIds, idx, vb, pad = 8) {
   }
 
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+  if (slice && (isFinNum(slice.t0) || isFinNum(slice.t1))) {
+    const f0 = isFinNum(slice.t0) ? clamp(slice.t0, 0, 1) : 0;
+    const f1 = isFinNum(slice.t1) ? clamp(slice.t1, 0, 1) : 1;
+    const spanW = maxX - minX;
+    const baseMinX = minX;
+    minX = baseMinX + spanW * Math.min(f0, f1);
+    maxX = baseMinX + spanW * Math.max(f0, f1);
+  }
   const p = isFinNum(pad) && pad >= 0 ? pad : 8;
   let x0 = minX - p;
   let y0 = minY - p;
@@ -3805,7 +5656,13 @@ function renderStepRegions(ctx, list) {
     if (!reg || typeof reg !== 'object') continue;
     const ofIds = arr(reg.of);
     if (!ofIds.length) continue;
-    const box = computeRegionBox(ofIds, idx, vb, reg.pad != null ? reg.pad : 8);
+    const box = computeRegionBox(
+      ofIds,
+      idx,
+      vb,
+      reg.pad != null ? reg.pad : 8,
+      (isFinNum(reg.t0) || isFinNum(reg.t1)) ? { t0: reg.t0, t1: reg.t1 } : null
+    );
     if (!box) continue;
 
     const tone = reg.tone && TOKEN_TONES.has(reg.tone) ? reg.tone : 'accent';

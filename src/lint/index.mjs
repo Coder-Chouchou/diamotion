@@ -1,6 +1,6 @@
 // Pure modular rule-based linter entrypoint.
 // ZERO node:* imports, ZERO DOM globals.
-import { BUDGET, FORBIDDEN_STYLE_KEYS, getLayoutMode } from '../core/model.mjs';
+import { AUTO_LAYOUT_ENGINES, BUDGET, FORBIDDEN_STYLE_KEYS, getLayoutMode } from '../core/model.mjs';
 import { vlen, normText } from '../core/text.mjs';
 import { STRUCTURE_RULES } from './rules-structure.mjs';
 import { PEDAGOGY_RULES } from './rules-pedagogy.mjs';
@@ -50,7 +50,7 @@ function createLintContext(d, { sourceText, strict, staticOnly }) {
     strict,
     staticOnly: Boolean(staticOnly),
     layoutMode,
-    isAutoLayout: layoutMode === 'elk',
+    isAutoLayout: AUTO_LAYOUT_ENGINES.has(layoutMode),
     isFaithful: layoutMode === 'faithful',
     kinds,
     hasElements,

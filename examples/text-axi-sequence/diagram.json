@@ -1,0 +1,99 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "text-axi-sequence",
+  "title": "AXI4 突发读与一致性目录握手序列",
+  "source": "纯文本规格输入 · 多参与方事务握手序列图",
+  "summary": "DMA 主控发起 AXI4 读请求，互连矩阵查询一致性目录未命中后，转发 DDR 突发读回传。",
+  "prompt": "AXI4 读突发与一致性握手序列包含 4 个参与方：DMA 主控（AXI Master）、互连矩阵（Interconnect）、一致性目录（Snoop Filter）与 DDR 控制器（AXI Slave）。按时间槽依次发生：(1) DMA 主控向互连矩阵发送读地址请求 ARVALID (Addr, Len=4)；(2) 互连矩阵向一致性目录发起查询 ACVALID (Lookup)；(3) 一致性目录执行自检判定 Dir Miss，随后向互连矩阵返回 CRRESP (Miss)；(4) 互连矩阵跨越目录生命线向 DDR 控制器转发 ARVALID (Forward)；(5) DDR 控制器向互连矩阵突发回传 RVALID (Beat 0..3, RLAST)；(6) 互连矩阵向 DMA 主控交付 RVALID (Data, OKAY)。",
+  "sourceItems": [
+    "DMA 主控",
+    "AXI Master",
+    "互连矩阵",
+    "Interconnect",
+    "一致性目录",
+    "Snoop Filter",
+    "DDR 控制器",
+    "AXI Slave",
+    "ARVALID (Addr, Len=4)",
+    "ACVALID (Lookup)",
+    "Dir Miss",
+    "CRRESP (Miss)",
+    "ARVALID (Forward)",
+    "RVALID (Beat 0..3, RLAST)",
+    "RVALID (Data, OKAY)"
+  ],
+  "layout": {
+    "engine": "sequence",
+    "actorGap": 84,
+    "stepGap": 60,
+    "pad": 28
+  },
+  "kinds": {
+    "req": { "slot": 1, "name": "读地址请求 (AR)" },
+    "snp": { "slot": 5, "name": "一致性查询 (AC/CR)" },
+    "dat": { "slot": 3, "name": "突发读数据 (R)" },
+    "fab": { "slot": 2, "name": "互连矩阵" }
+  },
+  "glossary": {
+    "ARVALID": "AXI4 读地址通道有效握手信号，携带首地址与突发拍数 Len",
+    "ACVALID": "ACE/CHI 监听请求有效信号，查询共享缓存行状态",
+    "CRRESP": "监听响应信号，Miss 表示远端缓存无脏副本",
+    "RVALID": "AXI4 读数据通道有效信号，RLAST 标记突发最后一拍"
+  },
+  "elements": [
+    { "id": "master", "type": "node", "shape": "round", "kind": "req", "label": "DMA 主控", "sub": "AXI Master", "col": 0 },
+    { "id": "ic", "type": "node", "shape": "box", "kind": "fab", "label": "互连矩阵", "sub": "Interconnect", "col": 1 },
+    { "id": "sf", "type": "node", "shape": "hexagon", "kind": "snp", "label": "一致性目录", "sub": "Snoop Filter", "col": 2 },
+    { "id": "slave", "type": "node", "shape": "cylinder", "kind": "dat", "label": "DDR 控制器", "sub": "AXI Slave", "col": 3 },
+
+    { "id": "m_ar1", "type": "link", "kind": "req", "from": "master", "to": "ic", "label": "ARVALID (Addr, Len=4)" },
+    { "id": "m_ac", "type": "link", "kind": "snp", "from": "ic", "to": "sf", "label": "ACVALID (Lookup)" },
+    { "id": "m_miss", "type": "link", "kind": "snp", "from": "sf", "to": "sf", "dashed": true, "label": "Dir Miss" },
+    { "id": "m_cr", "type": "link", "kind": "snp", "from": "sf", "to": "ic", "dashed": true, "label": "CRRESP (Miss)" },
+    { "id": "m_ar2", "type": "link", "kind": "req", "from": "ic", "to": "slave", "label": "ARVALID (Forward)" },
+    { "id": "m_r1", "type": "link", "kind": "dat", "from": "slave", "to": "ic", "label": "RVALID (Beat 0..3, RLAST)" },
+    { "id": "m_r2", "type": "link", "kind": "dat", "from": "ic", "to": "master", "label": "RVALID (Data, OKAY)" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：四方生命线与六步握手",
+          "say": "顶部横排四大参与方并衍生虚线生命线，自上而下展示读突发与目录监听。"
+        },
+        {
+          "title": "1. 主控发起读突发地址",
+          "say": "**DMA 主控** 驱动 `ARVALID`，向 **互连矩阵** 请求 4 拍突发读传输。",
+          "focus": ["master", "ic", "m_ar1"],
+          "tokens": [{ "via": ["m_ar1"], "text": "AR", "tone": "accent", "once": true }],
+          "badges": [{ "at": "master", "text": "1" }, { "at": "ic", "text": "2" }]
+        },
+        {
+          "title": "2. 目录查询与自检未命中",
+          "say": "互连查询 **一致性目录**，目录经 `Dir Miss` 自检回环确认无缓存副本并返回 `CRRESP`。",
+          "focus": ["ic", "sf", "m_ac", "m_miss", "m_cr"],
+          "trace": ["m_ac", "m_miss", "m_cr"]
+        },
+        {
+          "title": "3. 跨生命线转发内存读",
+          "say": "**互连矩阵** 跨越目录生命线，将 `ARVALID (Forward)` 直接送达 **DDR 控制器**。",
+          "focus": ["ic", "slave", "m_ar2"],
+          "tokens": [{ "via": ["m_ar2"], "text": "Fwd", "tone": "kind", "once": true }]
+        },
+        {
+          "title": "4. 突发读数据接力回传",
+          "say": "**DDR 控制器** 连续回传 4 拍 `RVALID`（含 `RLAST`），经互连交付主控完成事务。",
+          "focus": ["slave", "ic", "master", "m_r1", "m_r2"],
+          "tokens": [
+            { "via": ["m_r1"], "text": "Beat0..3", "tone": "ok", "once": true },
+            { "via": ["m_r2"], "text": "OKAY", "tone": "ok", "after": 0, "once": true }
+          ],
+          "mark": { "master": "ok" }
+        }
+      ]
+    }
+  ]
+}

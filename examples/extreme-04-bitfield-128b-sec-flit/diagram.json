@@ -1,0 +1,154 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "extreme-04-bitfield-128b-sec-flit",
+  "title": "128-bit 加密认证交换网协议头四双字精密位域图",
+  "source": "终极压测 04 · 纯 Grid 零间距位域表（16 列 × 4 DW + 双轴标尺 + 三向花括号）",
+  "summary": "16 等宽列精密对齐 128-bit 四双字协议头，无缝拼接 24 个长短悬殊位域与三向花括号。",
+  "prompt": "按严格 16 等宽列（每列代表 2-bit，col 0..15 对应 [31:0]）× 4 行双字（DW0..DW3，共 128-bit）绘制零间隙加密认证交换网协议头位域表：顶部加位标尺刻度 [31:30], [29:28], [27:24], [23:16], [15:12], [11:4], [3:2], [1:0]；左侧加字节偏移标尺 0x00 DW0、0x04 DW1、0x08 DW2、0x0C DW3。DW0（控制与路由头）：Ver (2b, colSpan 1)、FlitType (2b, colSpan 1)、OpCode (6b, colSpan 3)、VC_ID (4b, colSpan 2)、QoS (2b, colSpan 1)、OrderAttr (4b, colSpan 2)、HopLimit (4b, colSpan 2)、Length_DW (8b, colSpan 4)。DW1（源宿交换网寻址）：SrcPodID (6b, colSpan 3)、SrcDevID (10b, colSpan 5)、DstPodID (6b, colSpan 3)、DstDevID (6b, colSpan 3)、McastEn (2b, colSpan 1)、PathHash (2b, colSpan 1)。DW2（高维物理地址与事务标签）：Addr_Hi [51:32] (20b, colSpan 10)、ReqTag (8b, colSpan 4)、KeySlot (2b, colSpan 1)、Poison (2b, colSpan 1)。DW3（端到端加密认证与双 CRC 尾）：Epoch (2b, colSpan 1)、ReplaySeq (10b, colSpan 5)、AuthMAC_Trunc (8b, colSpan 4)、Rsvd0 (2b, colSpan 1)、HdrCRC6 (6b, colSpan 3)、LinkCRC4 (4b, colSpan 2)。外侧加 3 个花括号（brace）标注：右侧竖向花括号跨 DW0~DW1 标注 Switch_L2 交换网查表转发区；底部横向花括号 1 跨 DW3 的 col 0..9 标注 Replay & MAC 防重放认证区；底部横向花括号 2 跨 DW3 的 col 11..15 标注 Dual-CRC 分层校验尾。",
+  "sourceItems": [
+    "[31:30]",
+    "[29:28]",
+    "[27:24]",
+    "[23:16]",
+    "[15:12]",
+    "[11:4]",
+    "[3:2]",
+    "[1:0]",
+    "0x00 DW0",
+    "0x04 DW1",
+    "0x08 DW2",
+    "0x0C DW3",
+    "DW0（控制与路由头）",
+    "Ver",
+    "FlitType",
+    "OpCode",
+    "VC_ID",
+    "QoS",
+    "OrderAttr",
+    "HopLimit",
+    "Length_DW",
+    "DW1（源宿交换网寻址）",
+    "SrcPodID",
+    "SrcDevID",
+    "DstPodID",
+    "DstDevID",
+    "McastEn",
+    "PathHash",
+    "DW2（高维物理地址与事务标签）",
+    "Addr_Hi [51:32]",
+    "ReqTag",
+    "KeySlot",
+    "Poison",
+    "DW3（端到端加密认证与双 CRC 尾）",
+    "Epoch",
+    "ReplaySeq",
+    "AuthMAC_Trunc",
+    "Rsvd0",
+    "HdrCRC6",
+    "LinkCRC4",
+    "Switch_L2 交换网查表转发区",
+    "Replay & MAC 防重放认证区",
+    "Dual-CRC 分层校验尾"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 0,
+    "rowGap": 0,
+    "uniformCols": true,
+    "stretchCells": true,
+    "pad": 30
+  },
+  "kinds": {
+    "dw0": { "slot": 1, "name": "DW0（控制与路由头）" },
+    "dw1": { "slot": 3, "name": "DW1（源宿交换网寻址）" },
+    "dw2": { "slot": 2, "name": "DW2（高维物理地址与事务标签）" },
+    "dw3_sec": { "slot": 5, "name": "DW3（端到端加密认证与双 CRC 尾）" },
+    "crc": { "slot": 6, "name": "双层硬件 CRC 与毒化位" },
+    "rsvd": { "slot": 4, "name": "保留与扩展标记位" }
+  },
+  "glossary": {
+    "HopLimit": "交换网最大跳数计数器，每经一级路由器硬件减 1 防环路死锁",
+    "PathHash": "2-bit 自适应多路径哈希熵，驱动 Clos 蝶形平面负载均衡选路",
+    "AuthMAC_Trunc": "截断型 AES-GCM 消息认证码，保护头部与高维物理地址免遭篡改",
+    "HdrCRC6": "覆盖前 118-bit 协议头的端到端 6-bit CRC，独立于单跳链路 LinkCRC4"
+  },
+  "elements": [
+    { "id": "b_31_30", "type": "label", "row": 0, "col": 0, "colSpan": 1, "muted": true, "text": "[31:30]" },
+    { "id": "b_29_28", "type": "label", "row": 0, "col": 1, "colSpan": 1, "muted": true, "text": "[29:28]" },
+    { "id": "b_27_24", "type": "label", "row": 0, "col": 2, "colSpan": 2, "muted": true, "text": "[27:24]" },
+    { "id": "b_23_16", "type": "label", "row": 0, "col": 4, "colSpan": 4, "muted": true, "text": "[23:16]" },
+    { "id": "b_15_12", "type": "label", "row": 0, "col": 8, "colSpan": 2, "muted": true, "text": "[15:12]" },
+    { "id": "b_11_4",  "type": "label", "row": 0, "col": 10, "colSpan": 4, "muted": true, "text": "[11:4]" },
+    { "id": "b_3_2",   "type": "label", "row": 0, "col": 14, "colSpan": 1, "muted": true, "text": "[3:2]" },
+    { "id": "b_1_0",   "type": "label", "row": 0, "col": 15, "colSpan": 1, "muted": true, "text": "[1:0]" },
+
+    { "id": "f_ver",      "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 0,  "colSpan": 1, "label": "Ver\n(2b)" },
+    { "id": "f_ftype",    "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 1,  "colSpan": 1, "label": "FlitType\n(2b)" },
+    { "id": "f_opcode",   "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 2,  "colSpan": 3, "label": "OpCode (6b)" },
+    { "id": "f_vc",       "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 5,  "colSpan": 2, "label": "VC_ID (4b)" },
+    { "id": "f_qos",      "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 7,  "colSpan": 1, "label": "QoS\n(2b)" },
+    { "id": "f_order",    "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 8,  "colSpan": 2, "label": "OrderAttr (4b)" },
+    { "id": "f_hoplim",   "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 10, "colSpan": 2, "label": "HopLimit (4b)" },
+    { "id": "f_len",      "type": "node", "shape": "box", "sharp": true, "kind": "dw0", "row": 1, "col": 12, "colSpan": 4, "label": "Length_DW (8b)" },
+
+    { "id": "f_spod",     "type": "node", "shape": "box", "sharp": true, "kind": "dw1", "row": 2, "col": 0,  "colSpan": 3, "label": "SrcPodID (6b)" },
+    { "id": "f_sdev",     "type": "node", "shape": "box", "sharp": true, "kind": "dw1", "row": 2, "col": 3,  "colSpan": 5, "label": "SrcDevID (10b)" },
+    { "id": "f_dpod",     "type": "node", "shape": "box", "sharp": true, "kind": "dw1", "row": 2, "col": 8,  "colSpan": 3, "label": "DstPodID (6b)" },
+    { "id": "f_ddev",     "type": "node", "shape": "box", "sharp": true, "kind": "dw1", "row": 2, "col": 11, "colSpan": 3, "label": "DstDevID (6b)" },
+    { "id": "f_mcast",    "type": "node", "shape": "box", "sharp": true, "kind": "rsvd", "row": 2, "col": 14, "colSpan": 1, "label": "McastEn\n(2b)" },
+    { "id": "f_phash",    "type": "node", "shape": "box", "sharp": true, "kind": "dw1", "row": 2, "col": 15, "colSpan": 1, "label": "PathHash\n(2b)" },
+
+    { "id": "f_addr_hi",  "type": "node", "shape": "box", "sharp": true, "kind": "dw2", "row": 3, "col": 0,  "colSpan": 10, "label": "Addr_Hi [51:32] (20b)" },
+    { "id": "f_reqtag",   "type": "node", "shape": "box", "sharp": true, "kind": "dw2", "row": 3, "col": 10, "colSpan": 4,  "label": "ReqTag (8b)" },
+    { "id": "f_keyslot",  "type": "node", "shape": "box", "sharp": true, "kind": "dw3_sec", "row": 3, "col": 14, "colSpan": 1, "label": "KeySlot\n(2b)" },
+    { "id": "f_poison",   "type": "node", "shape": "box", "sharp": true, "kind": "crc", "row": 3, "col": 15, "colSpan": 1, "label": "Poison\n(2b)" },
+
+    { "id": "f_epoch",    "type": "node", "shape": "box", "sharp": true, "kind": "dw3_sec", "row": 4, "col": 0,  "colSpan": 1, "label": "Epoch\n(2b)" },
+    { "id": "f_rseq",     "type": "node", "shape": "box", "sharp": true, "kind": "dw3_sec", "row": 4, "col": 1,  "colSpan": 5, "label": "ReplaySeq (10b)" },
+    { "id": "f_mac",      "type": "node", "shape": "box", "sharp": true, "kind": "dw3_sec", "row": 4, "col": 6,  "colSpan": 4, "label": "AuthMAC_Trunc (8b)" },
+    { "id": "f_rsvd0",    "type": "node", "shape": "box", "sharp": true, "kind": "rsvd",    "row": 4, "col": 10, "colSpan": 1, "label": "Rsvd0\n(2b)" },
+    { "id": "f_hcrc6",    "type": "node", "shape": "box", "sharp": true, "kind": "crc",     "row": 4, "col": 11, "colSpan": 3, "label": "HdrCRC6 (6b)" },
+    { "id": "f_lcrc4",    "type": "node", "shape": "box", "sharp": true, "kind": "crc",     "row": 4, "col": 14, "colSpan": 2, "label": "LinkCRC4 (4b)" },
+
+    { "id": "l_dw0", "type": "label", "attach": "f_ver",     "side": "left", "gap": 12, "strong": true, "text": "0x00 DW0" },
+    { "id": "l_dw1", "type": "label", "attach": "f_spod",    "side": "left", "gap": 12, "strong": true, "text": "0x04 DW1" },
+    { "id": "l_dw2", "type": "label", "attach": "f_addr_hi", "side": "left", "gap": 12, "strong": true, "text": "0x08 DW2" },
+    { "id": "l_dw3", "type": "label", "attach": "f_epoch",   "side": "left", "gap": 12, "strong": true, "text": "0x0C DW3" },
+
+    { "id": "br_l2",   "type": "node", "shape": "brace", "orient": "right", "kind": "dw1",     "row": 1, "rowSpan": 2, "col": 16, "colSpan": 1, "label": "Switch_L2 交换网查表转发区" },
+    { "id": "br_sec",  "type": "node", "shape": "brace", "orient": "down",  "kind": "dw3_sec", "row": 5, "col": 0,  "colSpan": 10, "label": "Replay & MAC 防重放认证区" },
+    { "id": "br_crc",  "type": "node", "shape": "brace", "orient": "down",  "kind": "crc",     "row": 5, "col": 11, "colSpan": 5,  "label": "Dual-CRC 分层校验尾" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "summary": "逐行拆解 128-bit 交换网协议头的路由寻址、物理地址、防重放认证与双 CRC 校验。",
+      "steps": [
+        {
+          "title": "全貌：128-bit 四双字位域矩阵",
+          "say": "16 等宽列严格按 **2-bit 步进** 对齐，无缝容纳 24 个跨度悬殊的硬件字段。",
+          "overview": true
+        },
+        {
+          "title": "查表转发区：DW0 与 DW1 寻址头",
+          "say": "交换网二层仅解析前两双字，凭 **DstPodID / DstDevID** 与 **HopLimit** 线速选路。",
+          "focus": ["br_l2", "f_opcode", "f_hoplim", "f_dpod", "f_ddev", "f_phash"]
+        },
+        {
+          "title": "事务与密钥槽：DW2 高维物理地址",
+          "say": "**Addr_Hi [51:32]** 占据 10 格共 20-bit，配合 **KeySlot** 索引解密密钥与毒化标志。",
+          "focus": ["l_dw2", "f_addr_hi", "f_reqtag", "f_keyslot", "f_poison"],
+          "mark": { "f_poison": "danger" }
+        },
+        {
+          "title": "防重放与双校验：DW3 安全认证尾",
+          "say": "**ReplaySeq** 与 **AuthMAC_Trunc** 拦截重放篡改，末尾由双层 CRC 分离端到端与单跳差错。",
+          "focus": ["br_sec", "br_crc", "f_rseq", "f_mac", "f_hcrc6", "f_lcrc4"],
+          "mark": { "f_hcrc6": "ok", "f_lcrc4": "ok" }
+        }
+      ]
+    }
+  ]
+}

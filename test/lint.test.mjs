@@ -715,11 +715,13 @@ test('architecture: modular rule registry, custom rules, formatLintReport, pure 
     ].join('\n')
   );
 
-  // Verify ZERO node:* or fs imports inside src/lint/*
+  // Verify ZERO node:*, fs, elkjs, or @viz-js/viz imports inside src/lint/*
   for (const fname of ['index.mjs', 'quotes.mjs', 'rules-structure.mjs', 'rules-pedagogy.mjs']) {
     const src = fs.readFileSync(path.join(ROOT, 'src', 'lint', fname), 'utf8');
     assert.equal(/\bfrom\s+['"]node:/.test(src), false, `src/lint/${fname} must not import node:*`);
     assert.equal(/\bfrom\s+['"]fs['"]/.test(src), false, `src/lint/${fname} must not import fs`);
+    assert.equal(src.includes('@viz-js/viz'), false, `src/lint/${fname} must not reference @viz-js/viz`);
+    assert.equal(src.includes('elkjs'), false, `src/lint/${fname} must not reference elkjs`);
   }
 
   // Backward-compatible exports on tools/lint.mjs
@@ -745,21 +747,35 @@ test('architecture: modular rule registry, custom rules, formatLintReport, pure 
  * 10. All 5 real examples pass lintFile with 0 errors and 0 warnings
  * ========================================================================== */
 
-test('examples: all 5 real examples/*/diagram.json pass lintFile with 0 errors and 0 warnings', () => {
-  const examples = [
-    'ualink-fig-1-2',
-    'ualink-fig-1-3-stack',
-    'ualink-dl-fsm',
-    'ualink-flit-flow',
-    'ualink-chiplet-credits',
-  ];
+test('examples: all 25 real examples/* diagrams pass lintFile with 0 errors and 0 warnings', () => {
+  const examplesRoot = path.join(ROOT, 'examples');
+  const dirs = fs.readdirSync(examplesRoot, { withFileTypes: true })
+    .filter(d => d.isDirectory())
+    .map(d => d.name)
+    .sort();
+  assert.ok(dirs.length >= 25, `expected >= 25 example directories, found ${dirs.length}`);
 
-  for (const name of examples) {
-    const file = path.join(ROOT, 'examples', name, 'diagram.json');
-    const res = lintFile(file);
-    assert.deepEqual(res.errors, [], `expected ${name} to have 0 errors, got: ${res.errors.join('; ')}`);
-    assert.deepEqual(res.fatalErrors, [], `expected ${name} to have 0 fatalErrors`);
-    assert.deepEqual(res.warnings, [], `expected ${name} to have 0 warnings, got: ${res.warnings.join('; ')}`);
+  for (const name of dirs) {
+    const dir = path.join(examplesRoot, name);
+    const diagFile = path.join(dir, 'diagram.json');
+    const staticFile = path.join(dir, 'static.json');
+    const storyFile = path.join(dir, 'story-trace.json');
+
+    if (fs.existsSync(diagFile)) {
+      const res = lintFile(diagFile);
+      assert.deepEqual(res.errors, [], `expected ${name}/diagram.json to have 0 errors, got: ${res.errors.join('; ')}`);
+      assert.deepEqual(res.fatalErrors, [], `expected ${name}/diagram.json to have 0 fatalErrors`);
+      assert.deepEqual(res.warnings, [], `expected ${name}/diagram.json to have 0 warnings, got: ${res.warnings.join('; ')}`);
+    } else {
+      assert.ok(fs.existsSync(staticFile) && fs.existsSync(storyFile), `expected ${name} to contain diagram.json or static.json + story-trace.json`);
+      const stRes = lintFile(staticFile, null, { staticOnly: true });
+      assert.deepEqual(stRes.errors, [], `expected ${name}/static.json to have 0 errors`);
+      assert.deepEqual(stRes.fatalErrors, [], `expected ${name}/static.json to have 0 fatalErrors`);
+      const srRes = lintFile(storyFile);
+      assert.deepEqual(srRes.errors, [], `expected ${name}/story-trace.json to have 0 errors, got: ${srRes.errors.join('; ')}`);
+      assert.deepEqual(srRes.fatalErrors, [], `expected ${name}/story-trace.json to have 0 fatalErrors`);
+      assert.deepEqual(srRes.warnings, [], `expected ${name}/story-trace.json to have 0 warnings, got: ${srRes.warnings.join('; ')}`);
+    }
   }
 });
 
@@ -1248,4 +1264,152 @@ test('P2 trace: validates string & object entries, counts as motion, rejects non
   assert.ok(badRes.fatalErrors.some(e => e.includes('trace "e1" reverse must be a boolean')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('trace item must be a link id string or { id, reverse? }')));
   assert.ok(badRes.errors.some(e => e.includes('forbidden raw styling key "stroke"')));
+});
+
+test('v3.7 tri-state provenance (prompt + sourceItems) and grid/sequence/contour lint rules', () => {
+  // 1. Prompt-only mode with complete sourceItems: 0 errors AND 0 warnings (no missing-sourceText warning!)
+  const promptOk = makeValidDiagram({
+    layout: { engine: 'grid', colGap: 32, rowGap: 40, uniformCols: true, stretchCells: false },
+    canvas: undefined,
+    prompt: 'Host sends REQ to Switch A, then Switch B forwards to Target.',
+    sourceItems: ['Host', 'Switch A', 'Switch B', 'Target'],
+    elements: [
+      { id: 'n1', type: 'node', kind: 'host', label: 'Host', row: 0, col: 0 },
+      { id: 'n2', type: 'node', kind: 'sw', label: 'Switch A', row: 0, col: 1 },
+      { id: 'n3', type: 'node', kind: 'sw', label: 'Switch B', row: 1, col: 0 },
+      { id: 'n4', type: 'node', kind: 'host', label: 'Target', row: 1, col: 1 },
+      { id: 'w1', type: 'wave', label: 'CLK', row: 2, segments: [{ type: 'clk', w: 100 }] },
+      { id: 'gCross', type: 'group', overlay: true, label: 'Pod', contains: ['n1', 'n4'], contour: 'M0 0 L40 0 L40 40 L0 40 Z' },
+      { id: 'e1', type: 'link', from: 'n1', to: 'n2' },
+      { id: 'e2', type: 'link', from: 'n2', to: 'n4' },
+    ],
+    scenes: [
+      {
+        id: 'main',
+        steps: [
+          { title: 'Overview', say: 'Prompt-only overview.' },
+          { title: 'Hop 1', say: 'Host sends to Switch A.', focus: ['n1', 'n2'], flow: ['e1'] },
+          { title: 'Hop 2', say: 'Switch A reaches Target.', focus: ['n4'], flow: ['e2'] },
+        ],
+      },
+    ],
+  });
+  const resOk = lint(promptOk, { sourceText: null });
+  assert.deepEqual(resOk.errors, []);
+  assert.deepEqual(resOk.warnings, []);
+
+  // 2. Prompt-only mode rejects fabricated step.quote and missing sourceItems entity
+  const promptBad = structuredClone(promptOk);
+  promptBad.sourceItems.push('HallucinatedDMA');
+  promptBad.scenes[0].steps[1].quote = 'fabricated spec quote';
+  const resBad = lint(promptBad, { sourceText: null });
+  assert.ok(resBad.errors.some(e => e.includes('sourceItems missing from diagram elements: "HallucinatedDMA"')));
+  assert.ok(resBad.errors.some(e => e.includes('step.quote is not allowed in prompt-only mode without sourceText')));
+
+  // 3. Invalid grid/sequence/group fields caught cleanly
+  const structBad = structuredClone(promptOk);
+  structBad.layout = { engine: 'sequence', actorGap: -5, uniformCols: 'yes' };
+  structBad.elements[0].row = -1;
+  structBad.elements[0].colSpan = 0;
+  structBad.elements[5].overlay = 'yes';
+  structBad.elements[5].contour = '';
+  const resStruct = lint(structBad, { sourceText: null });
+  assert.ok(resStruct.fatalErrors.some(e => e.includes('layout.actorGap must be a non-negative number')));
+  assert.ok(resStruct.fatalErrors.some(e => e.includes('layout.uniformCols must be a boolean')));
+  assert.ok(resStruct.fatalErrors.some(e => e.includes('n1: row must be a non-negative integer')));
+  assert.ok(resStruct.fatalErrors.some(e => e.includes('n1: colSpan must be a positive integer')));
+  assert.ok(resStruct.fatalErrors.some(e => e.includes('gCross: group overlay must be a boolean')));
+  assert.ok(resStruct.fatalErrors.some(e => e.includes('gCross: group contour must be a non-empty SVG path string')));
+
+  // 4. Graphviz layout options, node.layer alias, and link.path lint validation
+  const gvOk = makeValidDiagram({
+    layout: { engine: 'graphviz', direction: 'DOWN', splines: 'spline', gvEngine: 'dot', concentrate: false },
+    canvas: undefined,
+    prompt: 'Host transitions to Switch A then Target.',
+    sourceItems: ['Host', 'Switch A', 'Target'],
+    elements: [
+      { id: 'n1', type: 'node', kind: 'host', label: 'Host', layer: 'FIRST' },
+      { id: 'n2', type: 'node', kind: 'sw', label: 'Switch A' },
+      { id: 'n3', type: 'node', kind: 'host', label: 'Target', layer: 'LAST' },
+      { id: 'e1', type: 'link', from: 'n1', to: 'n2', path: 'M 40 40 C 80 10 120 10 160 40' },
+      { id: 'e2', type: 'link', from: 'n2', to: 'n3', path: 'M 160 40 C 200 70 240 70 280 40' },
+    ],
+    scenes: [
+      {
+        id: 'main',
+        steps: [
+          { title: 'Overview', say: 'Graphviz FSM overview.' },
+          { title: 'Step 2', say: 'Token traverses Bezier path.', focus: ['n1', 'n2'], tokens: [{ via: ['e1', 'e2'] }] },
+          { title: 'Step 3', say: 'Reached Target.', focus: ['n3'], trace: ['e2'] },
+        ],
+      },
+    ],
+  });
+  const gvResOk = lint(gvOk, { sourceText: null });
+  assert.deepEqual(gvResOk.errors, []);
+  assert.deepEqual(gvResOk.warnings, []);
+
+  const gvBad = structuredClone(gvOk);
+  gvBad.layout = { engine: 'graphviz', splines: 'bezier-magic', gvEngine: 'twopi', concentrate: 'yes' };
+  gvBad.elements[0].layer = 'TOP';
+  gvBad.elements[3].path = '';
+  const gvResBad = lint(gvBad, { sourceText: null });
+  assert.ok(gvResBad.fatalErrors.some(e => e.includes('layout.splines "bezier-magic"')));
+  assert.ok(gvResBad.fatalErrors.some(e => e.includes('layout.gvEngine "twopi"')));
+  assert.ok(gvResBad.fatalErrors.some(e => e.includes('layout.concentrate must be a boolean')));
+  assert.ok(gvResBad.fatalErrors.some(e => e.includes('n1: invalid layer "TOP"')));
+  assert.ok(gvResBad.fatalErrors.some(e => e.includes('e1: path must be a non-empty SVG path string')));
+});
+
+test('WaveDrom compact wave syntax, data sourceItems matching, and <waveId>@<cycle> causal timing links lint cleanly', () => {
+  assert.equal(LINT_RULES.length, 10, 'LINT_RULES count remains strictly 10');
+
+  const waveOk = {
+    version: 1,
+    title: 'AXI Read Timing',
+    summary: 'Compact WaveDrom tracks with causal timing edges.',
+    prompt: 'Draw ACLK, ARREADY, RVALID, and RDATA with Beat0 and Beat1 (SLVERR) plus Stall callout.',
+    sourceItems: ['ACLK', 'ARREADY', 'RVALID', 'RDATA', 'Beat0', 'Beat1 (SLVERR)', 'Stall'],
+    layout: { engine: 'grid', rowGap: 18 },
+    kinds: {
+      clk: { slot: 4, name: 'Clock' },
+      sig: { slot: 1, name: 'Control' },
+      bus: { slot: 3, name: 'Data' },
+    },
+    elements: [
+      { id: 'w_clk', type: 'wave', kind: 'clk', label: 'ACLK', row: 0, wave: 'P.....', ticks: 'C', tickStart: 0 },
+      { id: 'w_rdy', type: 'wave', kind: 'sig', label: 'ARREADY', row: 1, wave: '010...', nodes: '.a....' },
+      { id: 'w_vld', type: 'wave', kind: 'sig', label: 'RVALID', row: 2, wave: '0.1..0' },
+      { id: 'w_dat', type: 'wave', kind: 'bus', label: 'RDATA', row: 3, wave: 'x.=5z|', data: ['Beat0', 'Beat1 (SLVERR)'] },
+      { id: 'e_trig', type: 'link', kind: 'sig', from: 'w_rdy@a', to: 'w_vld@2', label: 'Handshake' },
+      { id: 'e_span', type: 'link', kind: 'bus', from: 'w_vld@2:top', to: 'w_vld@4:top', arrow: 'both', label: 'Stall' },
+    ],
+    scenes: [
+      {
+        id: 'main',
+        steps: [
+          { title: 'Overview: 6 Cycles', say: 'All **ACLK** sampling edges align across 4 rails.' },
+          { title: 'Trigger Read Beat', say: '**ARREADY** triggers **RVALID** and Beat0.', focus: ['w_rdy', 'w_vld', 'w_dat', 'e_trig'], trace: ['e_trig'] },
+          { title: 'SLVERR Window', say: 'Error beat **Beat1 (SLVERR)** enters high-Z.', focus: ['w_dat', 'e_span'], regions: [{ of: ['w_clk', 'w_dat'], t0: 0.5, t1: 0.8, tone: 'danger' }] },
+        ],
+      },
+    ],
+  };
+  const okRes = lint(waveOk, { sourceText: null });
+  assert.deepEqual(okRes.errors, []);
+  assert.deepEqual(okRes.warnings, []);
+
+  // Invalid WaveDrom chars, bad data type, missing @cycle on wave endpoint, bad node char, and invalid wave side
+  const waveBad = structuredClone(waveOk);
+  waveBad.elements[0].wave = 'P..$..';
+  waveBad.elements[3].data = [123];
+  waveBad.elements[4].from = 'w_rdy';
+  waveBad.elements[4].to = 'w_vld@q';
+  waveBad.elements[5].from = 'w_vld@2:left';
+  const badRes = lint(waveBad, { sourceText: null });
+  assert.ok(badRes.fatalErrors.some(e => e.includes('w_clk: wave string must be non-empty and contain only valid WaveDrom chars')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('w_dat: wave data must be an array of strings')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('e_trig.from: wave endpoint "w_rdy" requires @<cycle> anchor')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('e_trig.to: invalid wave cycle/node anchor "w_vld@q"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('e_span.from: bad wave side "left"')));
 });

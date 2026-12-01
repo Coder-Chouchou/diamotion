@@ -2,9 +2,10 @@
 
 # DiaMotion
 
-**让静态技术图谱动起来 —— 主题无关、分步可交互的工程图动态讲解工具链与 AI Agent Skill。**
+**让技术规范与硬件架构动起来 —— 支持原图复刻与零坐标自动布局的独立矢量图（`.svg`）及分步交互动图（`<dg-player>`）工具链。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version: 3.8.0](https://img.shields.io/badge/Version-3.8.0-0ea5e9.svg)](package.json)
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%E2%89%A524-339933.svg)](package.json)
 [![Player Bundle](https://img.shields.io/badge/Player-Zero--Dep%20Web%20Component-blueviolet.svg)](player/dg-player.js)
 [![Agent Skill](https://img.shields.io/badge/AI%20Agent%20Skill-Ready-orange.svg)](skills/diamotion/SKILL.md)
@@ -30,61 +31,107 @@
 
 ## DiaMotion 是什么？
 
-协议规范（UALink / PCIe / CXL / MIPI / Ethernet）、芯片微架构、状态机、时序波形与论文结构图往往信息密度极高，一眼扫过去很难抓住主线——对轻度 ADHD 读者或速读几百页 Spec 的工程师尤其不友好。
+协议规范（UALink / PCIe / CXL / AMBA CHI / Ethernet）、芯片微架构、状态机、时序波形与论文结构图往往信息密度极高，一眼扫过去很难抓住主线——对轻度 ADHD 读者或速读几百页 Spec 的工程师尤其不友好。
 
-**DiaMotion**（*Diagram + Motion*）可以将任意静态技术图（截图或 PDF 图表 + 配套说明文字）转化为**离线可交互、分步动态讲解的矢量 HTML 页面**：
+**DiaMotion**（*Diagram + Motion*）既能将现有静态技术图（截图 / PDF 插图 + 规范原文）高保真复刻，也能直接从**纯自然语言描述或协议条款（无原图、零手写坐标）**生成**可编辑独立 `.svg` 矢量图**与**单文件离线分步交互 HTML 页面**：
 
 - **静动双阶段解耦（Route 3）** — 先将底图拓扑与版式一次锁定为可复用的 `static.json`（向量 PDF 可借助纯 Python `pdf_geom.py` 提取精确几何锚点），之后按需挂载多份轻量 `story.json`（`"base": "./static.json"`）讲不同分支/场景，**无需反复重画底图**；同时 100% 兼容单文件 `diagram.json`。
-- **保真复刻 + ELK 自动布局双引擎** — 有原图时用 `layout: "faithful"` 忠实还原原图行列对齐、对称结构、竖排流水条、平滑状态机弧线与时序波形轨；纯文本无原图时用 `layout: { engine: "elk" }` 自动计算无碰撞正交布线。
+- **保真复刻 + 硬件协议 6 大图种确定性自动布局引擎** — 有原图时用 `layout: "faithful"` 忠实还原原图结构；无原图纯文本/一句话提示词时，内置 `graphviz`（光滑三次贝塞尔曲线 FSM 状态机、双向往返梭形弧与水滴自环）、`elk`（多形状 RTL 框图混排、显式端口与 90° 硬朗圆角正交折线交并集轮廓 `group.contour`）、`grid`（二维矩阵栈、`colGap: 0` 紧凑位域条带与 WaveDrom 紧凑字符语法 `wave` + `data` 真方波时序图、竖向采样虚线标尺与 `<waveId>@<cycle>` 跨轨因果弧线）与 `sequence`（顶部参与方、自动垂直虚线生命线、时间槽握手与自调用回环）。
+- **纯净独立 `.svg` 矢量图 + 分步交互动图双产物交付** — 每次执行 `node tools/check.mjs` 默认同步导出经浏览器计算样式烘烤与 `svgo` 精简的独立矢量图（`diagram.svg` + `diagram.<theme>.svg`，零 CSS 变量、零 `color-mix()`，可直接拖入 PPT / Figma / Illustrator / Visio 编辑）与单文件离线 `index.html`。
 - **数据与皮肤彻底分离（Theme-Agnostic）** — JSON 中**严禁出现颜色、字体与内联 CSS**（由 `lint` 强校验）。语义 `kinds` 仅映射到色槽 `1..6` 或 `neutral`，通过 `--dg-*` CSS 变量一键切换任意浅/深色主题。
 - **克制且高效的动效语法** — 单次描边画入（`trace`，不破坏底层虚线）、带语义配色/接力串联（`after`）/有限定格（`once`/`repeat`）的移动 `tokens`、持续流动 `flow`、三层视觉记忆轨迹（`trail: "auto"`）、动态区域高亮带（`regions`）、防遮挡序号角标（`badges`）、持久值变更标注（`set`）与声明式协议时序轨（`wave`）。
 - **零依赖矢量缩放/平移播放器** — `<dg-player>` 内置顶栏 `− | 100% | +`、`Ctrl/Cmd+滚轮`、双击 `100%↔200%`、放大拖拽与 `+ / - / 0` 快捷键，基于 SVG `viewBox` 无损放大，超密图放大看细节依然锐利。
-- **四阶段自动化质量门禁** — 一条命令 `node tools/check.mjs` 自动完成：静态 `lint`（ADHD 认知预算 + 规范原文逐字校对 + 元素清单覆盖）→ 布局与离线 HTML 构建 → 无头浏览器 Shadow DOM 活体几何审计（文字溢出、重叠、引线穿越、裁切）→ `原图 | 重绘图` 左右对照图生成。
+- **四阶段自动化质量门禁** — 一条命令 `node tools/check.mjs` 自动完成：静态 `lint`（ADHD 认知预算 + 三态溯源门禁 + 元素清单覆盖）→ 布局与离线 HTML 构建 → 无头浏览器 Shadow DOM 活体红线审计（穿模、共线重叠、压字、边框冲突、越界与裁切）→ `原图 | 重绘图` 左右对照图生成。
 
 ---
 
 ## 工作流与架构
 
 ```text
-  PDF 规范 / 静态图截图 + 说明文本
-               │
-               ├── (可选) python tools/crop_figure.py   ──▶ original.png + source.txt
-               ├── (可选) python tools/pdf_geom.py      ──▶ raw_geometry.json（矢量几何锚点）
-               ▼
-   ┌───────────────────────────┐        ┌──────────────────────────────────────────┐
-   │  static.json（固定舞台）  │◀─base──│  story.json（动态剧本，一图可配 N 份）   │
-   │  elements · kinds · layout│        │  scenes · steps · trace · tokens · notes │
-   └───────────────────────────┘        │  regions · badges · trail · 原文引用     │
-               │                        └──────────────────────────────────────────┘
-               └───────────────────────────┬───────────────────────────────────────┘
-                                           ▼
-                         node tools/check.mjs <story.json>
-                   ┌──────────────────────────────────────────────┐
-                   │ 1. lint        结构、认知预算、原文逐字校对  │
-                   │ 2. layout+html faithful / ELK → 离线 HTML    │
-                   │ 3. CDP audit   Shadow DOM 活体审计 + 截图    │
-                   │ 4. compare     生成 原图 | 重绘图 compare.png│
-                   └──────────────────────────────────────────────┘
-                                           │
-                                           ▼
-                      单文件离线 HTML / 零依赖 <dg-player> Web Component
+  PDF 规范 / 静态图截图 + 说明文本                  纯文本协议条款 / 一句话架构描述
+                │                                              │
+                ├── (可选) python tools/crop_figure.py          │（第一铁律：零脑补，
+                ├── (可选) python tools/pdf_geom.py             │  prompt + sourceItems 强校验）
+                ▼                                              ▼
+   ┌───────────────────────────┐        ┌───────────────────────────────────────────────────┐
+   │  static.json（固定舞台）  │◀─base──│  diagram.json / story.json                        │
+   │  elements · kinds · layout│        │  scenes · steps · trace · tokens · regions · wave │
+   └───────────────────────────┘        └───────────────────────────────────────────────────┘
+                │                                              │
+                └───────────────────────┬──────────────────────┘
+                                        ▼
+                         node tools/check.mjs <diagram.json>
+                   ┌────────────────────────────────────────────────────────┐
+                   │ 1. lint        结构、认知预算、三态溯源与原文逐字校对  │
+                   │ 2. layout+html faithful|graphviz|elk|grid|sequence     │
+                   │ 3. CDP audit   Shadow DOM 红线审计 + 截图 + 纯净 SVG   │
+                   │ 4. compare     生成 原图 | 重绘图 compare.png（有原图）│
+                   └────────────────────────────────────────────────────────┘
+                                        │
+                     ┌──────────────────┴──────────────────┐
+                     ▼                                     ▼
+            独立可编辑矢量图产物                    单文件离线交互播放器
+     diagram.svg · diagram.midnight.svg          index.html (<dg-player> WC)
 ```
 
 ---
 
 ## 效果示例画廊
 
-以下全部由纯语义 JSON 驱动（均通过 `tools/check.mjs` **0 Error / 0 Warning**），共用同一个 `<dg-player>` 组件渲染：
+仓库内置全部 **25 组示例**均由纯语义 JSON 驱动（100% 通过 `tools/check.mjs` **0 Error / 0 Warning**），共用同一个 `<dg-player>` 组件渲染。
+
+### 1. 零坐标确定性自动布局与 WaveDrom 时序套件（v3.8 独立 `.svg` 矢量直出）
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="examples/extreme-01-fsm-pcie6-pam4-ltssm/diagram.svg" alt="PCIe Gen6 PAM4 20态联合状态机" />
+      <br /><sub><b>光滑三次贝塞尔状态机（<code>graphviz</code>）</b> — <a href="examples/extreme-01-fsm-pcie6-pam4-ltssm/"><code>extreme-01-fsm-pcie6-pam4-ltssm</code></a><br />20 状态、3 状态簇与 45 条曲线边（双向梭形弧、自环与跨图长复位弧）</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="examples/extreme-02-elk-rdma-crypto-dpu/diagram.midnight.svg" alt="400G DPU 异构卸载与四重交集安全域" />
+      <br /><sub><b>全形状异构电路 + 90° 交并集轮廓（<code>elk</code>）</b> — <a href="examples/extreme-02-elk-rdma-crypto-dpu/"><code>extreme-02-elk-rdma-crypto-dpu</code></a><br />28 个异构硬件单元 + 4 个非套娃跨界圆角正交包络域 <code>group.contour</code></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="examples/extreme-05-wave-cxl-14track-timing/diagram.svg" alt="CXL.mem 14轨双倍频时序波形图" />
+      <br /><sub><b>14 轨 WaveDrom 数字时序（<code>grid + wave</code>）</b> — <a href="examples/extreme-05-wave-cxl-14track-timing/"><code>extreme-05-wave-cxl-14track-timing</code></a><br />2GHz/1GHz 分频方波时钟、周期标尺、反压冻结与 <code>&lt;waveId&gt;@&lt;cycle&gt;</code> 因果弧线</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="examples/stress-10-cdc-fifo-hybrid/diagram.midnight.svg" alt="异步双时钟域 FIFO 框图与波形混合图" />
+      <br /><sub><b>RTL 电路框图 + 时序波形混合（<code>elk + wave</code>）</b> — <a href="examples/stress-10-cdc-fifo-hybrid/"><code>stress-10-cdc-fifo-hybrid</code></a><br />上半部格雷码跨钟域 FIFO 架构与下半部等宽对齐信号轨因果联动</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="examples/extreme-03-grid-rail-clos-cluster/diagram.svg" alt="8卡轨优化双平面 Clos 集群" />
+      <br /><sub><b>横纵交叉双平面 Clos 矩阵（<code>grid</code>）</b> — <a href="examples/extreme-03-grid-rail-clos-cluster/"><code>extreme-03-grid-rail-clos-cluster</code></a><br />4×8 矩阵、16 线奇偶蝶形交叉主干与非连续多租户纵向隔离包络</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="examples/extreme-06-seq-8actor-cxl-coherency/diagram.midnight.svg" alt="8角色 CXL 3.0 跨机架缓存一致性序列图" />
+      <br /><sub><b>多角色协议握手序列图（<code>sequence</code>）</b> — <a href="examples/extreme-06-seq-8actor-cxl-coherency/"><code>extreme-06-seq-8actor-cxl-coherency</code></a><br />8 条垂直虚线生命线、20 步消息、同行并发双广播与双场景熔断分支</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="examples/extreme-04-bitfield-128b-sec-flit/diagram.svg" alt="128-bit 加密交换网协议头位域图" />
+      <br /><sub><b>零间距 128-bit 协议包头位域表（<code>grid, colGap: 0</code>）</b> — <a href="examples/extreme-04-bitfield-128b-sec-flit/"><code>extreme-04-bitfield-128b-sec-flit</code></a><br />16 等宽列（2-bit/列）× 4 行双字无缝拼接，外挂位号标尺、字节偏移与三向花括号保护区</sub>
+    </td>
+  </tr>
+</table>
+
+### 2. 规范原图保真复刻与 `<dg-player>` 矢量交互舞台
 
 <table>
   <tr>
     <td align="center" width="50%">
       <img src="docs/assets/stack-paper.png" alt="分层协议栈示例" />
-      <br /><sub><b>分层协议栈</b>（<code>examples/ualink-fig-1-3-stack</code>）<br />左右对称栈、接口虚线分隔轨、64B Flit 移动令牌</sub>
+      <br /><sub><b>分层协议栈</b>（<a href="examples/ualink-fig-1-3-stack/"><code>ualink-fig-1-3-stack</code></a>）<br />左右对称栈、接口虚线分隔轨、64B Flit 移动令牌</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/assets/credits-midnight.png" alt="Chiplet 流控环示例" />
-      <br /><sub><b>嵌套流水线与流控环</b>（<code>examples/ualink-chiplet-credits</code>）<br />竖排功能块、多层 Die 嵌套、多场景（流控环 + 重训级联）</sub>
+      <br /><sub><b>嵌套流水线与流控环</b>（<a href="examples/ualink-chiplet-credits/"><code>ualink-chiplet-credits</code></a>）<br />竖排功能块、多层 Die 嵌套、多场景（流控环 + 重训级联）</sub>
     </td>
   </tr>
   <tr>
@@ -94,7 +141,7 @@
     </td>
     <td align="center" width="50%">
       <img src="docs/assets/flowchart-paper.png" alt="决策流程图示例" />
-      <br /><sub><b>决策流程图</b>（<code>examples/ualink-flit-flow</code>）<br />菱形分支判断、正交回退总线、防碰撞自动避让气泡注记</sub>
+      <br /><sub><b>决策流程图</b>（<a href="examples/ualink-flit-flow/"><code>ualink-flit-flow</code></a>）<br />菱形分支判断、正交回退总线、防碰撞自动避让气泡注记</sub>
     </td>
   </tr>
 </table>
@@ -118,17 +165,18 @@ npm install
 npm run verify
 ```
 
-一键运行静动解耦（Route 3）示例：
+一键运行代表性示例：
 
 ```bash
-# 1. 单独验证可复用的静态底图（static.json）
+# 1. 运行静动解耦（Route 3）示例（先验底图 static.json，再构建动态剧本）
 node tools/check.mjs examples/ualink-dl-fsm-route3/static.json --static --no-shots
-
-# 2. 基于 static.json 构建并审计动态讲解剧本（story-trace.json）
 node tools/check.mjs examples/ualink-dl-fsm-route3/story-trace.json --out examples/ualink-dl-fsm-route3/out-trace
+
+# 2. 运行零坐标框图+波形混合示例（同时导出 diagram.svg、diagram.midnight.svg 与 index.html）
+node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 ```
 
-直接用浏览器双击打开 `examples/ualink-dl-fsm-route3/out-trace/index.html`（完全离线可用）：
+直接用浏览器双击打开任意生成的 `index.html`（或画廊总览 [`examples/extreme-gallery.html`](examples/extreme-gallery.html) / [`examples/stress-gallery.html`](examples/stress-gallery.html)，完全离线可用）：
 - `←` / `→` 分步切换 · `Space` 自动播放 · `+` / `-` / `0` 或 `Ctrl+滚轮` / 双击缩放与拖拽 · `O` 键对照原图。
 
 ---
@@ -145,14 +193,14 @@ node tools/check.mjs examples/ualink-dl-fsm-route3/story-trace.json --out exampl
   ```
 - **Claude Code / Codex / Antigravity / Cursor 手动安装**：
   1. 克隆本仓库并执行 `npm install`。
-  2. 将 `skills/diamotion/` 复制到你的 Agent 技能目录（例如 `~/.claude/skills/diamotion/`、`~/.codex/skills/diamotion/` 或项目内 `.cursor/skills/diamotion/`）。
-  3. 在对话中直接把架构图截图或 PDF 页码交给 AI 即可自动生成并完成四阶段验收！
+  2. 将 `skills/diamotion/` 复制到你的 Agent 技能目录（例如 `~/.claude/skills/diamotion/`、`~/.codex/skills/diamotion/` 或工作区内 `.agents/skills/diamotion/`）。
+  3. 在对话中直接把架构图截图、PDF 页码或纯文字协议描述交给 AI，即可自动完成生成与四阶段门禁验收！
 
 ### 常用对话指令示例
 
 - *「用 DiaMotion 把 `spec.pdf` 第 57 页的 Figure 2-24 做成分步动画讲解，重点讲清楚建链与异常回退。」*
-- *「先把这张协议框图预生成并锁定为 `static.json`（用 `--static` 验证），再基于它分别写两份讲解故事：正常 ACK 路径和 NAK 重传恢复。」*
-- *「把下面这段系统架构说明直接用 ELK 自动布局做成交互式分步讲解图。」*
+- *「用 Graphviz 引擎画一张 PCIe Gen6 LTSSM 状态机，包含 L0s/L1 低功耗簇、L0↔Recovery 双向切换弧与自环，并做分步 trace 动画。」*
+- *「生成一张 CXL.mem 14 轨时序波形图，展示 2GHz/1GHz 分频时钟、反压停顿、Poison 告警及跨轨 `@cycle` 重传因果弧线。」*
 
 ---
 
@@ -218,16 +266,54 @@ node tools/check.mjs examples/ualink-dl-fsm-route3/story-trace.json --out exampl
 
 ---
 
-## 内置参考示例
+## 内置参考示例总览（共 25 组）
 
-| 目录 | 图表类型 | 展示特性 |
+以下全部目录均通过 `node tools/check.mjs`（**0 Error / 0 Warning**），并预置浅色 `diagram.svg` 与深色 `diagram.midnight.svg` 独立矢量图。
+
+### A. 规范原图保真复刻与静动解耦（`examples/ualink-*`）
+
+| 目录 | 布局引擎 | 展示特性 |
 |---|---|---|
-| [`examples/ualink-dl-fsm-route3/`](examples/ualink-dl-fsm-route3/) | 静动解耦状态机（`static.json` + `story-trace.json`） | Route 3 `base` 复用、`step.trace`、`regions`、`badges`、`trail: "auto"`、缩放控件 |
-| [`examples/ualink-fig-1-2/`](examples/ualink-fig-1-2/) | 拓扑 / 层级框图 | 多层 `group.contains` 自动包框、多色槽分类、原图保真对齐 |
-| [`examples/ualink-fig-1-3-stack/`](examples/ualink-fig-1-3-stack/) | 分层协议栈 | 左右对称栈、虚线接口分隔轨 `guide`、`tokens` + `flow` |
-| [`examples/ualink-dl-fsm/`](examples/ualink-dl-fsm/) | 状态机（FSM） | 平滑无过冲 Catmull-Rom 弧线（`curve: true`）、双场景切换 |
-| [`examples/ualink-flit-flow/`](examples/ualink-flit-flow/) | 决策流程图 | 菱形判断节点、正交回退总线、`set` 动态值变更 |
-| [`examples/ualink-chiplet-credits/`](examples/ualink-chiplet-credits/) | 嵌套流水线与流控环 | 竖排模块（`vertical: true`）、多层 Die 嵌套、5 条流控环、200% 缩放展示 |
+| [`examples/ualink-dl-fsm-route3/`](examples/ualink-dl-fsm-route3/) | `faithful`（Route 3） | `static.json` + `story-trace.json` 解耦复用、`trace`、`regions`、`badges`、`trail: "auto"` |
+| [`examples/ualink-fig-1-2/`](examples/ualink-fig-1-2/) | `faithful` | 多加速器交换拓扑、多层 `group.contains` 包框、规范原文逐字溯源 |
+| [`examples/ualink-fig-1-3-stack/`](examples/ualink-fig-1-3-stack/) | `faithful` | 左右对称协议栈、虚线接口分隔轨 `guide`、64B Flit 移动 `tokens` |
+| [`examples/ualink-dl-fsm/`](examples/ualink-dl-fsm/) | `faithful` | 向心 Catmull-Rom 平滑弧线（`curve: true`）、建链与故障双场景切换 |
+| [`examples/ualink-flit-flow/`](examples/ualink-flit-flow/) | `faithful` | `diamond` 菱形分支判断、正交回退总线、`set` 动态状态更新 |
+| [`examples/ualink-chiplet-credits/`](examples/ualink-chiplet-credits/) | `faithful` | `vertical: true` 竖排流水条、多层 Die 嵌套、5 条流控环、200% 矢量缩放展示 |
+
+### B. 纯文本 / 一句话生成基线示例（`examples/text-*`）
+
+| 目录 | 布局引擎 | 展示特性 |
+|---|---|---|
+| [`examples/text-8port-pod-switch/`](examples/text-8port-pod-switch/) | `grid` | 横向双交换平面 `Switch 1/2` × 纵向租户域 `Virtual Pod 1/2` 十字正交切分 |
+| [`examples/text-mixed-sets-topology/`](examples/text-mixed-sets-topology/) | `elk` | 7 种硬件形状混排 + 90° 圆角正交折线包络 `group.contour` 自动绕开外部节点 |
+| [`examples/text-axi-sequence/`](examples/text-axi-sequence/) | `sequence` | 自动垂直虚线生命线、本地自检回环、跨生命线消隐胶囊、`tokens` + `trace` |
+
+### C. 协议与微架构综合压测集（`examples/stress-01..10` · [查看画廊](examples/stress-gallery.html)）
+
+| 目录 | 布局引擎 | 展示特性 |
+|---|---|---|
+| [`examples/stress-01-3d-fabric-slicing/`](examples/stress-01-3d-fabric-slicing/) | `grid` | 8 卡三平面交换网（Port A/B + OOB BMC）与碎裂跳选非连续多租户域包络 |
+| [`examples/stress-02-ualink-dual-stack/`](examples/stress-02-ualink-dual-stack/) | `grid` | 双端 5 层互连协议栈、同层逻辑帧虚线对等轨、旁路重传流控环与跨层遥测子集 |
+| [`examples/stress-03-ooo-pipeline-domains/`](examples/stress-03-ooo-pipeline-domains/) | `elk` | 乱序处理器异构流水线（`pill`/`cylinder`/`hexagon`/`mux`/`xor`/`diamond`/`chip`）+ 三域交集包络 |
+| [`examples/stress-04-pcie-ltssm-fsm/`](examples/stress-04-pcie-ltssm-fsm/) | `graphviz` | PCIe LTSSM 10 态链路训练状态机、`Low-Power` 簇、双向梭形切换弧与重训自环 |
+| [`examples/stress-05-flit-header-bitfields/`](examples/stress-05-flit-header-bitfields/) | `grid`（`colGap: 0`） | 64-bit 双字控制包头紧凑无缝位域结构、跨列字段、位号标尺与 `HdrCRC` 花括号 |
+| [`examples/stress-06-axi-burst-backpressure-wave/`](examples/stress-06-axi-burst-backpressure-wave/) | `grid` + `wave` | 7 轨 AXI 突发读波形、`RREADY=0` 反压停顿、`SLVERR` 重传与 `<waveId>@<cycle>` 因果弧 |
+| [`examples/stress-07-chi-mesi-snoop-seq/`](examples/stress-07-chi-mesi-snoop-seq/) | `sequence` | 5 角色 AMBA CHI `ReadUnique` + DCT 脏行直传握手序列与目录自环更新 |
+| [`examples/stress-08-noc-mesh-fault-detour/`](examples/stress-08-noc-mesh-fault-detour/) | `grid` | 3×3 2D Mesh NoC（24 条双向独立链路）、L 形故障隔离轮廓与双场景绕障对比 |
+| [`examples/stress-09-crossbar-dma-fanout/`](examples/stress-09-crossbar-dma-fanout/) | `elk` | 4×4 高扇入扇出 QoS Crossbar、顶部仲裁器、多存储体与底部乱序响应重排回环 |
+| [`examples/stress-10-cdc-fifo-hybrid/`](examples/stress-10-cdc-fifo-hybrid/) | `elk` + `wave` | 上半部双时钟域异步 FIFO + 两级同步器框图与下半部 5 轨满标志时序联动 |
+
+### D. 高密度单原型极限基准集（`examples/extreme-01..06` · [查看画廊](examples/extreme-gallery.html)）
+
+| 目录 | 布局引擎 | 展示特性 |
+|---|---|---|
+| [`examples/extreme-01-fsm-pcie6-pam4-ltssm/`](examples/extreme-01-fsm-pcie6-pam4-ltssm/) | `graphviz` | 20 状态、3 功能簇、45 条三次贝塞尔迁移边（4 对双向边、3 自环、5 条跨全图复位长弧） |
+| [`examples/extreme-02-elk-rdma-crypto-dpu/`](examples/extreme-02-elk-rdma-crypto-dpu/) | `elk` | 400G DPU 28 个全形状异构卸载单元、3 主子系统 + 4 重交集安全/快钟/直通包络域 |
+| [`examples/extreme-03-grid-rail-clos-cluster/`](examples/extreme-03-grid-rail-clos-cluster/) | `grid` | 8×GPU 轨优化双平面 Clos 集群（4×8 矩阵、16 线奇偶蝶形交叉等共 44 线 + 3 租户域） |
+| [`examples/extreme-04-bitfield-128b-sec-flit/`](examples/extreme-04-bitfield-128b-sec-flit/) | `grid`（`colGap: 0`） | 128-bit 加密认证交换头（16 等宽列 × 4 行双字、24 位域、十六进制偏移与三向花括号） |
+| [`examples/extreme-05-wave-cxl-14track-timing/`](examples/extreme-05-wave-cxl-14track-timing/) | `grid` + `wave` | CXL.mem 14 轨双倍频时序（`C1..C14`、`Δt = 3 clk` 延时尺、Poison 毒化与 8 条跨轨弧） |
+| [`examples/extreme-06-seq-8actor-cxl-coherency/`](examples/extreme-06-seq-8actor-cxl-coherency/) | `sequence` | 8 角色 CXL 3.0 跨机架一致性（20 条消息、同行左右并发双广播与 ACL 熔断双分支场景） |
 
 ---
 
@@ -235,15 +321,15 @@ node tools/check.mjs examples/ualink-dl-fsm-route3/story-trace.json --out exampl
 
 | 命令 | 说明 |
 |---|---|
-| `node tools/check.mjs <file> [--themes paper,midnight] [--out <dir>] [--loose] [--static] [--no-shots] [--no-compare]` | 统一四阶段质量门禁（`lint` → `layout+build` → CDP 活体审计+截图 → `compare.png`） |
-| `node tools/lint.mjs <file> [--source text.txt] [--loose] [--static]` | 静态规则校验（Schema、禁写样式、认知预算、静态几何、原文引用） |
-| `node tools/layout.mjs <file> [-o resolved.json]` | 运行 `faithful` / `elk` / `manual` 布局引擎并输出解析后坐标 |
+| `node tools/check.mjs <file> [--themes paper,midnight] [--out <dir>] [--svg-steps] [--svg-bg solid\|transparent] [--no-svg] [--no-shots] [--no-compare]` | 统一四阶段质量门禁（`lint` → `layout+build` → CDP 活体审计+截图+独立 `.svg` 导出 → `compare.png`） |
+| `node tools/lint.mjs <file> [--source text.txt] [--loose] [--static]` | 静态规则校验（Schema、禁写样式、认知预算、静态几何、三态溯源门禁） |
+| `node tools/layout.mjs <file> [-o resolved.json]` | 运行 `faithful` / `graphviz` / `elk` / `grid` / `sequence` / `manual` 布局引擎并输出解析后坐标 |
 | `node tools/build.mjs <file> [-o index.html] [--theme paper] [--no-switcher] [--static]` | 构建单文件离线 HTML（支持直接 `file://` 打开） |
 | `node tools/shot.mjs <file> [--themes paper,midnight] [--out <dir>] [--size 1280x1000]` | 跨主题 × 场景 × 步骤快速无头截图 |
 | `python tools/crop_figure.py <spec.pdf> --page N --figure "x-y" --out <dir>` | 从 PDF 自动裁剪插图生成 `original.png` 与 `source.txt`（需 PyMuPDF） |
 | `python tools/pdf_geom.py <spec.pdf> --page N --figure "x-y" -o raw_geometry.json` | 提取矢量 PDF 的归一化框/线/文字锚点辅助生成 `static.json` |
 | `python tools/compare.py <orig.png> <redraw.png> -o compare.png` | 合成左右并排 `原图 \| 重绘图` 对比图（需 Pillow） |
-| `npm run build:player` / `npm run verify` | 从 `src/player/*` + `src/core/*` 重新打包 `player/dg-player.js` 并跑全套单测 |
+| `npm run build:player` / `npm run verify` | 从 `src/player/*` + `src/core/*` 重新打包 `player/dg-player.js` 并跑全套单测与架构守卫 |
 
 ---
 
@@ -294,32 +380,33 @@ node tools/check.mjs examples/ualink-dl-fsm-route3/story-trace.json --out exampl
 
 ---
 
-## 目录结构
+## 目录结构（六层单向无环架构）
 
 ```text
 diamotion/
 ├── src/
-│   ├── core/            纯同构核心模型、中英文宽度估算、几何运算与校验（零 Node/DOM/elkjs 依赖）
-│   ├── player/          模块化 <dg-player> 源码（component、styles、svg-renderer、svg-primitives、svg-wave、notes、overlays、tokens）
-│   ├── layout/          可插拔布局注册表（faithful、elk + elk-postroute、manual、shared）
-│   ├── lint/            纯静态规则校验器（结构、教学预算、规范原文逐字校对）
-│   ├── audit/           无头浏览器 Shadow DOM 活体几何审计器
-│   ├── pipeline/        离线 HTML 构建与四阶段 check 编排管线
-│   └── adapters/        零依赖 CDP 浏览器驱动、CLI 解析、ESM 打包器、文件系统与对比图桥接
+│   ├── core/            [1] 纯零依赖核心原语（model、text、geometry、shapes、svg-path、wave、validate）
+│   ├── lint/            [2] 纯静态规则校验器（rules-structure、rules-pedagogy、quotes）
+│   ├── player/          [3] 模块化 <dg-player> Web Component（component、styles、svg-renderer、svg-primitives、svg-wave、notes、overlays、tokens）
+│   ├── layout/          [4] 公共几何与路由层（bounds、wave-layout、group-hierarchy、contour-grid、contours、ortho-channel、ortho-router、edge-labels）
+│   │   └── engines/         6 大正交解耦布局引擎（faithful、graphviz、elk、grid、sequence、manual）
+│   ├── audit/           [5] 无头浏览器 Shadow DOM 红线审计与 SVG 烘焙（dom-helpers、dom-redlines、dom-checks、svg-export）
+│   ├── pipeline/        [6] 离线 HTML 构建与四阶段 check 编排管线
+│   └── adapters/        [6] 零依赖 CDP 浏览器驱动、ESM 打包器、CLI 解析、文件系统与对比图桥接
 ├── player/dg-player.js  预构建单文件零依赖 Web Component 产物
 ├── themes/              内置 CSS 主题（paper.css、midnight.css）
 ├── schema/              JSON Schema（Draft 2020-12），覆盖 diagram.json / static.json / story.json
-├── skills/diamotion/    可移植 AI Agent Skill（SKILL.md）
+├── skills/diamotion/    可移植 AI Agent Skill（SKILL.md v3.8）
 ├── tools/               轻量 Node / Python 命令行入口
-├── examples/            6 套通过门禁的 UALink 参考示例（含单文件与 Route 3 静动解耦）
+├── examples/            25 组通过门禁的示例库（ualink-*、text-*、stress-01..10、extreme-01..06 及双画廊）
 ├── docs/assets/         中英文 README 精选展示截图
-└── test/                零外部测试框架依赖的 node:test 单元测试集（87 项）
+└── test/                零外部测试框架依赖的 node:test 单元与架构守卫测试集（109 项）
 ```
 
 ---
 
 ## 贡献与开源协议
 
-欢迎提交 Issue 或 Pull Request，架构边界与提交流程请见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+欢迎提交 Issue 或 Pull Request，六层无环架构边界与提交流程请见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 本项目基于 [MIT License](LICENSE) 开源。

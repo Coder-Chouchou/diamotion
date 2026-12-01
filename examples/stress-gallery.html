@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DiaMotion v3.8 · 10 张纯自然语言零坐标极限压测画廊</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f17;--card:#121826;--border:#233047;--fg:#e5edf8;--muted:#94a3b8;--accent:#38bdf8}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 28px 64px;font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg)}
+.top{max-width:1720px;margin:0 auto 28px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:1px solid var(--border);padding-bottom:18px}
+.top h1{margin:0;font-size:24px;letter-spacing:.3px}
+.top p{margin:6px 0 0;color:var(--muted)}
+.list{max-width:1720px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.card-hdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.card-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.card-title h2{margin:0;font-size:18px}
+.badge-num{background:#1e293b;color:var(--accent);font-weight:700;padding:2px 9px;border-radius:6px;font-family:ui-monospace,monospace}
+.badge-eng,.badge-dim{background:#1a2436;border:1px solid #2d3e5a;color:#cbd5e1;padding:2px 9px;border-radius:6px;font-size:12px;font-family:ui-monospace,monospace}
+.badge-pass{background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.4);color:#4ade80;padding:2px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.btn-link{color:#0b0f17;background:var(--accent);text-decoration:none;font-weight:600;padding:6px 14px;border-radius:8px;font-size:13px}
+.btn-link:hover{opacity:.92}
+.prompt{margin:12px 0 16px;padding:10px 14px;background:#0e1420;border-left:3px solid var(--accent);border-radius:6px;color:#cbd5e1;font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1100px){.pair{grid-template-columns:1fr}}
+.pane{margin:0;border-radius:10px;padding:12px;border:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
+.pane-light{background:#f8fafc;color:#0f172a}
+.pane-dark{background:#090d16;color:#e2e8f0}
+.pane figcaption{font-size:12px;font-weight:600;opacity:.82}
+.pane img{width:100%;height:auto;display:block;border-radius:6px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>DiaMotion v3.8 &middot; 10 张高复杂度纯自然语言零坐标极限压测画廊</h1>
+    <p>全部 10 张图严守零手写坐标铁律（100% 由 graphviz / elk / grid / sequence 原生自动布局路由生成，ELK 零人工 :frac 拐杖参数），全部通过 lint + layout + DOM audit（0 errors / 0 warnings），并导出零 CSS 变量纯静态双主题 SVG。</p>
+  </div>
+  <a class="btn-link" href="./extreme-gallery.html">前往 6 张地狱级单原型 Boss 画廊 (Extreme 01–06) &rarr;</a>
+</header>
+<main class="list">
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#01</span>
+        <h2>8 卡三平面交换与非连续多租户域切分</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">2582 &times; 640 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-01-3d-fabric-slicing/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>某智算节点含 8 颗 AI 加速卡（GPU 0～GPU 7），每颗卡具备 Port A（主数据面）、Port B（副数据面）和 BMC（带外管理口）。横向存在三套独立交换网络：全部 8 卡的 Port A 接入 Leaf Switch A（含 A0～A7 共 8 个下行口）；全部 8 卡的 Port B 接入 Leaf Switch B（含 B0～B7 共 8 个下行口）；全部 8 卡的 BMC 口汇聚接入顶侧或底侧独立的 OOB Mgmt Switch。与此同时，纵向按多租户安全域切分，且存在碎裂跳选分配：Tenant Alpha 安全域 包含 GPU 0、GPU 1、GPU 2、GPU 4 及其占用的 A0, A1, A2, A4 与 B0, B1, B2, B4 端口；Tenant Beta 安全域 包含 GPU 3、GPU 5、GPU 6、GPU 7 及其占用的 A3, A5, A6, A7 与 B3, B5, B6, B7 端口（OOB Mgmt Switch 不属于任何租户域）。请展示横向三网分层、纵向非连续租户隔离包络及跨卡通信与带外巡检流程。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-01-3d-fabric-slicing/diagram.svg</code>)</figcaption>
+        <img src="./stress-01-3d-fabric-slicing/diagram.svg" alt="8 卡三平面交换与非连续多租户域切分 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-01-3d-fabric-slicing/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-01-3d-fabric-slicing/diagram.midnight.svg" alt="8 卡三平面交换与非连续多租户域切分 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#02</span>
+        <h2>双端 5 层互连协议栈与重传流控环</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">1170 &times; 722 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-02-ualink-dual-stack/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制两端对称的 5 层高速互连协议栈（左侧 Initiator 端，右侧 Target 端），自顶向下依次为：Application 层、Transaction 层、Data Link 层、PHY PCS 层、SerDes PMA 层。同层之间在对等中轴线上标示逻辑协议帧虚线对应关系（依次为 Mem Read/Write 语义、TL Flit 封装、DL Flit + CRC、64B/66B 编码块），最底层 SerDes PMA 层 之间通过实线高速物理差分通道 8x Differential Lanes 双向互联。此外，在左侧 Initiator 端 的 Data Link 层 旁挂载 Retry Buffer 与 Tx Credit 计数器 构成重传与流控小环路；并用一个跨层集合框 Telemetry 遥测监控集 圈住左侧的 Transaction 层、Data Link 层 和 PHY PCS 层（不包含顶层 Application 和底层 PMA）。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-02-ualink-dual-stack/diagram.svg</code>)</figcaption>
+        <img src="./stress-02-ualink-dual-stack/diagram.svg" alt="双端 5 层互连协议栈与重传流控环 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-02-ualink-dual-stack/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-02-ualink-dual-stack/diagram.midnight.svg" alt="双端 5 层互连协议栈与重传流控环 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#03</span>
+        <h2>乱序处理器异构流水线与三域交集包络</h2>
+        <span class="badge-eng">engine: elk</span>
+        <span class="badge-dim">2581 &times; 513 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-03-ooo-pipeline-domains/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>某乱序处理器后端与访存流水线包含以下异构硬件单元：取指队列 FetchQ（胶囊形 pill）→ 译码器 Decode（矩形）→ 重命名表 RenameRAT（圆柱体 cylinder）→ 发射队列 IssueQ（矩形），从 IssueQ 分两路并发进入 整数运算单元 ALU（六边形 hexagon）和 地址生成单元 AGU（六边形 hexagon）；AGU 连接到 Load/Store 缓冲 LSBuf（圆柱体 cylinder）；ALU 与 LSBuf 共同汇聚进入 结果写回选择器 WBMux（多路器 mux）→ ECC 校验器 ECCXor（异或圆 xor）→ 异常判定器 TrapChk（菱形 diamond）。若 TrapChk 判定正常则提交至 重排序缓冲 ROB（芯片形 chip），并由 ROB 向 IssueQ 返回一条 Credit 释放 反馈路径；若判定异常则由 TrapChk 向 FetchQ 和 RenameRAT 发出 Flush 冲刷 回退控制线。全图叠加 3 个相互交集的非套娃硬件域：① Always-On 常电域（含 FetchQ、ROB、TrapChk）；② 2GHz 快时钟域（含 IssueQ、ALU、AGU、WBMux、ECCXor、TrapChk）；③ ECC 容错保护域（含 RenameRAT、LSBuf、ECCXor、ROB）。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-03-ooo-pipeline-domains/diagram.svg</code>)</figcaption>
+        <img src="./stress-03-ooo-pipeline-domains/diagram.svg" alt="乱序处理器异构流水线与三域交集包络 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-03-ooo-pipeline-domains/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-03-ooo-pipeline-domains/diagram.midnight.svg" alt="乱序处理器异构流水线与三域交集包络 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#04</span>
+        <h2>PCIe LTSSM 10 态链路训练与恢复状态机</h2>
+        <span class="badge-eng">engine: graphviz</span>
+        <span class="badge-dim">1834 &times; 724 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-04-pcie-ltssm-fsm/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制包含 10 个状态的链路训练状态机（LTSSM）：主干建立路径为 Detect → Polling → Configuration → L0 正常工作。围绕 L0 正常工作 存在一个低功耗状态组 Low-Power 节能子集（含 L0s 浅休眠、L1 深休眠、L2 断电休眠）：L0 正常工作 与 L0s 浅休眠 之间存在双向切换（Entry 进入与 FTS Fast Exit 快速唤醒两条独立有向边），L0 正常工作 可进入 L1 深休眠；而 Recovery 重训练 作为核心枢纽状态，与 L0 正常工作 之间存在双向有向边（Link Error / Speed Change 进入 Recovery，Re-lock OK 返回 L0），同时 L0s 浅休眠、L1 深休眠、Configuration 均可跳转至 Recovery 重训练，且 Recovery 重训练 带有 Bit Lock Retry 自环。此外从 Configuration 可分支进入 Loopback 环回测试 或 Disabled 禁用，Recovery 重训练 超时进入 Hot Reset 热复位，而 L2 断电休眠、Loopback、Disabled、Hot Reset 最终均汇聚回退至起始态 Detect。分步演示正常建链、L0↔L0s/Recovery 双向切换与异常复位全流程（包含 trace 单次描边动效）。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-04-pcie-ltssm-fsm/diagram.svg</code>)</figcaption>
+        <img src="./stress-04-pcie-ltssm-fsm/diagram.svg" alt="PCIe LTSSM 10 态链路训练与恢复状态机 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-04-pcie-ltssm-fsm/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-04-pcie-ltssm-fsm/diagram.midnight.svg" alt="PCIe LTSSM 10 态链路训练与恢复状态机 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#05</span>
+        <h2>64-bit 控制包头双字紧凑位域结构</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">1418 &times; 294 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-05-flit-header-bitfields/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制一个 64-bit（双 32-bit 字：上排 DW0 [31:0]、下排 DW1 [63:32]，按 8 列字节网格紧凑无缝拼接）的协议控制包头位域结构图。上排 DW0 从高位到低位（左到右共 8 格）依次为：Fmt (4b) 占 1 格、OpCode (8b) 占 2 格、VC (4b) 占 1 格、Attr (4b) 占 1 格、PayloadLen (12b) 占 3 格；下排 DW1 从高位到低位依次为：SrcID (8b) 占 2 格、DstID (8b) 占 2 格、Tag (8b) 占 2 格、Rsvd (4b) 占 1 格、HdrCRC (4b) 占 1 格。在顶底标出关键位域起止位号（[31:28]、[27:20]、[19:16]、[15:12]、[11:0] 及 [63:56]、[55:48]、[47:40]、[39:36]、[35:32]），并用花括号 brace 标明除 Rsvd 与 HdrCRC 外的前 6.5 个字节均受 HdrCRC 保护范围 覆盖。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-05-flit-header-bitfields/diagram.svg</code>)</figcaption>
+        <img src="./stress-05-flit-header-bitfields/diagram.svg" alt="64-bit 控制包头双字紧凑位域结构 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-05-flit-header-bitfields/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-05-flit-header-bitfields/diagram.midnight.svg" alt="64-bit 控制包头双字紧凑位域结构 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#06</span>
+        <h2>AXI 突发读传输、反压停顿与错包重传时序</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">1834 &times; 504 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-06-axi-burst-backpressure-wave/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制 7 轨严格 t = 0 左对齐的突发读传输与反压重传硬件时序波形图，自上而下依次为：ACLK（连续 10 个周期的时钟脉冲）、ARVALID、ARREADY、ARADDR[31:0]、RVALID、RREADY、RDATA / RRESP。时序行为如下：第 1～2 拍发起读地址 0x4000 (Len=4)，但从端第 2 拍才拉高 ARREADY 完成地址握手；第 3 拍数据通道空闲等待；第 4 拍返回 Beat0 正常握手；第 5～6 拍主端拉低 RREADY=0 产生反压，RVALID 与 Beat1 数据保持稳定停顿直到第 6 拍握手通过；第 7 拍返回 Beat2 (SLVERR) 触发奇偶校验错；第 8 拍总线短暂高阻/无效态后，第 9 拍重传 Beat2_Retry (OK)，第 10 拍传输最后一拍 Beat3 (LAST) 收尾。用分步时间窗高亮（regions）依次拆解：地址等待握手、主端反压保持、错包拦截与重传收尾。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-06-axi-burst-backpressure-wave/diagram.svg</code>)</figcaption>
+        <img src="./stress-06-axi-burst-backpressure-wave/diagram.svg" alt="AXI 突发读传输、反压停顿与错包重传时序 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-06-axi-burst-backpressure-wave/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-06-axi-burst-backpressure-wave/diagram.midnight.svg" alt="AXI 突发读传输、反压停顿与错包重传时序 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#07</span>
+        <h2>AMBA CHI ReadUnique 与 DCT 脏行直传序列</h2>
+        <span class="badge-eng">engine: sequence</span>
+        <span class="badge-dim">1492 &times; 911 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-07-chi-mesi-snoop-seq/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制 5 个参与方的片上 Cache 一致性独占读（ReadUnique + Direct Cache Transfer）顺序交互图，从左到右五条垂直生命线依次为：RN-F0 请求核、HN-F 目录主节点、RN-F1 脏缓存核、RN-F2 共享干净核、SN-F 内存控制器。交互顺序如下：① RN-F0 请求核 向 HN-F 目录主节点 发送 ReadUnique (Addr A)；② HN-F 目录主节点 发生自环动作 查目录命中 RN-F1(Dirty) + RN-F2(Clean)；③ HN-F 向 RN-F2 共享干净核 发送跨生命线监听 SnpUniqueFwd(作废)；④ HN-F 向 RN-F1 脏缓存核 发送 SnpUniqueFwd (DCT 直传 RN-F0)；⑤ RN-F2 共享干净核 向 HN-F 返回 SnpResp_I (已作废)；⑥ RN-F1 脏缓存核 直接跨越 HN-F 向最左侧 RN-F0 请求核 发送高速直传数据 CompData_UD (64B 脏行直传)；⑦ RN-F1 脏缓存核 向 HN-F 回复 SnpResp_I_Fwded；⑧ HN-F 向最右侧 SN-F 内存控制器 可选异步写出或向 RN-F0 下发最终确认（此处由 RN-F0 向 HN-F 发送 CompAck 闭环，随后 HN-F 执行自环 更新目录 Owner=RN-F0，若淘汰脏行则向 SN-F 内存控制器 发送 WriteNoSnpClean 并收到 CompDBIDResp）。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-07-chi-mesi-snoop-seq/diagram.svg</code>)</figcaption>
+        <img src="./stress-07-chi-mesi-snoop-seq/diagram.svg" alt="AMBA CHI ReadUnique 与 DCT 脏行直传序列 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-07-chi-mesi-snoop-seq/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-07-chi-mesi-snoop-seq/diagram.midnight.svg" alt="AMBA CHI ReadUnique 与 DCT 脏行直传序列 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#08</span>
+        <h2>3×3 2D Mesh NoC 双向链路与 L 形故障绕障</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">661 &times; 555 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-08-noc-mesh-fault-detour/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制一个 3×3 的二维片上网络（2D Mesh NoC）路由器阵列：共 3 行 3 列 9 个路由节点（第 0 行 R00, R01, R02；第 1 行 R10, R11, R12；第 2 行 R20, R21, R22）。每一对水平相邻和垂直相邻的路由器之间都具备双向独立物理链路（东向 E 与西向 W 两条反向有向边，南向 S 与北向 N 两条反向有向边，共计 24 条有向连线，严禁反向边重合叠死！）。当前芯片中部偏右下发生局部过热故障，形成一个 L 形的 Fault Quarantine 故障隔离区 集合框，精确圈住 R11、R12、R21 三个节点（不得圈入 R00, R01, R02, R10, R20, R22）。请设计 2 个对比场景（scenes）：场景 1 展示传统固定维序 XY 路由从左上角 R00 发包去往右下角 R22 时在 R02 → R12 边界撞上故障隔离区被阻断；场景 2 展示自适应绕障路由从 R00 → R10 → R20 沿西侧边缘南下，但在 R20 → R21 处感知隔离区，动态分析说明为何 L 形隔离（R12 与 R21 同时故障）会导致 R22 成为拓扑孤岛，随后将 R12 降级恢复为半通态使 R00 → R01 → R02 → R12 → R22 恢复连通！</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-08-noc-mesh-fault-detour/diagram.svg</code>)</figcaption>
+        <img src="./stress-08-noc-mesh-fault-detour/diagram.svg" alt="3×3 2D Mesh NoC 双向链路与 L 形故障绕障 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-08-noc-mesh-fault-detour/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-08-noc-mesh-fault-detour/diagram.midnight.svg" alt="3×3 2D Mesh NoC 双向链路与 L 形故障绕障 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#09</span>
+        <h2>4×4 QoS Crossbar 高扇入扇出与响应重排互连</h2>
+        <span class="badge-eng">engine: elk</span>
+        <span class="badge-dim">2538 &times; 793 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-09-crossbar-dma-fanout/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>绘制高扇入扇出的 4 主 × 4 从片上互连架构：左侧 4 个主设备（CPU 簇、NPU 矩阵核、PCIe 根复合体、RDMA 网卡引擎）各自连接独立的请求入口缓冲（ReqFIFO_0～ReqFIFO_3）；4 个请求缓冲全部接入中央 4x4 QoS Crossbar 交换矩阵（芯片形 chip），同时向顶部的 QoS 轮询仲裁器 Arbiter（菱形 diamond）发送 Req 仲裁请求，并由 Arbiter 向 Crossbar 下发 Grant 通道授权 控制线。Crossbar 右侧扇出连接 4 个从设备：HBM 通道 0（圆柱体）、HBM 通道 1（圆柱体）、片上 SRAM 池（圆柱体）、CSR 配置寄存器组（矩形）。4 个从设备的完成响应统一汇聚进入底部的 乱序响应重排器 RespReorder（多路器 mux），再由 RespReorder 分别回送一条读响应通路给左侧的 CPU 簇 和 NPU 矩阵核，同时当发生越界访问时由 CSR 配置寄存器组 向 CPU 簇 发出一条独立的 IRQ 异常中断 告警线。</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-09-crossbar-dma-fanout/diagram.svg</code>)</figcaption>
+        <img src="./stress-09-crossbar-dma-fanout/diagram.svg" alt="4×4 QoS Crossbar 高扇入扇出与响应重排互连 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-09-crossbar-dma-fanout/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-09-crossbar-dma-fanout/diagram.midnight.svg" alt="4×4 QoS Crossbar 高扇入扇出与响应重排互连 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+<section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">#10</span>
+        <h2>异步双时钟域 FIFO 架构与满标志握手混合图</h2>
+        <span class="badge-eng">engine: elk</span>
+        <span class="badge-dim">1718 &times; 874 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./stress-10-cdc-fifo-hybrid/index.html" target="_blank">打开交互动画 &rarr;</a>
+    </header>
+    <p class="prompt"><strong>Prompt：</strong>在同一张画布上绘制“上半部异步双时钟域 FIFO 硬件结构框图 + 下半部快写慢读满标志握手时序波形”的混合图。上半部框图分为左右两个时钟域分组框：左侧 Write Clock 写时钟域 (clk_wr) 内含 写指针生成与格雷码转换 WrPtr_Bin2Gray、写满比较器 Full_Cmp；中部跨时钟域共享存储体为 双端口异步 RAM DualPort_SRAM（圆柱体，WrPtr_Bin2Gray 驱动其写地址口）；右侧 Read Clock 读时钟域 (clk_rd) 内含 读指针生成与格雷码转换 RdPtr_Bin2Gray（驱动 DualPort_SRAM 读地址口）、读空比较器 Empty_Cmp；跨时钟域边界存在两条反向同步链：WrPtr_Bin2Gray → Sync_W2R_2FF → Empty_Cmp（写指针同步到读域判空）与 RdPtr_Bin2Gray → Sync_R2W_2FF → Full_Cmp（读指针同步到写域判满），并用一个跨界集合框 CDC 亚稳态防护带 圈住 Sync_W2R_2FF 与 Sync_R2W_2FF 两个同步器。下半部挂载 5 条 t = 0 对齐的信号波形：clk_wr、wr_en、wptr_gray、rq2_wptr (同步后读指针)、wfull，分步将上方电路的数据/格雷码流动与下方对应时钟沿的满标志置位及解除联动高亮讲解！</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper 白底独立矢量图 (<code>stress-10-cdc-fifo-hybrid/diagram.svg</code>)</figcaption>
+        <img src="./stress-10-cdc-fifo-hybrid/diagram.svg" alt="异步双时钟域 FIFO 架构与满标志握手混合图 paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight 暗底独立矢量图 (<code>stress-10-cdc-fifo-hybrid/diagram.midnight.svg</code>)</figcaption>
+        <img src="./stress-10-cdc-fifo-hybrid/diagram.midnight.svg" alt="异步双时钟域 FIFO 架构与满标志握手混合图 midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>

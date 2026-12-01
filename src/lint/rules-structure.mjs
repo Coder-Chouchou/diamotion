@@ -14,6 +14,10 @@ import {
   LINK_STYLES,
   LINK_Z_LAYERS,
   LAYOUT_ENGINES,
+  AUTO_LAYOUT_ENGINES,
+  GV_ENGINES,
+  GV_SPLINES,
+  LAYER_CONSTRAINTS,
   LAYOUT_DIRS,
   LAYOUT_ROUTING,
   LAYOUT_WRAPPING,
@@ -23,11 +27,19 @@ import {
   getLayoutMode,
 } from '../core/model.mjs';
 import { estimateTextWidth } from '../core/text.mjs';
+import {
+  resolveWaveCycleValue,
+  VALID_WAVE_RE,
+  WAVE_ENDPOINT_SIDES,
+} from '../core/wave.mjs';
 
 export const themeAgnosticRootRule = {
   id: 'theme-agnostic-root',
   run(ctx) {
     ctx.checkForbidden(ctx.d, 'root');
+    if (ctx.d.prompt != null && typeof ctx.d.prompt !== 'string') {
+      ctx.fatal('prompt must be a string');
+    }
   },
 };
 
@@ -36,15 +48,15 @@ export const layoutAndCanvasRule = {
   run(ctx) {
     const { d } = ctx;
     const layoutMode = ctx.layoutMode || getLayoutMode(d);
-    const isAutoLayout = layoutMode === 'elk';
+    const isAutoLayout = AUTO_LAYOUT_ENGINES.has(layoutMode);
     const isFaithful = layoutMode === 'faithful';
 
     // Validate layout config when present
     if (typeof d.layout === 'string' && !LAYOUT_ENGINES.has(d.layout)) {
-      ctx.fatal(`layout "${d.layout}" must be one of faithful|elk|manual`);
+      ctx.fatal(`layout "${d.layout}" must be one of faithful|elk|grid|sequence|graphviz|manual`);
     } else if (d.layout && typeof d.layout === 'object') {
       if (d.layout.engine != null && !LAYOUT_ENGINES.has(d.layout.engine)) {
-        ctx.fatal(`layout.engine "${d.layout.engine}" must be one of faithful|elk|manual`);
+        ctx.fatal(`layout.engine "${d.layout.engine}" must be one of faithful|elk|grid|sequence|graphviz|manual`);
       }
       if (d.layout.direction != null && !LAYOUT_DIRS.has(d.layout.direction)) {
         ctx.fatal(`layout.direction "${d.layout.direction}" must be one of DOWN|RIGHT|UP|LEFT`);
@@ -52,15 +64,26 @@ export const layoutAndCanvasRule = {
       if (d.layout.routing != null && !LAYOUT_ROUTING.has(d.layout.routing)) {
         ctx.fatal(`layout.routing "${d.layout.routing}" must be ORTHOGONAL or POLYLINE`);
       }
+      if (d.layout.splines != null && !GV_SPLINES.has(d.layout.splines)) {
+        ctx.fatal(`layout.splines "${d.layout.splines}" must be one of spline|curved|polyline|ortho|line`);
+      }
+      if (d.layout.gvEngine != null && !GV_ENGINES.has(d.layout.gvEngine)) {
+        ctx.fatal(`layout.gvEngine "${d.layout.gvEngine}" must be one of dot|circo|neato|fdp`);
+      }
       if (d.layout.wrapping != null && !LAYOUT_WRAPPING.has(d.layout.wrapping)) {
         ctx.fatal(`layout.wrapping "${d.layout.wrapping}" must be OFF, SINGLE_EDGE, or MULTI_EDGE`);
       }
       if (d.layout.aspectRatio != null && (!isFinNum(d.layout.aspectRatio) || !(d.layout.aspectRatio > 0))) {
         ctx.fatal('layout.aspectRatio must be a positive number');
       }
-      for (const k of ['nodeGap', 'layerGap', 'groupPad', 'edgeGap', 'pad']) {
+      for (const k of ['nodeGap', 'layerGap', 'groupPad', 'edgeGap', 'pad', 'colGap', 'rowGap', 'actorGap', 'stepGap']) {
         if (d.layout[k] != null && (!isFinNum(d.layout[k]) || d.layout[k] < 0)) {
           ctx.fatal(`layout.${k} must be a non-negative number`);
+        }
+      }
+      for (const k of ['preserveOrder', 'uniformCols', 'uniformRows', 'stretchCells', 'concentrate']) {
+        if (d.layout[k] != null && typeof d.layout[k] !== 'boolean') {
+          ctx.fatal(`layout.${k} must be a boolean`);
         }
       }
     }
@@ -232,6 +255,23 @@ export const elementsRule = {
             ctx.fatal(`${e.id}: ${k} must be a boolean`);
           }
         }
+        if (e.layer != null && !LAYER_CONSTRAINTS.has(e.layer)) {
+          ctx.fatal(`${e.id}: invalid layer "${e.layer}" (use FIRST|LAST|FIRST_SEPARATE|LAST_SEPARATE|NONE)`);
+        }
+        if (e.layerConstraint != null && !LAYER_CONSTRAINTS.has(e.layerConstraint)) {
+          ctx.fatal(`${e.id}: invalid layerConstraint "${e.layerConstraint}"`);
+        }
+      }
+
+      for (const k of ['row', 'col']) {
+        if (e[k] != null && (!Number.isInteger(e[k]) || e[k] < 0)) {
+          ctx.fatal(`${e.id}: ${k} must be a non-negative integer`);
+        }
+      }
+      for (const k of ['rowSpan', 'colSpan']) {
+        if (e[k] != null && (!Number.isInteger(e[k]) || e[k] < 1)) {
+          ctx.fatal(`${e.id}: ${k} must be a positive integer`);
+        }
       }
 
       if (type === 'group') {
@@ -241,19 +281,59 @@ export const elementsRule = {
         if (e.fill != null && !GROUP_FILLS.has(e.fill)) {
           ctx.fatal(`${e.id}: invalid group fill "${e.fill}" (use none|tint)`);
         }
-        if (e.labelPos != null && !GROUP_LABEL_POS.has(e.labelPos)) {
-          ctx.fatal(`${e.id}: invalid group labelPos "${e.labelPos}"`);
+        if (e.labelPos != null) {
+          const validStr = typeof e.labelPos === 'string' && GROUP_LABEL_POS.has(e.labelPos);
+          const validPt = Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]);
+          if (!validStr && !validPt) {
+            ctx.fatal(`${e.id}: invalid group labelPos "${e.labelPos}"`);
+          }
+        }
+        if (e.overlay != null && typeof e.overlay !== 'boolean') {
+          ctx.fatal(`${e.id}: group overlay must be a boolean`);
+        }
+        if (e.contour != null && (typeof e.contour !== 'string' || !e.contour.trim())) {
+          ctx.fatal(`${e.id}: group contour must be a non-empty SVG path string`);
         }
       }
 
       if (type === 'wave') {
-        if (!isFinNum(e.x) || !isFinNum(e.y)) {
+        if (isAutoLayout) {
+          if (e.x != null && !isFinNum(e.x)) ctx.fatal(`${e.id}: wave x must be a number`);
+          if (e.y != null && !isFinNum(e.y)) ctx.fatal(`${e.id}: wave y must be a number`);
+        } else if (!isFinNum(e.x) || !isFinNum(e.y)) {
           ctx.fatal(`${e.id}: wave needs numeric x, y`);
         }
         if (e.h != null && (!isFinNum(e.h) || !(e.h > 0))) {
           ctx.fatal(`${e.id}: wave h must be a positive number`);
         }
-        if (!Array.isArray(e.segments) || e.segments.length === 0) {
+        if (e.wave != null) {
+          if (typeof e.wave !== 'string' || e.wave.length === 0 || !VALID_WAVE_RE.test(e.wave)) {
+            ctx.fatal(`${e.id}: wave string must be non-empty and contain only valid WaveDrom chars (pPnN01lhLH=2-9xz.|)`);
+          }
+          if (e.data != null) {
+            if (!Array.isArray(e.data) || e.data.some(v => typeof v !== 'string')) {
+              ctx.fatal(`${e.id}: wave data must be an array of strings`);
+            }
+          }
+          if (e.period != null && (!isFinNum(e.period) || !(e.period > 0))) {
+            ctx.fatal(`${e.id}: wave period must be a positive number`);
+          }
+          if (e.phase != null && !isFinNum(e.phase)) {
+            ctx.fatal(`${e.id}: wave phase must be a finite number`);
+          }
+          if (e.ticks != null && typeof e.ticks !== 'boolean' && typeof e.ticks !== 'string') {
+            ctx.fatal(`${e.id}: wave ticks must be a boolean or prefix string`);
+          }
+          if (e.tickStart != null && !Number.isInteger(e.tickStart)) {
+            ctx.fatal(`${e.id}: wave tickStart must be an integer`);
+          }
+          if (e.nodes != null && typeof e.nodes !== 'string') {
+            ctx.fatal(`${e.id}: wave nodes must be a string`);
+          }
+          if (e.cycleW != null && (!isFinNum(e.cycleW) || !(e.cycleW > 0))) {
+            ctx.fatal(`${e.id}: wave cycleW must be a positive number`);
+          }
+        } else if (!Array.isArray(e.segments) || e.segments.length === 0) {
           ctx.fatal(`${e.id}: wave segments must be a non-empty array`);
         } else {
           e.segments.forEach((seg, si) => {
@@ -289,7 +369,7 @@ export const elementsRule = {
         if (e.side != null && !LABEL_SIDES.has(e.side)) {
           ctx.fatal(`${e.id}: label side "${e.side}" must be top|bottom|left|right`);
         }
-        const coordsOptional = Boolean(e.attach);
+        const coordsOptional = Boolean(e.attach) || isAutoLayout;
         if (coordsOptional) {
           if (e.x != null && !isFinNum(e.x)) ctx.fatal(`${e.id}: label x must be a number`);
           if (e.y != null && !isFinNum(e.y)) ctx.fatal(`${e.id}: label y must be a number`);
@@ -304,7 +384,7 @@ export const elementsRule = {
 export const referencesRule = {
   id: 'references',
   run(ctx) {
-    const { d, ids, types, hasElements, isAutoLayout } = ctx;
+    const { d, ids, types, hasElements, layoutMode } = ctx;
     if (!hasElements) return;
 
     for (const e of d.elements) {
@@ -315,7 +395,11 @@ export const referencesRule = {
           Array.isArray(e.route) &&
           e.route.length >= 2 &&
           e.route.every(pt => Array.isArray(pt) && pt.length === 2 && isFinNum(pt[0]) && isFinNum(pt[1]));
-        const allowStandalone = !isAutoLayout && hasValidRoute;
+        const hasValidPath = typeof e.path === 'string' && e.path.trim().length > 0;
+        if (e.path != null && !hasValidPath) {
+          ctx.fatal(`${e.id}: path must be a non-empty SVG path string`);
+        }
+        const allowStandalone = (layoutMode !== 'elk' && layoutMode !== 'graphviz') && (hasValidRoute || hasValidPath);
 
         for (const k of ['from', 'to']) {
           if (e[k] == null && allowStandalone) continue;
@@ -325,14 +409,30 @@ export const referencesRule = {
           }
           const p = parseEndpoint(e[k]);
           const t = ids[p.id];
-          if (!t || (types[p.id] !== 'node' && types[p.id] !== 'group')) {
-            ctx.fatal(`${e.id}.${k}: "${e[k]}" is not a node/group`);
-          }
-          if (p.side && !SIDES.has(p.side)) {
-            ctx.fatal(`${e.id}.${k}: bad side "${p.side}"`);
-          }
-          if (p.at != null && (!isFinNum(p.at) || !(p.at >= 0 && p.at <= 1))) {
-            ctx.fatal(`${e.id}.${k}: anchor fraction must be 0..1`);
+          if (t && types[p.id] === 'wave') {
+            if (p.cycle === undefined) {
+              ctx.fatal(`${e.id}.${k}: wave endpoint "${e[k]}" requires @<cycle> anchor (e.g. "${p.id}@2")`);
+            } else {
+              const cyc = resolveWaveCycleValue(t, p.cycle);
+              if (!isFinNum(cyc) || cyc < 0) {
+                ctx.fatal(`${e.id}.${k}: invalid wave cycle/node anchor "${e[k]}"`);
+              }
+              if (p.side && !WAVE_ENDPOINT_SIDES.has(p.side)) {
+                ctx.fatal(`${e.id}.${k}: bad wave side "${p.side}" (use top|bottom|mid|center)`);
+              }
+            }
+          } else {
+            if (!t || (types[p.id] !== 'node' && types[p.id] !== 'group')) {
+              ctx.fatal(`${e.id}.${k}: "${e[k]}" is not a node/group`);
+            } else if (p.cycle !== undefined) {
+              ctx.fatal(`${e.id}.${k}: @cycle syntax "${e[k]}" is only valid on wave tracks`);
+            }
+            if (p.side && !SIDES.has(p.side)) {
+              ctx.fatal(`${e.id}.${k}: bad side "${p.side}"`);
+            }
+            if (p.at != null && (!isFinNum(p.at) || !(p.at >= 0 && p.at <= 1))) {
+              ctx.fatal(`${e.id}.${k}: anchor fraction must be 0..1`);
+            }
           }
         }
 

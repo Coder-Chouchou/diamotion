@@ -1,0 +1,282 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "extreme-05-wave-cxl-14track-timing",
+  "title": "CXL.mem 14 轨双倍频流控反压、奇偶毒化与重传波形图",
+  "source": "终极压测 05 · 纯 WaveDrom 14 轨多时钟域 + 8 跨轨因果弧与双头延时尺",
+  "summary": "14 条信号轨对齐 C1~C14 标尺，覆盖双频流控、毒化告警与重传恢复。",
+  "prompt": "使用 WaveDrom 紧凑波形引擎绘制一张 CXL.mem 控制器读事务遭遇从端反压、数据奇偶校验毒化（Poison）并触发链路级重传恢复的 14 轨精密时序图，顶部开启拍数标尺 C1 ~ C14（共 14 拍）：左侧分 3 个通道组包裹对应信号轨：组 1 Clk_Rst 时钟复位组含 LINK_CLK_2GHz（P 采样上升沿方波）、CTRL_CLK_1GHz（period: 2 二分频控制方波）、RESET_N（C1 低复位，C2 拉高释放）；组 2 M2S_Req 主到从请求与流控组含 M2S_ReqValid（C3~C5 高，C9 省略号 |，C10 重发高）、M2S_ReqReady（C3 高，C4 低反压，C5+ 恢复高）、M2S_Addr_Cmd（data: RdOwn 0xA000, RdShared 0xB040 (Hold), Retry 0xB040）、M2S_ReqTag（data: Tag#0, Tag#1 (Stall), Tag#1_Re）、S2M_ReqCredit（C6 与 C12 脉冲归还 Credit+1）；组 3 S2M_DRS 从到主数据返回与异常重传组含 S2M_NDR_Done（C6 与 C13 完成脉冲）、S2M_DRS_Valid（C6~C8 高，C9 省略 |，C11~C13 重传返回高）、S2M_DRS_Ready（C7 低反压，其余高）、S2M_Data_512b（C6 Line_A (OK)，C7 Line_B0 (Hold)，C8 Line_B1 (POISON!)，C9 |，C10 高阻 z，C11 x，C12 Line_B1_Clean (OK)，C13 Line_B2 (LAST)）、PARITY_POISON_ERR（C8 起 2 拍高告警）、LINK_RETRY_MODE（C9~C11 高重传态）。包含 8 条 @cycle 跨轨因果弧线与双头标尺：RESET_N → M2S_ReqValid（复位释放解锁）、M2S_ReqReady → M2S_Addr_Cmd（反压冻结 RdShared）、M2S_ReqValid → S2M_DRS_Valid（首笔读返回）、M2S_ReqValid@2 ⇄ S2M_ReqCredit@5 双头标尺（Δt = 3 clk）、S2M_Data_512b → PARITY_POISON_ERR（POISON 置位告警）、PARITY_POISON_ERR → LINK_RETRY_MODE（触发重传窗）、LINK_RETRY_MODE → M2S_ReqValid（重发 Retry 0xB040）、M2S_ReqValid → S2M_Data_512b（返回 Line_B1_Clean）。",
+  "sourceItems": [
+    "Clk_Rst 时钟复位组",
+    "LINK_CLK_2GHz",
+    "CTRL_CLK_1GHz",
+    "RESET_N",
+    "M2S_Req 主到从请求与流控组",
+    "M2S_ReqValid",
+    "M2S_ReqReady",
+    "M2S_Addr_Cmd",
+    "RdOwn 0xA000",
+    "RdShared 0xB040 (Hold)",
+    "Retry 0xB040",
+    "M2S_ReqTag",
+    "Tag#0",
+    "Tag#1 (Stall)",
+    "Tag#1_Re",
+    "S2M_ReqCredit",
+    "Credit+1",
+    "S2M_DRS 从到主数据返回与异常重传组",
+    "S2M_NDR_Done",
+    "S2M_DRS_Valid",
+    "S2M_DRS_Ready",
+    "S2M_Data_512b",
+    "Line_A (OK)",
+    "Line_B0 (Hold)",
+    "Line_B1 (POISON!)",
+    "Line_B1_Clean (OK)",
+    "Line_B2 (LAST)",
+    "PARITY_POISON_ERR",
+    "LINK_RETRY_MODE",
+    "复位释放解锁",
+    "反压冻结 RdShared",
+    "首笔读返回",
+    "Δt = 3 clk",
+    "POISON 置位告警",
+    "触发重传窗",
+    "重发 Retry 0xB040",
+    "返回 Line_B1_Clean"
+  ],
+  "layout": {
+    "engine": "grid",
+    "rowGap": 26,
+    "pad": 30,
+    "groupPad": 18
+  },
+  "kinds": {
+    "clk": { "slot": 1, "name": "双倍频时钟与复位组" },
+    "req": { "slot": 3, "name": "M2S 请求与 Credit+1 流控" },
+    "drs": { "slot": 2, "name": "S2M 512b 数据返回组" },
+    "err": { "slot": 6, "name": "Poison 毒化与重传恢复" },
+    "span": { "slot": 5, "name": "跨轨因果弧与延时标尺" }
+  },
+  "glossary": {
+    "LINK_CLK_2GHz": "2GHz 物理层基准采样时钟，上升沿箭头严格对齐全图 14 个采样拍",
+    "CTRL_CLK_1GHz": "二分频 1GHz 控制器时钟（period: 2），每周期跨越 2 个基准拍",
+    "S2M_ReqCredit": "从到主请求信用返还脉冲（Credit+1），C6 与 C12 各释放 1 个请求槽位",
+    "PARITY_POISON_ERR": "512b 数据奇偶毒化告警脉冲，C8 捕获坏块后拉起链路重传模式"
+  },
+  "elements": [
+    {
+      "id": "w_lclk",
+      "type": "wave",
+      "kind": "clk",
+      "row": 0,
+      "col": 0,
+      "label": "LINK_CLK_2GHz",
+      "ticks": "C",
+      "tickStart": 1,
+      "wave": "P............."
+    },
+    {
+      "id": "w_cclk",
+      "type": "wave",
+      "kind": "clk",
+      "row": 1,
+      "col": 0,
+      "label": "CTRL_CLK_1GHz",
+      "period": 2,
+      "wave": "P......"
+    },
+    {
+      "id": "w_rst",
+      "type": "wave",
+      "kind": "clk",
+      "row": 2,
+      "col": 0,
+      "label": "RESET_N",
+      "wave": "01............"
+    },
+
+    {
+      "id": "w_req_v",
+      "type": "wave",
+      "kind": "req",
+      "row": 3,
+      "col": 0,
+      "label": "M2S_ReqValid",
+      "wave": "0.1..0..|10..."
+    },
+    {
+      "id": "w_req_r",
+      "type": "wave",
+      "kind": "req",
+      "row": 4,
+      "col": 0,
+      "label": "M2S_ReqReady",
+      "wave": "1..01...|1...."
+    },
+    {
+      "id": "w_addr",
+      "type": "wave",
+      "kind": "req",
+      "row": 5,
+      "col": 0,
+      "label": "M2S_Addr_Cmd",
+      "wave": "xx34.xxx|5xxxx",
+      "data": ["RdOwn 0xA000", "RdShared 0xB040 (Hold)", "Retry 0xB040"]
+    },
+    {
+      "id": "w_tag",
+      "type": "wave",
+      "kind": "req",
+      "row": 6,
+      "col": 0,
+      "label": "M2S_ReqTag",
+      "wave": "xx34.xxx|5xxxx",
+      "data": ["Tag#0", "Tag#1 (Stall)", "Tag#1_Re"]
+    },
+    {
+      "id": "w_cred",
+      "type": "wave",
+      "kind": "req",
+      "row": 7,
+      "col": 0,
+      "label": "S2M_ReqCredit (Credit+1)",
+      "wave": "0....10.|..10."
+    },
+
+    {
+      "id": "w_ndr",
+      "type": "wave",
+      "kind": "drs",
+      "row": 8,
+      "col": 0,
+      "label": "S2M_NDR_Done",
+      "wave": "0....10.|...10"
+    },
+    {
+      "id": "w_drs_v",
+      "type": "wave",
+      "kind": "drs",
+      "row": 9,
+      "col": 0,
+      "label": "S2M_DRS_Valid",
+      "wave": "0....1..|0.1.0"
+    },
+    {
+      "id": "w_drs_r",
+      "type": "wave",
+      "kind": "drs",
+      "row": 10,
+      "col": 0,
+      "label": "S2M_DRS_Ready",
+      "wave": "1.....01|1...."
+    },
+    {
+      "id": "w_data",
+      "type": "wave",
+      "kind": "drs",
+      "row": 11,
+      "col": 0,
+      "label": "S2M_Data_512b",
+      "wave": "xxxxx346|zx35x",
+      "data": [
+        "Line_A (OK)",
+        "Line_B0 (Hold)",
+        "Line_B1 (POISON!)",
+        "Line_B1_Clean (OK)",
+        "Line_B2 (LAST)"
+      ]
+    },
+    {
+      "id": "w_perr",
+      "type": "wave",
+      "kind": "err",
+      "row": 12,
+      "col": 0,
+      "label": "PARITY_POISON_ERR",
+      "wave": "0......1|10..."
+    },
+    {
+      "id": "w_rtry",
+      "type": "wave",
+      "kind": "err",
+      "row": 13,
+      "col": 0,
+      "label": "LINK_RETRY_MODE",
+      "wave": "0.......1..0.."
+    },
+
+    {
+      "id": "g_clk",
+      "type": "group",
+      "kind": "clk",
+      "border": "dashed",
+      "fill": "tint",
+      "labelPos": "top-left",
+      "label": "Clk_Rst 时钟复位组",
+      "contains": ["w_lclk", "w_cclk", "w_rst"]
+    },
+    {
+      "id": "g_m2s",
+      "type": "group",
+      "kind": "req",
+      "border": "dashed",
+      "fill": "tint",
+      "labelPos": "top-left",
+      "label": "M2S_Req 主到从请求与流控组",
+      "contains": ["w_req_v", "w_req_r", "w_addr", "w_tag", "w_cred"]
+    },
+    {
+      "id": "g_s2m",
+      "type": "group",
+      "kind": "drs",
+      "border": "dashed",
+      "fill": "tint",
+      "labelPos": "top-left",
+      "label": "S2M_DRS 从到主数据返回与异常重传组",
+      "contains": ["w_ndr", "w_drs_v", "w_drs_r", "w_data", "w_perr", "w_rtry"]
+    },
+
+    { "id": "t_rst_req",  "type": "link", "from": "w_rst@1.2",   "to": "w_req_v@2",    "kind": "clk",  "label": "复位释放解锁" },
+    { "id": "t_bp_hold",  "type": "link", "from": "w_req_r@3.2", "to": "w_addr@4.2",   "kind": "req",  "label": "反压冻结 RdShared" },
+    { "id": "t_first_rd", "type": "link", "from": "w_req_v@2.5", "to": "w_drs_v@5",    "kind": "drs",  "label": "首笔读返回" },
+    { "id": "t_cred_dt",  "type": "link", "from": "w_req_v@2",   "to": "w_cred@5",     "arrow": "both", "dashed": true, "kind": "span", "label": "Δt = 3 clk" },
+    { "id": "t_poison",   "type": "link", "from": "w_data@7.45", "to": "w_perr@7.1",   "kind": "err",  "label": "POISON 置位告警" },
+    { "id": "t_trig_rty", "type": "link", "from": "w_perr@7.8",  "to": "w_rtry@8.1",   "kind": "err",  "label": "触发重传窗" },
+    { "id": "t_reissue",  "type": "link", "from": "w_rtry@8.7",  "to": "w_req_v@9.15", "kind": "span", "dashed": true, "label": "重发 Retry 0xB040" },
+    { "id": "t_clean_ok", "type": "link", "from": "w_req_v@9.6", "to": "w_data@11.35", "kind": "drs",  "label": "返回 Line_B1_Clean" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "summary": "按 C1~C14 采样拍推进双频时钟、请求反压、信用归还、Poison 告警与链路重传。",
+      "steps": [
+        {
+          "title": "全貌：CXL.mem 14 轨时序全景",
+          "say": "14 条信号轨严格锁定 **C1~C14 采样沿**，覆盖反压、毒化告警与重传闭环。",
+          "overview": true
+        },
+        {
+          "title": "复位与反压：C2 解锁与 C4 冻结",
+          "say": "**RESET_N** 在 C2 释放后发起两笔读请求，C4 遇 **M2S_ReqReady** 拉低冻结地址拍。",
+          "focus": ["g_clk", "w_lclk", "w_cclk", "w_rst", "w_req_r", "w_addr"],
+          "trace": ["t_rst_req", "t_bp_hold"]
+        },
+        {
+          "title": "信用与返回：3 拍周转与首笔数据",
+          "say": "C6 同步返回首笔 **Line_A (OK)** 并脉冲归还 **Credit+1**，信用周转窗 Δt = 3 clk。",
+          "focus": ["w_req_v", "w_cred", "w_ndr", "w_drs_v", "w_drs_r", "w_data"],
+          "trace": ["t_cred_dt", "t_first_rd"]
+        },
+        {
+          "title": "毒化重传：C8 告警至 C12 干净重发",
+          "say": "C8 检出 **Line_B1 (POISON!)** 触发 **LINK_RETRY_MODE**，C10 重发后于 C12 收妥干净行。",
+          "focus": ["w_data", "w_perr", "w_rtry", "w_req_v", "w_addr", "w_ndr"],
+          "trace": ["t_poison", "t_trig_rty", "t_reissue", "t_clean_ok"],
+          "mark": { "w_perr": "danger", "w_ndr": "ok" }
+        }
+      ]
+    }
+  ]
+}

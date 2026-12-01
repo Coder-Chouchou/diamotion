@@ -1,0 +1,247 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "extreme-03-grid-rail-clos-cluster",
+  "title": "8x GPU 轨优化双平面 Clos 集群与跨层多租户隔离域",
+  "source": "终极压测 03 · 纯 Grid 4×8 矩阵 + 16 线蝶形交叉 + 7 重嵌套/跨界集合",
+  "summary": "23 个节点组成双轨 Clos 矩阵，承载 16 条蝶形上行线与三重跨列多租户隔离域。",
+  "prompt": "按严格 4 行 × 8 列矩阵绘制一套超算 AI 训练集群的轨优化双平面 Clos 拓扑与多租户隔离视图：Row 0 Spine 核心交换平面含 Spine_Core_A（col 0, colSpan 3）、Spine_Core_B（col 3, colSpan 3）、Cluster_SDN_Ctrl（col 6, colSpan 2）。Row 1 Leaf 轨汇聚交换平面含 Rail0_Leaf_0（col 0, colSpan 2）、Rail0_Leaf_1（col 2, colSpan 2）、Rail1_Leaf_0（col 4, colSpan 2）、Rail1_Leaf_1（col 6, colSpan 2）；4 台 Leaf 交换机全部上联 Spine_Core_A 与 Spine_Core_B 共 8 根线，Cluster_SDN_Ctrl 向 4 台 Leaf 下发流表控制线共 4 根。Row 2 Compute 8x GPU 节点平面含 GPU_N0 至 GPU_N7（col 0..7）；主轨上联 GPU_N0..N3 → Rail0_Leaf_0、GPU_N4..N7 → Rail0_Leaf_1（8 根），副轨奇偶蝶形上联偶数号 GPU_N0, GPU_N2, GPU_N4, GPU_N6 → Rail1_Leaf_0、奇数号 GPU_N1, GPU_N3, GPU_N5, GPU_N7 → Rail1_Leaf_1（8 根，合 16 根高密交叉线）。Row 3 Storage 本地 NVMe-oF 存储座平面含 NVMe_S0 至 NVMe_S7（col 0..7，cylinder）；GPU_N0..N7 直连对应 NVMe_S0..S7（8 根），相邻偶奇盘对 NVMe_S0⇄NVMe_S1、NVMe_S2⇄NVMe_S3、NVMe_S4⇄NVMe_S5、NVMe_S6⇄NVMe_S7 建立双向双活镜像同步边（8 根）。包含 4 个水平行平面分组与 3 个纵向非连续 overlay 租户域：Tenant_LLM_Job 大模型训练租户域（GPU_N0, GPU_N1, GPU_N4, GPU_N5, NVMe_S0, NVMe_S1, NVMe_S4, NVMe_S5）、Tenant_RL_Job 强化学习租户域（GPU_N2, GPU_N6, GPU_N7, NVMe_S2, NVMe_S6, NVMe_S7）、Quarantine_Drain 亚健康隔离排空域（Rail0_Leaf_1, GPU_N3, NVMe_S3）。",
+  "sourceItems": [
+    "Spine 核心交换平面",
+    "Spine_Core_A",
+    "Spine_Core_B",
+    "Cluster_SDN_Ctrl",
+    "Leaf 轨汇聚交换平面",
+    "Rail0_Leaf_0",
+    "Rail0_Leaf_1",
+    "Rail1_Leaf_0",
+    "Rail1_Leaf_1",
+    "Compute 8x GPU 节点平面",
+    "GPU_N0",
+    "GPU_N1",
+    "GPU_N2",
+    "GPU_N3",
+    "GPU_N4",
+    "GPU_N5",
+    "GPU_N6",
+    "GPU_N7",
+    "Storage 本地 NVMe-oF 存储座平面",
+    "NVMe_S0",
+    "NVMe_S1",
+    "NVMe_S2",
+    "NVMe_S3",
+    "NVMe_S4",
+    "NVMe_S5",
+    "NVMe_S6",
+    "NVMe_S7",
+    "Tenant_LLM_Job 大模型训练租户域",
+    "Tenant_RL_Job 强化学习租户域",
+    "Quarantine_Drain 亚健康隔离排空域"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 38,
+    "rowGap": 64,
+    "uniformCols": true,
+    "pad": 30,
+    "groupPad": 22
+  },
+  "kinds": {
+    "spine": { "slot": 1, "name": "Spine 核心与 SDN 控制" },
+    "rail0": { "slot": 3, "name": "Rail0 主轨汇聚" },
+    "rail1": { "slot": 5, "name": "Rail1 蝶形副轨" },
+    "gpu": { "slot": 2, "name": "Compute 8x GPU 节点" },
+    "nvme": { "slot": 6, "name": "NVMe-oF 双活存储座" },
+    "quar": { "slot": 4, "name": "多租户与隔离排空域" }
+  },
+  "glossary": {
+    "Spine_Core_A": "双核心无阻塞 Clos 脊交换机 A，与 4 台轨汇聚交换机全互联",
+    "Rail0_Leaf_0": "主轨叶交换机，汇聚连续半区 4 颗 GPU 的高速集合通信流量",
+    "Rail1_Leaf_0": "副轨蝶形叶交换机，按奇偶交错汇聚跨半区偶数号 GPU 流量",
+    "Quarantine_Drain": "亚健康故障排空域，将降级交换机与受影响计算存储节点同步隔离"
+  },
+  "elements": [
+    { "id": "spine_a", "type": "node", "shape": "chip", "double": true, "kind": "spine", "row": 0, "col": 0, "colSpan": 3, "label": "Spine_Core_A" },
+    { "id": "spine_b", "type": "node", "shape": "chip", "double": true, "kind": "spine", "row": 0, "col": 3, "colSpan": 3, "label": "Spine_Core_B" },
+    { "id": "sdn_ctrl", "type": "node", "shape": "round", "kind": "spine", "row": 0, "col": 6, "colSpan": 2, "label": "Cluster_SDN_Ctrl" },
+
+    { "id": "leaf_r0_0", "type": "node", "shape": "box", "kind": "rail0", "row": 1, "col": 0, "colSpan": 2, "label": "Rail0_Leaf_0" },
+    { "id": "leaf_r0_1", "type": "node", "shape": "box", "kind": "rail0", "row": 1, "col": 2, "colSpan": 2, "label": "Rail0_Leaf_1" },
+    { "id": "leaf_r1_0", "type": "node", "shape": "box", "kind": "rail1", "row": 1, "col": 4, "colSpan": 2, "label": "Rail1_Leaf_0" },
+    { "id": "leaf_r1_1", "type": "node", "shape": "box", "kind": "rail1", "row": 1, "col": 6, "colSpan": 2, "label": "Rail1_Leaf_1" },
+
+    { "id": "gpu_0", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 0, "label": "GPU_N0" },
+    { "id": "gpu_1", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 1, "label": "GPU_N1" },
+    { "id": "gpu_2", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 2, "label": "GPU_N2" },
+    { "id": "gpu_3", "type": "node", "shape": "box", "kind": "quar", "row": 2, "col": 3, "label": "GPU_N3" },
+    { "id": "gpu_4", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 4, "label": "GPU_N4" },
+    { "id": "gpu_5", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 5, "label": "GPU_N5" },
+    { "id": "gpu_6", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 6, "label": "GPU_N6" },
+    { "id": "gpu_7", "type": "node", "shape": "box", "kind": "gpu", "row": 2, "col": 7, "label": "GPU_N7" },
+
+    { "id": "nvme_0", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 0, "label": "NVMe_S0" },
+    { "id": "nvme_1", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 1, "label": "NVMe_S1" },
+    { "id": "nvme_2", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 2, "label": "NVMe_S2" },
+    { "id": "nvme_3", "type": "node", "shape": "cylinder", "kind": "quar", "row": 3, "col": 3, "label": "NVMe_S3" },
+    { "id": "nvme_4", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 4, "label": "NVMe_S4" },
+    { "id": "nvme_5", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 5, "label": "NVMe_S5" },
+    { "id": "nvme_6", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 6, "label": "NVMe_S6" },
+    { "id": "nvme_7", "type": "node", "shape": "cylinder", "kind": "nvme", "row": 3, "col": 7, "label": "NVMe_S7" },
+
+    {
+      "id": "g_spine",
+      "type": "group",
+      "kind": "spine",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Spine 核心交换平面",
+      "contains": ["spine_a", "spine_b", "sdn_ctrl"]
+    },
+    {
+      "id": "g_leaf",
+      "type": "group",
+      "kind": "rail0",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Leaf 轨汇聚交换平面",
+      "contains": ["leaf_r0_0", "leaf_r0_1", "leaf_r1_0", "leaf_r1_1"]
+    },
+    {
+      "id": "g_gpu",
+      "type": "group",
+      "kind": "gpu",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Compute 8x GPU 节点平面",
+      "contains": ["gpu_0", "gpu_1", "gpu_2", "gpu_3", "gpu_4", "gpu_5", "gpu_6", "gpu_7"]
+    },
+    {
+      "id": "g_nvme",
+      "type": "group",
+      "kind": "nvme",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Storage 本地 NVMe-oF 存储座平面",
+      "contains": ["nvme_0", "nvme_1", "nvme_2", "nvme_3", "nvme_4", "nvme_5", "nvme_6", "nvme_7"]
+    },
+
+    {
+      "id": "ov_llm",
+      "type": "group",
+      "overlay": true,
+      "kind": "rail0",
+      "border": "dashed",
+      "fill": "none",
+      "label": "Tenant_LLM_Job 大模型训练租户域",
+      "contains": ["gpu_0", "gpu_1", "gpu_4", "gpu_5", "nvme_0", "nvme_1", "nvme_4", "nvme_5"]
+    },
+    {
+      "id": "ov_rl",
+      "type": "group",
+      "overlay": true,
+      "kind": "rail1",
+      "border": "dashed",
+      "fill": "none",
+      "label": "Tenant_RL_Job 强化学习租户域",
+      "contains": ["gpu_2", "gpu_6", "gpu_7", "nvme_2", "nvme_6", "nvme_7"]
+    },
+    {
+      "id": "ov_quar",
+      "type": "group",
+      "overlay": true,
+      "kind": "quar",
+      "border": "dashed",
+      "fill": "none",
+      "label": "Quarantine_Drain 亚健康隔离排空域",
+      "contains": ["leaf_r0_1", "gpu_3", "nvme_3"]
+    },
+
+    { "id": "u_r00_sa", "type": "link", "from": "leaf_r0_0", "to": "spine_a", "arrow": "both", "kind": "rail0" },
+    { "id": "u_r00_sb", "type": "link", "from": "leaf_r0_0", "to": "spine_b", "arrow": "both", "kind": "rail0" },
+    { "id": "u_r01_sa", "type": "link", "from": "leaf_r0_1", "to": "spine_a", "arrow": "both", "kind": "rail0" },
+    { "id": "u_r01_sb", "type": "link", "from": "leaf_r0_1", "to": "spine_b", "arrow": "both", "kind": "rail0" },
+    { "id": "u_r10_sa", "type": "link", "from": "leaf_r1_0", "to": "spine_a", "arrow": "both", "kind": "rail1" },
+    { "id": "u_r10_sb", "type": "link", "from": "leaf_r1_0", "to": "spine_b", "arrow": "both", "kind": "rail1" },
+    { "id": "u_r11_sa", "type": "link", "from": "leaf_r1_1", "to": "spine_a", "arrow": "both", "kind": "rail1" },
+    { "id": "u_r11_sb", "type": "link", "from": "leaf_r1_1", "to": "spine_b", "arrow": "both", "kind": "rail1" },
+
+    { "id": "c_sdn_0", "type": "link", "from": "sdn_ctrl", "to": "leaf_r0_0", "dashed": true, "kind": "spine" },
+    { "id": "c_sdn_1", "type": "link", "from": "sdn_ctrl", "to": "leaf_r0_1", "dashed": true, "kind": "spine" },
+    { "id": "c_sdn_2", "type": "link", "from": "sdn_ctrl", "to": "leaf_r1_0", "dashed": true, "kind": "spine" },
+    { "id": "c_sdn_3", "type": "link", "from": "sdn_ctrl", "to": "leaf_r1_1", "dashed": true, "kind": "spine" },
+
+    { "id": "p_g0_r00", "type": "link", "from": "gpu_0", "to": "leaf_r0_0", "kind": "rail0" },
+    { "id": "p_g1_r00", "type": "link", "from": "gpu_1", "to": "leaf_r0_0", "kind": "rail0" },
+    { "id": "p_g2_r00", "type": "link", "from": "gpu_2", "to": "leaf_r0_0", "kind": "rail0" },
+    { "id": "p_g3_r00", "type": "link", "from": "gpu_3", "to": "leaf_r0_0", "kind": "rail0" },
+    { "id": "p_g4_r01", "type": "link", "from": "gpu_4", "to": "leaf_r0_1", "kind": "rail0" },
+    { "id": "p_g5_r01", "type": "link", "from": "gpu_5", "to": "leaf_r0_1", "kind": "rail0" },
+    { "id": "p_g6_r01", "type": "link", "from": "gpu_6", "to": "leaf_r0_1", "kind": "rail0" },
+    { "id": "p_g7_r01", "type": "link", "from": "gpu_7", "to": "leaf_r0_1", "kind": "rail0" },
+
+    { "id": "s_g0_r10", "type": "link", "from": "gpu_0", "to": "leaf_r1_0", "kind": "rail1" },
+    { "id": "s_g2_r10", "type": "link", "from": "gpu_2", "to": "leaf_r1_0", "kind": "rail1" },
+    { "id": "s_g4_r10", "type": "link", "from": "gpu_4", "to": "leaf_r1_0", "kind": "rail1" },
+    { "id": "s_g6_r10", "type": "link", "from": "gpu_6", "to": "leaf_r1_0", "kind": "rail1" },
+    { "id": "s_g1_r11", "type": "link", "from": "gpu_1", "to": "leaf_r1_1", "kind": "rail1" },
+    { "id": "s_g3_r11", "type": "link", "from": "gpu_3", "to": "leaf_r1_1", "kind": "rail1" },
+    { "id": "s_g5_r11", "type": "link", "from": "gpu_5", "to": "leaf_r1_1", "kind": "rail1" },
+    { "id": "s_g7_r11", "type": "link", "from": "gpu_7", "to": "leaf_r1_1", "kind": "rail1" },
+
+    { "id": "d_g0_s0", "type": "link", "from": "gpu_0", "to": "nvme_0", "kind": "nvme" },
+    { "id": "d_g1_s1", "type": "link", "from": "gpu_1", "to": "nvme_1", "kind": "nvme" },
+    { "id": "d_g2_s2", "type": "link", "from": "gpu_2", "to": "nvme_2", "kind": "nvme" },
+    { "id": "d_g3_s3", "type": "link", "from": "gpu_3", "to": "nvme_3", "kind": "quar" },
+    { "id": "d_g4_s4", "type": "link", "from": "gpu_4", "to": "nvme_4", "kind": "nvme" },
+    { "id": "d_g5_s5", "type": "link", "from": "gpu_5", "to": "nvme_5", "kind": "nvme" },
+    { "id": "d_g6_s6", "type": "link", "from": "gpu_6", "to": "nvme_6", "kind": "nvme" },
+    { "id": "d_g7_s7", "type": "link", "from": "gpu_7", "to": "nvme_7", "kind": "nvme" },
+
+    { "id": "m_0_1", "type": "link", "from": "nvme_0", "to": "nvme_1", "kind": "nvme" },
+    { "id": "m_1_0", "type": "link", "from": "nvme_1", "to": "nvme_0", "dashed": true, "kind": "nvme" },
+    { "id": "m_2_3", "type": "link", "from": "nvme_2", "to": "nvme_3", "kind": "quar" },
+    { "id": "m_3_2", "type": "link", "from": "nvme_3", "to": "nvme_2", "dashed": true, "kind": "quar" },
+    { "id": "m_4_5", "type": "link", "from": "nvme_4", "to": "nvme_5", "kind": "nvme" },
+    { "id": "m_5_4", "type": "link", "from": "nvme_5", "to": "nvme_4", "dashed": true, "kind": "nvme" },
+    { "id": "m_6_7", "type": "link", "from": "nvme_6", "to": "nvme_7", "kind": "nvme" },
+    { "id": "m_7_6", "type": "link", "from": "nvme_7", "to": "nvme_6", "dashed": true, "kind": "nvme" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "主线",
+      "summary": "逐层展示双轨 Clos 矩阵、16 线蝶形交叉、NVMe 双活同步与跨列多租户隔离。",
+      "steps": [
+        {
+          "title": "全貌：4×8 双轨 Clos 集群拓扑",
+          "say": "四层横向物理平面承载 **44 条互连**，并叠加三个跨列非连续租户隔离域。",
+          "overview": true
+        },
+        {
+          "title": "核心汇聚：Spine 全互联与流表",
+          "say": "4 台叶交换机全互联上联 **Spine_Core_A** 与 **Spine_Core_B**，接收控制器流表。",
+          "focus": ["g_spine", "g_leaf", "spine_a", "spine_b", "sdn_ctrl", "leaf_r0_0"],
+          "trace": ["c_sdn_0", "u_r00_sa", "u_r11_sb"]
+        },
+        {
+          "title": "双轨蝶形：16 线主副轨奇偶交叉",
+          "say": "8 颗 GPU 主轨连续汇入 **Rail0_Leaf_0**，副轨按奇偶交错汇入 **Rail1_Leaf_0**。",
+          "focus": ["leaf_r0_0", "leaf_r1_0", "leaf_r1_1", "gpu_0", "gpu_1", "gpu_4"],
+          "trace": ["p_g0_r00", "s_g0_r10", "s_g1_r11", "s_g4_r10"]
+        },
+        {
+          "title": "本地存储：直连与偶奇对双活镜像",
+          "say": "每颗 GPU 直连对应 **NVMe_S0** 至 **NVMe_S7**，相邻偶奇盘对建立双向双活同步。",
+          "focus": ["gpu_0", "gpu_1", "nvme_0", "nvme_1", "nvme_4", "nvme_5"],
+          "trace": ["d_g0_s0", "d_g1_s1", "m_0_1", "m_1_0"]
+        },
+        {
+          "title": "多租户排空：跨列切片与故障隔离",
+          "say": "正交走廊连接跨列租户节点，并将 **Rail0_Leaf_1** 与 **GPU_N3** 划入排空域。",
+          "focus": ["ov_llm", "ov_rl", "ov_quar", "leaf_r0_1", "gpu_3", "nvme_3"],
+          "mark": { "leaf_r0_1": "danger", "gpu_3": "danger", "nvme_3": "danger" }
+        }
+      ]
+    }
+  ]
+}

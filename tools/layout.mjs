@@ -47,7 +47,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
     fs.writeFileSync(outPath, JSON.stringify(resolved, null, 2) + '\n', 'utf8');
   }
-  const modeTag = mode === 'elk' ? 'auto-layout (ELK)' : mode === 'faithful' ? 'faithful' : 'manual (passthrough)';
+  const modeTag = mode === 'elk'
+    ? 'auto-layout (ELK)'
+    : mode === 'grid'
+      ? 'auto-layout (grid)'
+      : mode === 'sequence'
+        ? 'auto-layout (sequence)'
+        : mode === 'faithful'
+          ? 'faithful'
+          : 'manual (passthrough)';
   console.log(
     `${path.basename(inPath)}: ${modeTag} | ` +
       `canvas ${resolved.canvas.w}x${resolved.canvas.h} | ` +

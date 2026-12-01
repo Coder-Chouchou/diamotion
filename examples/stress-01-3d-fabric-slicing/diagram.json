@@ -1,0 +1,164 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-01-3d-fabric-slicing",
+  "title": "8 卡三平面交换与非连续多租户域切分",
+  "source": "纯自然语言压测 01 · 3D 智算交换矩阵与跳选包络",
+  "summary": "8 颗 GPU 三口接入三套独立交换网，纵向非连续跳选切分双租户安全域。",
+  "prompt": "某智算节点含 8 颗 AI 加速卡（GPU 0～GPU 7），每颗卡具备 Port A（主数据面）、Port B（副数据面）和 BMC（带外管理口）。横向存在三套独立交换网络：全部 8 卡的 Port A 接入 Leaf Switch A（含 A0～A7 共 8 个下行口）；全部 8 卡的 Port B 接入 Leaf Switch B（含 B0～B7 共 8 个下行口）；全部 8 卡的 BMC 口汇聚接入顶侧或底侧独立的 OOB Mgmt Switch。与此同时，纵向按多租户安全域切分，且存在碎裂跳选分配：Tenant Alpha 安全域 包含 GPU 0、GPU 1、GPU 2、GPU 4 及其占用的 A0, A1, A2, A4 与 B0, B1, B2, B4 端口；Tenant Beta 安全域 包含 GPU 3、GPU 5、GPU 6、GPU 7 及其占用的 A3, A5, A6, A7 与 B3, B5, B6, B7 端口（OOB Mgmt Switch 不属于任何租户域）。请展示横向三网分层、纵向非连续租户隔离包络及跨卡通信与带外巡检流程。",
+  "sourceItems": [
+    "GPU 0", "GPU 1", "GPU 2", "GPU 3", "GPU 4", "GPU 5", "GPU 6", "GPU 7",
+    "Port A", "Port B", "BMC",
+    "Leaf Switch A", "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7",
+    "Leaf Switch B", "B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7",
+    "OOB Mgmt Switch",
+    "Tenant Alpha 安全域",
+    "Tenant Beta 安全域"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 54,
+    "rowGap": 72,
+    "uniformCols": true,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "alpha": { "slot": 1, "name": "Tenant Alpha 安全域" },
+    "beta": { "slot": 2, "name": "Tenant Beta 安全域" },
+    "swA": { "slot": 3, "name": "Leaf Switch A (Port A)" },
+    "swB": { "slot": 5, "name": "Leaf Switch B (Port B)" },
+    "oob": { "slot": 4, "name": "OOB Mgmt Switch (BMC)" }
+  },
+  "glossary": {
+    "OOB Mgmt Switch": "独立于租户域之外的带外管理交换机，汇聚全部 8 颗 GPU 的 BMC 口",
+    "Leaf Switch A": "主数据面交换平面，承接 GPU 0～GPU 7 的 Port A 端口 A0～A7",
+    "Leaf Switch B": "副数据面冗余交换平面，承接 GPU 0～GPU 7 的 Port B 端口 B0～B7",
+    "Tenant Alpha 安全域": "一号租户隔离域，跨列跳选覆盖 GPU 0, 1, 2, 4 及对应 A/B 端口",
+    "Tenant Beta 安全域": "二号租户隔离域，跨列跳选覆盖 GPU 3, 5, 6, 7 及对应 A/B 端口"
+  },
+  "elements": [
+    { "id": "oob", "type": "node", "shape": "round", "kind": "oob", "label": "OOB Mgmt Switch", "sub": "独立带外管理网 · BMC 汇聚", "row": 0, "col": 0, "colSpan": 8 },
+
+    { "id": "gpu0", "type": "node", "shape": "chip", "kind": "alpha", "label": "GPU 0", "sub": "Port A · Port B · BMC", "row": 1, "col": 0 },
+    { "id": "gpu1", "type": "node", "shape": "chip", "kind": "alpha", "label": "GPU 1", "sub": "Port A · Port B · BMC", "row": 1, "col": 1 },
+    { "id": "gpu2", "type": "node", "shape": "chip", "kind": "alpha", "label": "GPU 2", "sub": "Port A · Port B · BMC", "row": 1, "col": 2 },
+    { "id": "gpu3", "type": "node", "shape": "chip", "kind": "beta", "label": "GPU 3", "sub": "Port A · Port B · BMC", "row": 1, "col": 3 },
+    { "id": "gpu4", "type": "node", "shape": "chip", "kind": "alpha", "label": "GPU 4", "sub": "Port A · Port B · BMC", "row": 1, "col": 4 },
+    { "id": "gpu5", "type": "node", "shape": "chip", "kind": "beta", "label": "GPU 5", "sub": "Port A · Port B · BMC", "row": 1, "col": 5 },
+    { "id": "gpu6", "type": "node", "shape": "chip", "kind": "beta", "label": "GPU 6", "sub": "Port A · Port B · BMC", "row": 1, "col": 6 },
+    { "id": "gpu7", "type": "node", "shape": "chip", "kind": "beta", "label": "GPU 7", "sub": "Port A · Port B · BMC", "row": 1, "col": 7 },
+
+    { "id": "a0", "type": "node", "shape": "round", "kind": "swA", "label": "A0", "sub": "Port A", "row": 2, "col": 0 },
+    { "id": "a1", "type": "node", "shape": "round", "kind": "swA", "label": "A1", "sub": "Port A", "row": 2, "col": 1 },
+    { "id": "a2", "type": "node", "shape": "round", "kind": "swA", "label": "A2", "sub": "Port A", "row": 2, "col": 2 },
+    { "id": "a3", "type": "node", "shape": "round", "kind": "swA", "label": "A3", "sub": "Port A", "row": 2, "col": 3 },
+    { "id": "a4", "type": "node", "shape": "round", "kind": "swA", "label": "A4", "sub": "Port A", "row": 2, "col": 4 },
+    { "id": "a5", "type": "node", "shape": "round", "kind": "swA", "label": "A5", "sub": "Port A", "row": 2, "col": 5 },
+    { "id": "a6", "type": "node", "shape": "round", "kind": "swA", "label": "A6", "sub": "Port A", "row": 2, "col": 6 },
+    { "id": "a7", "type": "node", "shape": "round", "kind": "swA", "label": "A7", "sub": "Port A", "row": 2, "col": 7 },
+
+    { "id": "b0", "type": "node", "shape": "round", "kind": "swB", "label": "B0", "sub": "Port B", "row": 3, "col": 0 },
+    { "id": "b1", "type": "node", "shape": "round", "kind": "swB", "label": "B1", "sub": "Port B", "row": 3, "col": 1 },
+    { "id": "b2", "type": "node", "shape": "round", "kind": "swB", "label": "B2", "sub": "Port B", "row": 3, "col": 2 },
+    { "id": "b3", "type": "node", "shape": "round", "kind": "swB", "label": "B3", "sub": "Port B", "row": 3, "col": 3 },
+    { "id": "b4", "type": "node", "shape": "round", "kind": "swB", "label": "B4", "sub": "Port B", "row": 3, "col": 4 },
+    { "id": "b5", "type": "node", "shape": "round", "kind": "swB", "label": "B5", "sub": "Port B", "row": 3, "col": 5 },
+    { "id": "b6", "type": "node", "shape": "round", "kind": "swB", "label": "B6", "sub": "Port B", "row": 3, "col": 6 },
+    { "id": "b7", "type": "node", "shape": "round", "kind": "swB", "label": "B7", "sub": "Port B", "row": 3, "col": 7 },
+
+    { "id": "gSwA", "type": "group", "kind": "swA", "border": "solid", "fill": "tint", "label": "Leaf Switch A", "labelPos": "top-left", "contains": ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"] },
+    { "id": "gSwB", "type": "group", "kind": "swB", "border": "solid", "fill": "tint", "label": "Leaf Switch B", "labelPos": "bottom-left", "contains": ["b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7"] },
+
+    {
+      "id": "gAlpha",
+      "type": "group",
+      "kind": "alpha",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Tenant Alpha 安全域",
+      "contains": ["gpu0", "gpu1", "gpu2", "gpu4", "a0", "a1", "a2", "a4", "b0", "b1", "b2", "b4"]
+    },
+    {
+      "id": "gBeta",
+      "type": "group",
+      "kind": "beta",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Tenant Beta 安全域",
+      "contains": ["gpu3", "gpu5", "gpu6", "gpu7", "a3", "a5", "a6", "a7", "b3", "b5", "b6", "b7"]
+    },
+
+    { "id": "m0", "type": "link", "kind": "oob", "from": "gpu0.top:0.5", "to": "oob.bottom:0.08", "arrow": "both", "dashed": true, "label": "BMC", "labelBg": true },
+    { "id": "m1", "type": "link", "kind": "oob", "from": "gpu1.top:0.5", "to": "oob.bottom:0.20", "arrow": "both", "dashed": true },
+    { "id": "m2", "type": "link", "kind": "oob", "from": "gpu2.top:0.5", "to": "oob.bottom:0.32", "arrow": "both", "dashed": true },
+    { "id": "m3", "type": "link", "kind": "oob", "from": "gpu3.top:0.5", "to": "oob.bottom:0.44", "arrow": "both", "dashed": true },
+    { "id": "m4", "type": "link", "kind": "oob", "from": "gpu4.top:0.5", "to": "oob.bottom:0.56", "arrow": "both", "dashed": true },
+    { "id": "m5", "type": "link", "kind": "oob", "from": "gpu5.top:0.5", "to": "oob.bottom:0.68", "arrow": "both", "dashed": true },
+    { "id": "m6", "type": "link", "kind": "oob", "from": "gpu6.top:0.5", "to": "oob.bottom:0.80", "arrow": "both", "dashed": true },
+    { "id": "m7", "type": "link", "kind": "oob", "from": "gpu7.top:0.5", "to": "oob.bottom:0.92", "arrow": "both", "dashed": true },
+
+    { "id": "la0", "type": "link", "kind": "swA", "from": "gpu0.bottom:0.35", "to": "a0.top:0.5", "arrow": "both", "label": "Port A", "labelBg": true },
+    { "id": "la1", "type": "link", "kind": "swA", "from": "gpu1.bottom:0.35", "to": "a1.top:0.5", "arrow": "both" },
+    { "id": "la2", "type": "link", "kind": "swA", "from": "gpu2.bottom:0.35", "to": "a2.top:0.5", "arrow": "both" },
+    { "id": "la3", "type": "link", "kind": "swA", "from": "gpu3.bottom:0.35", "to": "a3.top:0.5", "arrow": "both" },
+    { "id": "la4", "type": "link", "kind": "swA", "from": "gpu4.bottom:0.35", "to": "a4.top:0.5", "arrow": "both" },
+    { "id": "la5", "type": "link", "kind": "swA", "from": "gpu5.bottom:0.35", "to": "a5.top:0.5", "arrow": "both" },
+    { "id": "la6", "type": "link", "kind": "swA", "from": "gpu6.bottom:0.35", "to": "a6.top:0.5", "arrow": "both" },
+    { "id": "la7", "type": "link", "kind": "swA", "from": "gpu7.bottom:0.35", "to": "a7.top:0.5", "arrow": "both" },
+
+    { "id": "lb0", "type": "link", "kind": "swB", "from": "gpu0.bottom:0.72", "to": "b0.top:0.5", "arrow": "both", "dashed": true, "label": "Port B", "labelBg": true },
+    { "id": "lb1", "type": "link", "kind": "swB", "from": "gpu1.bottom:0.72", "to": "b1.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "lb2", "type": "link", "kind": "swB", "from": "gpu2.bottom:0.72", "to": "b2.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "lb3", "type": "link", "kind": "swB", "from": "gpu3.bottom:0.72", "to": "b3.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "lb4", "type": "link", "kind": "swB", "from": "gpu4.bottom:0.72", "to": "b4.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "lb5", "type": "link", "kind": "swB", "from": "gpu5.bottom:0.72", "to": "b5.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "lb6", "type": "link", "kind": "swB", "from": "gpu6.bottom:0.72", "to": "b6.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "lb7", "type": "link", "kind": "swB", "from": "gpu7.bottom:0.72", "to": "b7.top:0.5", "arrow": "both", "dashed": true },
+
+    { "id": "xa_0_2", "type": "link", "kind": "swA", "from": "a0.right:0.5", "to": "a2.left:0.5", "arrow": "both", "hidden": true },
+    { "id": "xb_3_5", "type": "link", "kind": "swB", "from": "b3.bottom:0.5", "to": "b5.bottom:0.5", "arrow": "both", "dashed": true, "hidden": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：三平面与跳选租户矩阵",
+          "say": "8 颗 GPU 接入横向**三套交换平面**，纵向按非连续跳选切分双租户域。"
+        },
+        {
+          "title": "主副数据面：Leaf Switch A/B",
+          "say": "全部 **Port A** 直落 Leaf Switch A，**Port B** 沿右侧走廊接入 Switch B。",
+          "focus": ["gSwA", "gSwB"],
+          "flow": ["la0", "la1", "la2", "la3", "la4", "la5", "la6", "la7"]
+        },
+        {
+          "title": "跳选包络 1：Tenant Alpha",
+          "say": "**Tenant Alpha** 跨过 GPU 3 精确圈定 GPU 0/1/2/4 及其专属 A/B 端口。",
+          "focus": ["gAlpha"],
+          "trace": ["la0", "la1", "la2", "la4"],
+          "notes": [{ "at": "gpu4", "text": "跨列跳选桥接" }]
+        },
+        {
+          "title": "跳选包络 2：Tenant Beta 互通",
+          "say": "**Tenant Beta** 覆盖 GPU 3 与 GPU 5/6/7，跨列经 B3↔B5 安全转发。",
+          "show": ["xb_3_5"],
+          "focus": ["gBeta", "lb3", "xb_3_5", "lb5"],
+          "tokens": [
+            { "via": ["lb3", "xb_3_5", "lb5"], "from": "gpu3", "text": "Beta", "tone": "ok", "once": true }
+          ],
+          "notes": [{ "at": "gpu5", "text": "零越界通信", "tone": "ok" }]
+        },
+        {
+          "title": "带外巡检：OOB Mgmt Switch",
+          "say": "顶侧 **OOB Mgmt Switch** 不属于任何租户域，经 **BMC** 独立巡检全卡。",
+          "focus": ["oob", "m0", "m3", "m4", "m7"],
+          "flow": ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7"],
+          "notes": [{ "at": "oob", "text": "租户域外独立" }]
+        }
+      ]
+    }
+  ]
+}

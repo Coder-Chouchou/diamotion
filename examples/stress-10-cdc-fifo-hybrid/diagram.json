@@ -1,0 +1,206 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-10-cdc-fifo-hybrid",
+  "title": "异步双时钟域 FIFO 架构与满标志握手混合图",
+  "source": "纯自然语言压测 10 · 上半部跨时钟域电路框图 + 下半部 WaveDrom 时序波形",
+  "summary": "上半部展示双时钟域格雷码同步与防护带，下半部以真方波与因果弧线联动判满。",
+  "prompt": "在同一张画布上绘制“上半部异步双时钟域 FIFO 硬件结构框图 + 下半部快写慢读满标志握手时序波形”的混合图。上半部框图分为左右两个时钟域分组框：左侧 Write Clock 写时钟域 (clk_wr) 内含 写指针生成与格雷码转换 WrPtr_Bin2Gray、写满比较器 Full_Cmp；中部跨时钟域共享存储体为 双端口异步 RAM DualPort_SRAM（圆柱体，WrPtr_Bin2Gray 驱动其写地址口）；右侧 Read Clock 读时钟域 (clk_rd) 内含 读指针生成与格雷码转换 RdPtr_Bin2Gray（驱动 DualPort_SRAM 读地址口）、读空比较器 Empty_Cmp；跨时钟域边界存在两条反向同步链：WrPtr_Bin2Gray → Sync_W2R_2FF → Empty_Cmp（写指针同步到读域判空）与 RdPtr_Bin2Gray → Sync_R2W_2FF → Full_Cmp（读指针同步到写域判满），并用一个跨界集合框 CDC 亚稳态防护带 圈住 Sync_W2R_2FF 与 Sync_R2W_2FF 两个同步器。下半部挂载 5 条 t = 0 对齐的信号波形：clk_wr、wr_en、wptr_gray、rq2_wptr (同步后读指针)、wfull，分步将上方电路的数据/格雷码流动与下方对应时钟沿的满标志置位及解除联动高亮讲解！",
+  "sourceItems": [
+    "Write Clock 写时钟域 (clk_wr)",
+    "写指针生成与格雷码转换 WrPtr_Bin2Gray",
+    "写满比较器 Full_Cmp",
+    "双端口异步 RAM DualPort_SRAM",
+    "Read Clock 读时钟域 (clk_rd)",
+    "读指针生成与格雷码转换 RdPtr_Bin2Gray",
+    "读空比较器 Empty_Cmp",
+    "Sync_W2R_2FF",
+    "Sync_R2W_2FF",
+    "CDC 亚稳态防护带",
+    "clk_wr",
+    "wr_en",
+    "wptr_gray",
+    "rq2_wptr (同步后读指针)",
+    "wfull"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 48,
+    "layerGap": 76,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "wr": { "slot": 1, "name": "Write Clock 写时钟域" },
+    "mem": { "slot": 3, "name": "共享 DualPort_SRAM" },
+    "cdc": { "slot": 5, "name": "CDC 亚稳态防护带" },
+    "rd": { "slot": 2, "name": "Read Clock 读时钟域" },
+    "flag": { "slot": 6, "name": "wfull 满标志门控" }
+  },
+  "glossary": {
+    "WrPtr_Bin2Gray": "二进制写地址递增并编码为单比特翻转格雷码，杜绝多比特跨钟毛刺",
+    "DualPort_SRAM": "独立读写端口与读写时钟的异步 FIFO 数据存储阵列",
+    "Sync_W2R_2FF": "两级触发器打拍器，将写格雷码安全同步至读时钟域判空",
+    "Sync_R2W_2FF": "两级触发器打拍器，将读格雷码安全同步至写时钟域判满",
+    "CDC 亚稳态防护带": "横跨读写时钟边界、集中约束异步路径延迟的同步器隔离带"
+  },
+  "elements": [
+    { "id": "wr_ptr", "type": "node", "shape": "round", "kind": "wr", "label": "写指针生成与格雷码转换\nWrPtr_Bin2Gray", "partition": 0, "order": 0 },
+    { "id": "full_cmp", "type": "node", "shape": "hexagon", "kind": "flag", "label": "写满比较器\nFull_Cmp", "partition": 0, "order": 1 },
+
+    { "id": "sram", "type": "node", "shape": "cylinder", "kind": "mem", "label": "双端口异步 RAM\nDualPort_SRAM", "partition": 1, "order": 0 },
+    { "id": "sync_w2r", "type": "node", "shape": "box", "kind": "cdc", "label": "Sync_W2R_2FF", "sub": "写→读两级打拍", "partition": 1, "order": 1 },
+    { "id": "sync_r2w", "type": "node", "shape": "box", "kind": "cdc", "label": "Sync_R2W_2FF", "sub": "读→写两级打拍", "partition": 1, "order": 2 },
+
+    { "id": "rd_ptr", "type": "node", "shape": "round", "kind": "rd", "label": "读指针生成与格雷码转换\nRdPtr_Bin2Gray", "partition": 2, "order": 0 },
+    { "id": "empty_cmp", "type": "node", "shape": "hexagon", "kind": "rd", "label": "读空比较器\nEmpty_Cmp", "partition": 2, "order": 1 },
+
+    {
+      "id": "g_wr",
+      "type": "group",
+      "kind": "wr",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Write Clock 写时钟域 (clk_wr)",
+      "contains": ["wr_ptr", "full_cmp"]
+    },
+    {
+      "id": "g_rd",
+      "type": "group",
+      "kind": "rd",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Read Clock 读时钟域 (clk_rd)",
+      "contains": ["rd_ptr", "empty_cmp"]
+    },
+    {
+      "id": "g_cdc",
+      "type": "group",
+      "kind": "cdc",
+      "overlay": true,
+      "border": "dashed",
+      "label": "CDC 亚稳态防护带",
+      "contains": ["sync_w2r", "sync_r2w"]
+    },
+
+    { "id": "e_wr_ram", "type": "link", "kind": "mem", "from": "wr_ptr", "to": "sram", "arrow": "end", "label": "写地址" },
+    { "id": "e_rd_ram", "type": "link", "kind": "mem", "from": "rd_ptr", "to": "sram", "arrow": "end", "constraint": false, "label": "读地址" },
+
+    { "id": "e_w2r_1", "type": "link", "kind": "cdc", "from": "wr_ptr", "to": "sync_w2r", "arrow": "end" },
+    { "id": "e_w2r_2", "type": "link", "kind": "cdc", "from": "sync_w2r", "to": "empty_cmp", "arrow": "end" },
+
+    { "id": "e_r2w_1", "type": "link", "kind": "cdc", "from": "rd_ptr", "to": "sync_r2w", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_r2w_2", "type": "link", "kind": "cdc", "from": "sync_r2w", "to": "full_cmp", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_wptr_cmp", "type": "link", "kind": "flag", "from": "wr_ptr.bottom", "to": "full_cmp.top", "arrow": "end", "constraint": false },
+
+    {
+      "id": "w_clk_wr",
+      "type": "wave",
+      "kind": "wr",
+      "label": "clk_wr",
+      "row": 0,
+      "wave": "P.......",
+      "ticks": true,
+      "tickStart": 1
+    },
+    {
+      "id": "w_wr_en",
+      "type": "wave",
+      "kind": "wr",
+      "label": "wr_en",
+      "row": 1,
+      "wave": "1..0.1.0"
+    },
+    {
+      "id": "w_wptr",
+      "type": "wave",
+      "kind": "wr",
+      "label": "wptr_gray",
+      "row": 2,
+      "wave": "===4.=3.",
+      "data": ["G0", "G1", "G3", "G2 (Hold)", "G6", "G7"]
+    },
+    {
+      "id": "w_rq2",
+      "type": "wave",
+      "kind": "cdc",
+      "label": "rq2_wptr (同步后读指针)",
+      "row": 3,
+      "wave": "=....2..",
+      "data": ["R_G0 (慢读滞后)", "R_G1 (读追赶同步)"]
+    },
+    {
+      "id": "w_wfull",
+      "type": "wave",
+      "kind": "flag",
+      "label": "wfull",
+      "row": 4,
+      "wave": "0..1.0.."
+    },
+    {
+      "id": "e_full_set",
+      "type": "link",
+      "kind": "flag",
+      "from": "w_wptr@2.75",
+      "to": "w_wfull@3",
+      "label": "追平置满"
+    },
+    {
+      "id": "e_full_clr",
+      "type": "link",
+      "kind": "cdc",
+      "dashed": true,
+      "from": "w_rq2@4.82",
+      "to": "w_wfull@5",
+      "label": "同步清满"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：上框图 + 下对齐波形同屏",
+          "say": "上方展示双时钟域 FIFO 与 **CDC 亚稳态防护带**，下方沿 **clk_wr** 采样线严格对齐。"
+        },
+        {
+          "title": "快写推进：格雷码驱动 SRAM 与判空链",
+          "say": "**WrPtr_Bin2Gray** 写入 **DualPort_SRAM**，并经两级打拍送往读域。",
+          "focus": ["wr_ptr", "sram", "sync_w2r", "empty_cmp", "w_wr_en", "w_wptr"],
+          "tokens": [
+            { "via": ["e_w2r_1", "e_w2r_2"], "from": "wr_ptr", "text": "Gray", "tone": "accent", "once": true }
+          ],
+          "regions": [{ "of": ["w_clk_wr", "w_wptr"], "t0": 0.0, "t1": 0.375, "tone": "accent", "pad": 5 }]
+        },
+        {
+          "title": "满标志置位：追上同步读指针拉高 wfull",
+          "say": "**Full_Cmp** 检测到格雷码追平滞后读指针，第 4 拍立即触发 **wfull** 置高。",
+          "focus": ["full_cmp", "w_wptr", "w_rq2", "w_wfull", "e_full_set"],
+          "trace": ["e_wptr_cmp", "e_full_set"],
+          "mark": { "full_cmp": "danger" },
+          "regions": [{ "of": ["w_clk_wr", "w_wfull"], "t0": 0.375, "t1": 0.625, "tone": "danger", "pad": 5 }]
+        },
+        {
+          "title": "跨钟同步：CDC 防护带传回新读指针",
+          "say": "慢读域推进后经 **CDC 亚稳态防护带** 内的 **Sync_R2W_2FF** 安全回传。",
+          "focus": ["rd_ptr", "g_cdc", "full_cmp", "w_rq2"],
+          "tokens": [
+            { "via": ["e_r2w_1", "e_r2w_2"], "from": "rd_ptr", "text": "RPtr", "tone": "kind", "once": true }
+          ]
+        },
+        {
+          "title": "满标志解除：rq2_wptr 更新恢复写入",
+          "say": "第 6 拍同步读指针更新使 **wfull** 拉低解除阻塞，写端口恢复推进。",
+          "focus": ["full_cmp", "sram", "w_rq2", "w_wfull", "w_wr_en", "e_full_clr"],
+          "trace": ["e_full_clr"],
+          "mark": { "full_cmp": "ok" },
+          "regions": [{ "of": ["w_clk_wr", "w_wfull"], "t0": 0.625, "t1": 1.0, "tone": "ok", "pad": 5 }]
+        }
+      ]
+    }
+  ]
+}

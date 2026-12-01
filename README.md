@@ -2,9 +2,10 @@
 
 # DiaMotion
 
-**Turn static technical diagrams into theme-agnostic, step-by-step animated visual narratives.**
+**Turn static technical diagrams or protocol text into crisp standalone SVGs and step-by-step animated visual narratives.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version: 3.8.0](https://img.shields.io/badge/Version-3.8.0-0ea5e9.svg)](package.json)
 [![Node.js >= 24](https://img.shields.io/badge/Node.js-%E2%89%A524-339933.svg)](package.json)
 [![Player Bundle](https://img.shields.io/badge/Player-Zero--Dep%20Web%20Component-blueviolet.svg)](player/dg-player.js)
 [![Agent Skill](https://img.shields.io/badge/AI%20Agent%20Skill-Ready-orange.svg)](skills/diamotion/SKILL.md)
@@ -32,59 +33,105 @@
 
 Dense protocol specifications, hardware architectures, state machines, timing waveforms, and research-paper figures are notoriously hard to read all at once — especially for readers with mild ADHD or anyone scanning a 300-page spec.
 
-**DiaMotion** transforms a static figure (screenshot or PDF figure + surrounding spec text) into an **interactive, step-by-step animated HTML diagram**:
+**DiaMotion** transforms either a static figure (screenshot / PDF figure + spec text) **or** a pure natural-language / spec-clause prompt into **crisp standalone `.svg` vector diagrams** and an **interactive, step-by-step animated HTML walkthrough**:
 
 - **Two-Stage Static × Story Decoupling** — Lock a figure's topology and geometry once in `static.json` (assisted by pure-Python PDF vector geometry extraction), then attach any number of lightweight `story.json` walkthroughs (`"base": "./static.json"`) without ever touching layout coordinates again. Single-file `diagram.json` is equally supported.
-- **Original-Faithful + ELK Dual Layout Engines** — Mirror a real specification figure's exact alignment, symmetry, vertical pipeline strips, curved arcs, and timing tracks with `layout: "faithful"`, or generate clean coordinate-free layouts from text alone via `layout: { engine: "elk" }`.
+- **Original-Faithful + 6-Archetype Auto-Layout Suite** — Mirror a real specification figure's exact alignment, symmetry, vertical pipeline strips, curved arcs, and timing tracks with `layout: "faithful"`, or generate clean coordinate-free hardware diagrams directly from spec text / prompts via `graphviz` (smooth cubic-Bezier FSM splines, bidirectional shuttle lenses & teardrop self-loops), `elk` (multi-shape RTL pipelines, explicit ports & crisp 90° rectilinear rounded `group.contour` envelopes for intersecting sets), `grid` (2D protocol stacks, `colGap: 0` register bit-field strips, and WaveDrom-grade `wave` + `data` timing diagrams with true digital square-wave clocks, slew-matched transitions, vertical sampling grids & `<waveId>@<cycle>` causal S-curves), and `sequence` (actor lifelines, time-slotted handshakes & self-calls).
+- **Dual Standalone `.svg` + Interactive HTML Delivery** — Every `node tools/check.mjs` run automatically bakes computed theme colors into zero-CSS-variable, SVGO-optimized standalone vector files (`diagram.svg` + `diagram.<theme>.svg`, directly editable in PowerPoint, Figma, Illustrator, and Visio) alongside the offline `<dg-player>` HTML walkthrough.
 - **Theme-Agnostic Semantic Data** — JSON files never contain colors, fonts, or inline CSS (strictly enforced by `lint`). Semantic `kinds` bind to palette slots (`1..6` or `neutral`), and any `--dg-*` CSS theme re-skins the entire `<dg-player>` Web Component instantly.
 - **Rich, Restraint-Driven Motion Grammar** — Single-pass stroke draw-in (`trace`), semantic moving `tokens` with synchronized relay chains (`after`) and finite settling (`once`/`repeat`), continuous `flow`, 3-tier history memory (`trail: "auto"`), dynamic `regions` bands, collision-avoidant reading-order `badges`, persistent state diffs (`set`), and declarative `wave` timing rails.
 - **Zero-Dep Vector Zoom & Pan Player** — Built-in `- | 100% | +` toolbar, `Ctrl/Cmd + Wheel`, double-click `100% ↔ 200%`, drag-to-pan, and `+ / - / 0` shortcuts powered by crisp SVG `viewBox` zooming (no raster blur).
-- **4-Stage Automated Quality Gate** — One command (`node tools/check.mjs`) runs static `lint` (cognitive budgets + verbatim spec quote verification + source inventory), `layout + build` (self-contained offline HTML), live headless-browser Shadow DOM geometry audit (text overflow, overlaps, leader crossings, clipping), and side-by-side `Original | Redraw` visual comparison.
+- **4-Stage Automated Quality Gate** — One command (`node tools/check.mjs`) runs static `lint` (cognitive budgets + verbatim spec quote verification + source inventory), `layout + build` (self-contained offline HTML), live headless-browser Shadow DOM geometry audit (`wire-node-pierce`, `wire-collinear-overlap`, `wire-text-cross`, `group-border-clash`, `group-member-outside`, text overflow/overlap, clipping), and side-by-side `Original | Redraw` visual comparison.
 
 ---
 
 ## Architecture
 
 ```text
-  PDF / Screenshot + Spec Text
-               │
-               ├── (optional) python tools/crop_figure.py   ──▶ original.png + source.txt
-               ├── (optional) python tools/pdf_geom.py      ──▶ raw_geometry.json (vector anchors)
-               ▼
-   ┌───────────────────────────┐        ┌──────────────────────────────────────────┐
-   │  static.json (The Stage)  │◀─base──│  story.json (The Script — 1..N stories)  │
-   │  elements · kinds · layout│        │  scenes · steps · trace · tokens · notes │
-   └───────────────────────────┘        │  regions · badges · trail · verbatim ref │
-               │                        └──────────────────────────────────────────┘
-               └───────────────────────────┬───────────────────────────────────────┘
+  PDF / Screenshot + Spec Text                    Pure Spec Clauses / Natural-Language Prompt
+                │                                                      │
+                ├── (optional) python tools/crop_figure.py             │  (Zero Hallucination:
+                ├── (optional) python tools/pdf_geom.py                │   prompt + sourceItems)
+                ▼                                                      ▼
+   ┌───────────────────────────┐        ┌───────────────────────────────────────────────────┐
+   │  static.json (The Stage)  │◀─base──│  diagram.json / story.json                        │
+   │  elements · kinds · layout│        │  scenes · steps · trace · tokens · regions · wave │
+   └───────────────────────────┘        └───────────────────────────────────────────────────┘
+                │                                                      │
+                └──────────────────────────┬───────────────────────────┘
                                            ▼
-                         node tools/check.mjs <story.json>
-                   ┌──────────────────────────────────────────────┐
-                   │ 1. lint        Strict budgets, quotes, rules │
-                   │ 2. layout+html faithful / ELK → offline HTML │
-                   │ 3. CDP audit   Live Shadow DOM check + PNGs  │
-                   │ 4. compare     Original | Redraw compare.png │
-                   └──────────────────────────────────────────────┘
+                         node tools/check.mjs <diagram.json>
+                   ┌────────────────────────────────────────────────────────┐
+                   │ 1. lint        Budgets, tri-state provenance, rules    │
+                   │ 2. layout+html faithful|graphviz|elk|grid|sequence     │
+                   │ 3. CDP audit   Shadow DOM redlines + PNGs + clean SVGs │
+                   │ 4. compare     Original | Redraw compare.png (if orig) │
+                   └────────────────────────────────────────────────────────┘
                                            │
-                                           ▼
-                 Self-contained offline HTML / <dg-player> Web Component
+                      ┌────────────────────┴────────────────────┐
+                      ▼                                         ▼
+        Standalone Vector Diagrams                Offline Interactive Player
+     diagram.svg · diagram.midnight.svg          index.html (<dg-player> WC)
 ```
 
 ---
 
 ## Showcase Gallery
 
-All examples below are built from semantic JSON only (`0 errors / 0 warnings` in `tools/check.mjs`) and rendered by the shared `<dg-player>` component:
+All 25 built-in examples are generated from pure semantic JSON (`0 errors / 0 warnings` in `tools/check.mjs`) and rendered by the shared `<dg-player>` Web Component.
+
+### 1. Coordinate-Free Auto-Layout & WaveDrom Suite (v3.8 Standalone `.svg` Exports)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="examples/extreme-01-fsm-pcie6-pam4-ltssm/diagram.svg" alt="PCIe Gen6 PAM4 LTSSM State Machine" />
+      <br /><sub><b>Smooth Cubic-Bezier FSM (<code>graphviz</code>)</b> — <a href="examples/extreme-01-fsm-pcie6-pam4-ltssm/"><code>extreme-01-fsm-pcie6-pam4-ltssm</code></a><br />20 states, 3 clusters &amp; 45 splines with bidirectional shuttle lenses &amp; self-loops</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="examples/extreme-02-elk-rdma-crypto-dpu/diagram.midnight.svg" alt="400G RDMA Crypto DPU with Intersecting Contours" />
+      <br /><sub><b>Multi-Shape RTL + 90° Contours (<code>elk</code>)</b> — <a href="examples/extreme-02-elk-rdma-crypto-dpu/"><code>extreme-02-elk-rdma-crypto-dpu</code></a><br />28 heterogeneous modules + 4 non-nested cross-cutting <code>group.contour</code> domains</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="examples/extreme-05-wave-cxl-14track-timing/diagram.svg" alt="CXL.mem 14-Track WaveDrom Timing" />
+      <br /><sub><b>14-Track WaveDrom Timing (<code>grid + wave</code>)</b> — <a href="examples/extreme-05-wave-cxl-14track-timing/"><code>extreme-05-wave-cxl-14track-timing</code></a><br />2GHz/1GHz square clocks, cycle ruler, backpressure &amp; <code>&lt;waveId&gt;@&lt;cycle&gt;</code> causal S-curves</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="examples/stress-10-cdc-fifo-hybrid/diagram.midnight.svg" alt="Async Dual-Clock FIFO Hybrid" />
+      <br /><sub><b>RTL Block + Waveform Hybrid (<code>elk + wave</code>)</b> — <a href="examples/stress-10-cdc-fifo-hybrid/"><code>stress-10-cdc-fifo-hybrid</code></a><br />Dual-clock Gray-pointer CDC architecture harmonized with aligned bottom timing rails</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="examples/extreme-03-grid-rail-clos-cluster/diagram.svg" alt="Rail-Optimized Dual-Plane Clos Cluster" />
+      <br /><sub><b>Cross-Plane × Tenant Pod Clos (<code>grid</code>)</b> — <a href="examples/extreme-03-grid-rail-clos-cluster/"><code>extreme-03-grid-rail-clos-cluster</code></a><br />4×8 matrix, 16-wire odd/even butterfly trunks &amp; non-contiguous tenant contours</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="examples/extreme-06-seq-8actor-cxl-coherency/diagram.midnight.svg" alt="8-Actor CXL 3.0 Cache Coherency Sequence" />
+      <br /><sub><b>Multi-Actor Protocol Sequence (<code>sequence</code>)</b> — <a href="examples/extreme-06-seq-8actor-cxl-coherency/"><code>extreme-06-seq-8actor-cxl-coherency</code></a><br />8 lifelines, 20 messages, concurrent dual-broadcasts, self-calls &amp; dual scenes</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="examples/extreme-04-bitfield-128b-sec-flit/diagram.svg" alt="128-bit Security Flit Header Bit-Fields" />
+      <br /><sub><b>Zero-Gap 128-bit Header Bit-Field Table (<code>grid, colGap: 0</code>)</b> — <a href="examples/extreme-04-bitfield-128b-sec-flit/"><code>extreme-04-bitfield-128b-sec-flit</code></a><br />16 uniform 2-bit columns × 4 DWords, edge-to-edge <code>sharp: true</code> cells, byte offsets &amp; outer protection braces</sub>
+    </td>
+  </tr>
+</table>
+
+### 2. Original-Faithful Spec Redraws & Interactive `<dg-player>` Stage
 
 <table>
   <tr>
     <td align="center" width="50%">
       <img src="docs/assets/stack-paper.png" alt="Layered Protocol Stack" />
-      <br /><sub><b>Layered Protocol Stack</b> (<code>examples/ualink-fig-1-3-stack</code>)<br />Symmetric stacks, dashed interface guides, moving 64B Flit tokens</sub>
+      <br /><sub><b>Layered Protocol Stack</b> (<a href="examples/ualink-fig-1-3-stack/"><code>ualink-fig-1-3-stack</code></a>)<br />Symmetric stacks, dashed interface guides, moving 64B Flit tokens</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/assets/credits-midnight.png" alt="Chiplet Credits Pipeline" />
-      <br /><sub><b>Nested Pipeline &amp; Credit Loops</b> (<code>examples/ualink-chiplet-credits</code>)<br />Vertical strips, nested die groups, multi-scene retrain walkthrough</sub>
+      <br /><sub><b>Nested Pipeline &amp; Credit Loops</b> (<a href="examples/ualink-chiplet-credits/"><code>ualink-chiplet-credits</code></a>)<br />Vertical strips, nested die groups, multi-scene retrain walkthrough</sub>
     </td>
   </tr>
   <tr>
@@ -94,7 +141,7 @@ All examples below are built from semantic JSON only (`0 errors / 0 warnings` in
     </td>
     <td align="center" width="50%">
       <img src="docs/assets/flowchart-paper.png" alt="Decision Flowchart" />
-      <br /><sub><b>Decision Flowchart</b> (<code>examples/ualink-flit-flow</code>)<br />Diamond decisions, orthogonal feedback rails, collision-free callout notes</sub>
+      <br /><sub><b>Decision Flowchart</b> (<a href="examples/ualink-flit-flow/"><code>ualink-flit-flow</code></a>)<br />Diamond decisions, orthogonal feedback rails, collision-free callout notes</sub>
     </td>
   </tr>
 </table>
@@ -118,17 +165,18 @@ npm install
 npm run verify
 ```
 
-Build and verify the decoupled Route 3 example end-to-end:
+Build and verify representative examples end-to-end:
 
 ```bash
-# 1. Verify the reusable static diagram stage alone
+# 1. Verify a decoupled Route 3 example (static stage + animated story)
 node tools/check.mjs examples/ualink-dl-fsm-route3/static.json --static --no-shots
-
-# 2. Build & audit the animated story layered on top of static.json
 node tools/check.mjs examples/ualink-dl-fsm-route3/story-trace.json --out examples/ualink-dl-fsm-route3/out-trace
+
+# 2. Build & audit a coordinate-free Hybrid RTL + WaveDrom diagram (emits diagram.svg + index.html)
+node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 ```
 
-Open `examples/ualink-dl-fsm-route3/out-trace/index.html` directly in any browser (works completely offline over `file://`). Use `←`/`→` to step, `Space` to play, `+`/`-`/`0` or `Ctrl + Wheel` to zoom, and `O` to toggle the original figure overlay.
+Open any generated `index.html` (or [`examples/extreme-gallery.html`](examples/extreme-gallery.html) / [`examples/stress-gallery.html`](examples/stress-gallery.html)) directly in a browser over `file://`. Use `←`/`→` to step, `Space` to play, `+`/`-`/`0` or `Ctrl + Wheel` to zoom, and `O` to toggle the original figure overlay.
 
 ---
 
@@ -144,14 +192,14 @@ DiaMotion ships a ready-to-use Agent Skill at [`skills/diamotion/SKILL.md`](skil
   ```
 - **Claude Code / Codex / Antigravity / Cursor (manual install)**:
   1. Clone this repo locally and run `npm install`.
-  2. Copy `skills/diamotion/` into your agent's skills directory (e.g. `~/.claude/skills/diamotion/`, `~/.codex/skills/diamotion/`, or your workspace `.cursor/skills/diamotion/`).
-  3. Ask your agent to animate any diagram, screenshot, or PDF figure!
+  2. Copy `skills/diamotion/` into your agent's skills directory (e.g. `~/.claude/skills/diamotion/`, `~/.codex/skills/diamotion/`, or your workspace `.agents/skills/diamotion/`).
+  3. Ask your agent to animate any PDF figure, screenshot, or pure specification clause!
 
 ### Example Prompts
 
 - *"Animate Figure 2-24 on page 57 of `spec.pdf` using DiaMotion — explain the link bring-up path step by step."*
-- *"Pre-generate a reusable `static.json` from this protocol diagram screenshot, verify it with `--static`, then write two separate stories: normal ACK flow and NAK replay recovery."*
-- *"Turn these three architecture paragraphs into an ELK auto-laid-out animated diagram."*
+- *"Draw a PCIe Gen6 LTSSM state machine with smooth Bezier transitions, L0s/L1 low-power cluster, bidirectional Recovery shuttles, and a step-by-step trace walkthrough."*
+- *"Generate a 14-track CXL.mem timing waveform diagram with 2GHz/1GHz clocks, backpressure stall, poison alert, and cross-track `@cycle` retry S-curves."*
 
 ---
 
@@ -217,16 +265,54 @@ DiaMotion ships a ready-to-use Agent Skill at [`skills/diamotion/SKILL.md`](skil
 
 ---
 
-## Reference Examples
+## Reference Examples (25 Verified Diagrams)
 
-| Folder | Archetype | Key Features Shown |
+Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`** and includes pre-exported `diagram.svg` (Paper) and `diagram.midnight.svg` (Midnight) vector files.
+
+### A. Original-Faithful & Route 3 Decoupled (`examples/ualink-*`)
+
+| Folder | Engine | Key Features Shown |
 |---|---|---|
-| [`examples/ualink-dl-fsm-route3/`](examples/ualink-dl-fsm-route3/) | Decoupled FSM (`static.json` + `story-trace.json`) | Route 3 `base` reuse, `step.trace`, `regions`, `badges`, `trail: "auto"`, zoom UI |
-| [`examples/ualink-fig-1-2/`](examples/ualink-fig-1-2/) | Topology / Hierarchical Block Diagram | Nested `group.contains`, multi-kind topology, faithful alignment |
-| [`examples/ualink-fig-1-3-stack/`](examples/ualink-fig-1-3-stack/) | Layered Protocol Stack | Symmetric stacks, dashed interface `guide` rails, `tokens` + `flow` |
-| [`examples/ualink-dl-fsm/`](examples/ualink-dl-fsm/) | State Machine (FSM) | Smooth centripetal Catmull-Rom `curve: true` arcs, dual scenes |
-| [`examples/ualink-flit-flow/`](examples/ualink-flit-flow/) | Flowchart / Decision Logic | `diamond` decisions, orthogonal feedback channels, `set` state updates |
-| [`examples/ualink-chiplet-credits/`](examples/ualink-chiplet-credits/) | Nested Pipeline & Credit Loops | `vertical: true` strips, nested die groups, 5 credit loops, 200% zoom showcase |
+| [`examples/ualink-dl-fsm-route3/`](examples/ualink-dl-fsm-route3/) | `faithful` (Route 3) | Decoupled `static.json` + `story-trace.json`, `trace`, `regions`, `badges`, `trail: "auto"` |
+| [`examples/ualink-fig-1-2/`](examples/ualink-fig-1-2/) | `faithful` | Multi-accelerator switch topology, nested `group.contains`, verbatim spec grounding |
+| [`examples/ualink-fig-1-3-stack/`](examples/ualink-fig-1-3-stack/) | `faithful` | Symmetric protocol stacks, dashed interface `guide` rails, moving 64B Flit `tokens` |
+| [`examples/ualink-dl-fsm/`](examples/ualink-dl-fsm/) | `faithful` | Centripetal Catmull-Rom `curve: true` arcs, dual-scene link bring-up & fault recovery |
+| [`examples/ualink-flit-flow/`](examples/ualink-flit-flow/) | `faithful` | `diamond` decision logic, orthogonal feedback channels, `set` live state updates |
+| [`examples/ualink-chiplet-credits/`](examples/ualink-chiplet-credits/) | `faithful` | `vertical: true` pipeline strips, nested die groups, 5 credit loops, 200% zoom showcase |
+
+### B. Text-Only / Prompt-to-Diagram Baselines (`examples/text-*`)
+
+| Folder | Engine | Key Features Shown |
+|---|---|---|
+| [`examples/text-8port-pod-switch/`](examples/text-8port-pod-switch/) | `grid` | Horizontal `Switch 1/2` planes × vertical `Virtual Pod 1/2` cross-cutting groups |
+| [`examples/text-mixed-sets-topology/`](examples/text-mixed-sets-topology/) | `elk` | 7 hardware shapes + crisp 90° rectilinear rounded `group.contour` detouring foreign nodes |
+| [`examples/text-axi-sequence/`](examples/text-axi-sequence/) | `sequence` | Auto vertical dashed lifelines, self-call loop, span `labelBg`, `tokens` + `trace` |
+
+### C. Protocol & Microarchitecture Stress Suite (`examples/stress-01..10` · [Gallery](examples/stress-gallery.html))
+
+| Folder | Engine | Key Features Shown |
+|---|---|---|
+| [`examples/stress-01-3d-fabric-slicing/`](examples/stress-01-3d-fabric-slicing/) | `grid` | 8-GPU 3-plane fabric (Port A/B + OOB BMC) with fragmented non-contiguous tenant contours |
+| [`examples/stress-02-ualink-dual-stack/`](examples/stress-02-ualink-dual-stack/) | `grid` | Dual 5-layer initiator/target stacks, peer protocol guides, side retry/credit loop & subset overlay |
+| [`examples/stress-03-ooo-pipeline-domains/`](examples/stress-03-ooo-pipeline-domains/) | `elk` | 10-stage out-of-order CPU pipeline (`pill`/`cylinder`/`hexagon`/`mux`/`xor`/`diamond`/`chip`) + 3 intersecting domains |
+| [`examples/stress-04-pcie-ltssm-fsm/`](examples/stress-04-pcie-ltssm-fsm/) | `graphviz` | 10-state PCIe LTSSM, `Low-Power` cluster, bidirectional `L0↔L0s`/`Recovery` shuttles & self-loop |
+| [`examples/stress-05-flit-header-bitfields/`](examples/stress-05-flit-header-bitfields/) | `grid` (`colGap: 0`) | 64-bit dual-DWord control packet header, multi-span fields, bit rulers & `HdrCRC` brace |
+| [`examples/stress-06-axi-burst-backpressure-wave/`](examples/stress-06-axi-burst-backpressure-wave/) | `grid` + `wave` | 7-track AXI burst read timing, `RREADY=0` stall, `SLVERR` retry & `<waveId>@<cycle>` S-curves |
+| [`examples/stress-07-chi-mesi-snoop-seq/`](examples/stress-07-chi-mesi-snoop-seq/) | `sequence` | 5-actor AMBA CHI `ReadUnique` + Direct Cache Transfer (DCT) dirty-line bypass & directory self-calls |
+| [`examples/stress-08-noc-mesh-fault-detour/`](examples/stress-08-noc-mesh-fault-detour/) | `grid` | 3×3 2D Mesh NoC with 24 bidirectional E/W/N/S links, L-shaped fault quarantine contour & 2 scenes |
+| [`examples/stress-09-crossbar-dma-fanout/`](examples/stress-09-crossbar-dma-fanout/) | `elk` | 4×4 high-fan-in/out QoS Crossbar, top `Arbiter`, HBM/SRAM banks & bottom `RespReorder` return |
+| [`examples/stress-10-cdc-fifo-hybrid/`](examples/stress-10-cdc-fifo-hybrid/) | `elk` + `wave` | Upper dual-clock async FIFO + 2-FF synchronizer diagram paired with 5 aligned bottom waveforms |
+
+### D. Extreme High-Density Benchmarks (`examples/extreme-01..06` · [Gallery](examples/extreme-gallery.html))
+
+| Folder | Engine | Key Features Shown |
+|---|---|---|
+| [`examples/extreme-01-fsm-pcie6-pam4-ltssm/`](examples/extreme-01-fsm-pcie6-pam4-ltssm/) | `graphviz` | 20 states, 3 clusters & 45 cubic-Bezier splines (4 bidirectional pairs, 3 self-loops, 5 long reset arcs) |
+| [`examples/extreme-02-elk-rdma-crypto-dpu/`](examples/extreme-02-elk-rdma-crypto-dpu/) | `elk` | 28 heterogeneous DPU offload modules across 3 subsystems + 4 intersecting security/clock/cut-through contours |
+| [`examples/extreme-03-grid-rail-clos-cluster/`](examples/extreme-03-grid-rail-clos-cluster/) | `grid` | 4×8 Rail-Optimized Clos cluster, 44 links (incl. 16-wire odd/even butterfly) + 3 tenant overlays |
+| [`examples/extreme-04-bitfield-128b-sec-flit/`](examples/extreme-04-bitfield-128b-sec-flit/) | `grid` (`colGap: 0`) | 128-bit encrypted fabric header (16 uniform 2-bit cols × 4 DWords, 24 fields, hex offsets & 3 braces) |
+| [`examples/extreme-05-wave-cxl-14track-timing/`](examples/extreme-05-wave-cxl-14track-timing/) | `grid` + `wave` | 14-track CXL.mem timing (`C1..C14`), 2GHz/1GHz clocks, `Δt = 3 clk` span, poison alert & 8 `@cycle` arcs |
+| [`examples/extreme-06-seq-8actor-cxl-coherency/`](examples/extreme-06-seq-8actor-cxl-coherency/) | `sequence` | 8-actor CXL 3.0 cross-rack coherency, 20 messages, same-row dual-broadcast & dual-scene ACL viral isolation |
 
 ---
 
@@ -234,15 +320,15 @@ DiaMotion ships a ready-to-use Agent Skill at [`skills/diamotion/SKILL.md`](skil
 
 | Command | Purpose |
 |---|---|
-| `node tools/check.mjs <file> [--themes paper,midnight] [--out <dir>] [--loose] [--static] [--no-shots] [--no-compare]` | Unified 4-stage quality gate (`lint` → `layout+build` → CDP Shadow DOM audit + shots → `compare.png`) |
-| `node tools/lint.mjs <file> [--source text.txt] [--loose] [--static]` | Strict static validator (schema, theme-agnostic guard, budgets, geometry, verbatim quotes) |
-| `node tools/layout.mjs <file> [-o resolved.json]` | Run `faithful`, `elk`, or `manual` layout and emit resolved coordinates |
+| `node tools/check.mjs <file> [--themes paper,midnight] [--out <dir>] [--svg-steps] [--svg-bg solid\|transparent] [--no-svg] [--no-shots] [--no-compare]` | Unified 4-stage quality gate (`lint` → `layout+build` → CDP Shadow DOM audit + shots + standalone `.svg` → `compare.png`) |
+| `node tools/lint.mjs <file> [--source text.txt] [--loose] [--static]` | Strict static validator (schema, theme-agnostic guard, budgets, geometry, tri-state provenance) |
+| `node tools/layout.mjs <file> [-o resolved.json]` | Run `faithful`, `graphviz`, `elk`, `grid`, `sequence`, or `manual` layout and emit resolved coordinates |
 | `node tools/build.mjs <file> [-o index.html] [--theme paper] [--no-switcher] [--static]` | Build self-contained offline HTML (works directly over `file://`) |
 | `node tools/shot.mjs <file> [--themes paper,midnight] [--out <dir>] [--size 1280x1000]` | Fast headless CDP screenshots across themes × scenes × steps |
 | `python tools/crop_figure.py <spec.pdf> --page N --figure "x-y" --out <dir>` | Auto-crop a PDF figure into `original.png` + `source.txt` (PyMuPDF) |
 | `python tools/pdf_geom.py <spec.pdf> --page N --figure "x-y" -o raw_geometry.json` | Extract normalized PDF vector boxes/lines/text anchors for `static.json` |
 | `python tools/compare.py <orig.png> <redraw.png> -o compare.png` | Compose side-by-side `Original \| Redraw` visual verification image (Pillow) |
-| `npm run build:player` / `npm run verify` | Rebuild `player/dg-player.js` from `src/player/*` + `src/core/*` and run full test suite |
+| `npm run build:player` / `npm run verify` | Rebuild `player/dg-player.js` from `src/player/*` + `src/core/*` and run full test + architecture suite |
 
 ---
 
@@ -293,32 +379,33 @@ Embed the zero-dependency Web Component in any static site, Markdown doc, slide 
 
 ---
 
-## Repository Structure
+## Repository Structure (6-Layer Acyclic Architecture)
 
 ```text
 diamotion/
 ├── src/
-│   ├── core/            Pure isomorphic model, CJK-aware text, geometry & validation (zero Node/DOM/elkjs)
-│   ├── player/          Modular <dg-player> source (component, styles, svg-renderer, svg-primitives, svg-wave, notes, overlays, tokens)
-│   ├── layout/          Pluggable layout registry (faithful, elk + elk-postroute, manual, shared)
-│   ├── lint/            Pure rule-based static linter (structure, pedagogy, verbatim quote verifier)
-│   ├── audit/           Headless CDP Shadow DOM live geometry auditor
-│   ├── pipeline/        Offline HTML builder & unified 4-stage check runner
-│   └── adapters/        Zero-dep CDP browser driver, CLI parser, ESM bundler, filesystem loader, compare bridge
+│   ├── core/            [1] Pure zero-dep primitives (model, text, geometry, shapes, svg-path, wave, validate)
+│   ├── lint/            [2] Pure static linter (rules-structure, rules-pedagogy, quotes)
+│   ├── player/          [3] Modular <dg-player> Web Component (component, styles, svg-renderer, svg-primitives, svg-wave, notes, overlays, tokens)
+│   ├── layout/          [4] Shared layout substrate (bounds, wave-layout, group-hierarchy, contour-grid, contours, ortho-channel, ortho-router, edge-labels)
+│   │   └── engines/         6 isolated layout engines (faithful, graphviz, elk, grid, sequence, manual)
+│   ├── audit/           [5] Headless Shadow DOM auditor & SVG baker (dom-helpers, dom-redlines, dom-checks, svg-export)
+│   ├── pipeline/        [6] Offline HTML builder & unified 4-stage check runner
+│   └── adapters/        [6] Zero-dep CDP browser driver, ESM bundler, CLI parser, FS loader & compare bridge
 ├── player/dg-player.js  Pre-built zero-dependency Web Component bundle
 ├── themes/              Built-in CSS themes (paper.css, midnight.css)
 ├── schema/              JSON Schema (Draft 2020-12) for diagram.json, static.json & story.json
-├── skills/diamotion/    Portable AI Agent Skill (SKILL.md)
+├── skills/diamotion/    Portable AI Agent Skill (SKILL.md v3.8)
 ├── tools/               Thin Node & Python CLI entrypoints
-├── examples/            6 verified UALink reference diagrams (single-file & Route 3 decoupled)
+├── examples/            25 verified diagrams (ualink-*, text-*, stress-01..10, extreme-01..06 + galleries)
 ├── docs/assets/         Curated visual showcase screenshots
-└── test/                Zero-dep node:test suite (87 tests)
+└── test/                Zero-dep node:test suite (109 unit, bundle & architecture guardrail tests)
 ```
 
 ---
 
 ## Contributing & License
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for architecture boundaries and PR checks.
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for the 6-layer architecture rules and PR checklist.
 
 Licensed under the [MIT License](LICENSE).

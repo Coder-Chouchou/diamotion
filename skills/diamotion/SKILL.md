@@ -1,117 +1,109 @@
 ---
 name: diamotion
 description: >-
-  Turns a static technical diagram (screenshot, or PDF page + figure number) plus
-  its explanatory text into a step-by-step animated diagram that a reader with mild
-  ADHD can grasp quickly. The AI authors a compact, theme-agnostic diagram.json
-  (or decoupled static.json + story.json) using original-faithful layout or ELK
-  auto-layout; a zero-dependency Web Component player (<dg-player>) renders it
-  with any CSS theme. Use whenever the user shares a diagram / figure and asks
-  to animate it, visualize it step by step, or make it easier to understand.
+  Turns either a static technical diagram (screenshot, or PDF page + figure number)
+  OR pure text / spec clauses / one-line prompts (no reference figure) into a crisp
+  standalone SVG vector diagram plus a step-by-step animated Web Component (<dg-player>)
+  that a reader with mild ADHD can grasp quickly. Supports 6 hardware protocol diagram
+  archetypes via deterministic engines (faithful, graphviz, elk, grid, sequence, manual),
+  smooth cubic-Bezier FSM splines, crisp 90-degree rectilinear rounded contours for
+  cross-cutting/intersecting sets, and zero-distortion standalone .svg export.
 ---
 
-# DiaMotion Skill v3.6
+# DiaMotion Skill v3.8
 
 > **Tool Home**: The root of your local `diamotion` clone (denoted `<diamotion>` below; run CLI commands from `<diamotion>` or set `$DIAMOTION_HOME`). Read `<diamotion>/README.md` (or `README.zh-CN.md`) for setup (`npm install`, Node ≥ 24, Edge/Chrome, optional Python + Pillow/PyMuPDF) and the `--dg-*` theme contract.
 > **Schema**: `<diamotion>/schema/diagram.schema.json`.
 > **Reference examples** (all passing `tools/check.mjs` with `0 errors / 0 warnings`):
-> - `examples/ualink-fig-1-2/` — Topology / Hierarchical Block Diagram
-> - `examples/ualink-fig-1-3-stack/` — Layered Protocol Stack
-> - `examples/ualink-dl-fsm/` — State Machine (FSM)
-> - `examples/ualink-dl-fsm-route3/` — Two-stage decoupled `static.json` + `story-trace.json` (`trace` + `regions` + `badges` + `trail: "auto"`)
-> - `examples/ualink-flit-flow/` — Flowchart / Decision Logic
-> - `examples/ualink-chiplet-credits/` — Nested Pipeline & Credit Loops
+> - **With original figure (`faithful`)**:
+>   - `examples/ualink-fig-1-2/` — Topology / Hierarchical Block Diagram
+>   - `examples/ualink-fig-1-3-stack/` — Layered Protocol Stack
+>   - `examples/ualink-dl-fsm/` — State Machine (FSM)
+>   - `examples/ualink-dl-fsm-route3/` — Decoupled `static.json` + `story-trace.json` (`trace` + `regions` + `badges` + `trail: "auto"`)
+>   - `examples/ualink-flit-flow/` — Flowchart / Decision Logic
+>   - `examples/ualink-chiplet-credits/` — Nested Pipeline & Credit Loops
+> - **Text-only / Prompt-only (no reference figure, dual `.svg` + `index.html` output)**:
+>   - `examples/text-8port-pod-switch/` — Orthogonal horizontal plane × vertical tenant pod cross-cutting switch matrix (`grid`)
+>   - `examples/text-mixed-sets-topology/` — Multi-shape hardware pipeline + crisp 90° rectilinear rounded `group.contour` (`elk`)
+>   - `examples/text-axi-sequence/` — Multi-actor AXI4 + Snoop handshake sequence diagram with auto lifelines & self-call (`sequence`)
+>   - `examples/stress-04-pcie-ltssm-fsm/` — PCIe Gen6 LTSSM cyclic state machine with smooth cubic-Bezier shuttle arcs & self-loops (`graphviz`)
+>   - `examples/stress-06-axi-burst-backpressure-wave/` — 7-track AXI burst read timing with WaveDrom compact syntax (`wave` + `data`), true square-wave clock, vertical sampling grid, cycle ruler & cross-track `<waveId>@<cycle>` causal S-curves (`grid`)
+>   - `examples/stress-10-cdc-fifo-hybrid/` — Hybrid upper dual-clock FIFO block diagram (`elk`) + bottom WaveDrom timing rails with causal full-flag arcs
+>   - `examples/extreme-01-fsm-pcie6-pam4-ltssm/` .. `examples/extreme-06-seq-8actor-cxl-coherency/` — 6 ultra-dense single-archetype benchmarks (`graphviz` 20-state FSM, `elk` 28-module DPU + 4 overlays, `grid` 4×8 Clos + 16-wire Butterfly, 16-col 0-gap bitfield, 14-track WaveDrom CXL.mem, 8-actor 20-msg dual-scene sequence; gallery at `examples/extreme-gallery.html`)
 
 ## Two goals (nothing else matters)
 1. **The reader understands the figure fast.** One idea per step. Show cause and effect with motion. Keep text short and anchored on the diagram.
-2. **The output is original-faithful and theme-agnostic.** Author **semantic data only**: no HTML, CSS, JS, colors, or fonts. When an original figure exists, mirror its spatial layout and clean wiring via `"layout": "faithful"`; themes style `--dg-*` CSS variables.
+2. **The output is accurate, crisp, and theme-agnostic.** Author **semantic data only**: no HTML, CSS, JS, colors, or fonts. Every `tools/check.mjs` run produces **both** standalone vector `.svg` files (`diagram.svg` + `diagram.<theme>.svg`, ready for PPT/Figma/Illustrator/Visio/Docs) **and** a self-contained interactive `index.html`.
+
+## Iron Law #1 for Text-Only / Spec-Clause Generation: ZERO HALLUCINATION (第一铁律：零脑补)
+When generating a diagram from pure text, spec clauses, or a conversational prompt without `original.png`:
+- **Draw ONLY the modules, ports, fields, signals, and groups explicitly stated in the user's text/prompt.** Never invent "helpful" background blocks (no unmentioned Host CPU, PCIe Root Complex, Memory Controller, Management NIC, Clock PLL, etc.).
+- **Put the user's prompt or spec clause into root `"prompt": "..."`** and list **every** key entity/port/group from that text in `"sourceItems": [...]`. `lint` enforces 100% coverage in `sourceItems`, suppresses missing-`sourceText` warnings when `prompt` is set, and rejects fabricated `step.quote`s when `sourceText` is absent.
+- **Deterministic Spatial Conventions**:
+  - Upstream → downstream hierarchy / topology: default `direction: "DOWN"` (`elk`) or top-to-bottom `row: 0..N` (`grid`).
+  - Dataflow pipeline / state transitions / time progression: default `direction: "RIGHT"` (`elk`).
+  - Numbered sibling modules / ports (`Acc 0..3`, `P0..P7`, `Lane 0..3`): strictly preserve ascending order left-to-right / top-to-bottom (`preserveOrder: true` is on by default in `elk`; integer `col` / `row` in `grid` & `sequence`).
+  - Cross-cutting / intersecting / union sets (`group`): list exact `contains: [...]` on every group (add `overlay: true` on secondary cross-cutting groups when helpful). Never drop members to force a tree: the layout engine automatically emits clean rounded rectangles when no foreign node intrudes, or crisp **90° rectilinear rounded polygon contours (`group.contour`)** that detour around foreign nodes (never organic blob/BubbleSets curves).
+
+## Deterministic Engine Selection Table (6 Hardware Protocol Archetypes)
+
+| Archetype | When to Use | Exact `layout` Config |
+|---|---|---|
+| **0. Original-Faithful (`faithful`)** | Reference screenshot or PDF figure (`original.png`) exists | `"layout": "faithful"` (mirror exact rows/cols/symmetry/arcs) |
+| **1. State Machine / Cyclic Control Graph (`graphviz`)** | Protocol FSMs (LTSSM, DL/PL, Cache Coherency), dense back-edges, bidirectional shuttle pairs, self-loops | `"layout": { "engine": "graphviz", "direction": "DOWN"\|"RIGHT", "splines": "spline" }` + `"layer": "FIRST"` on initial state (smooth cubic-Bezier splines, auto shuttle lenses & teardrop self-loops) |
+| **2. Hardware RTL / Block Topology / Pipeline (`elk`)** | Multi-shape RTL block diagrams, cross-layer pipelines, decision flowcharts, explicit orthogonal ports, intersecting sets | `"layout": { "engine": "elk", "direction": "DOWN"\|"RIGHT", "routing": "ORTHOGONAL", "preserveOrder": true }` (prefer pure node `id` or semantic `id.side`; omit `:frac` so `elkjs` optimizes port order & straight alignment) |
+| **3. 2D Matrix / Symmetric Stack / Cross-Plane Fabric (`grid`)** | Symmetric protocol stacks, crossbar fabrics, horizontal plane × vertical pod slices | `"layout": { "engine": "grid", "colGap": 48, "rowGap": 56, "uniformCols": true }` + integer `row`, `col`, `rowSpan`, `colSpan` |
+| **4. Register / Packet Bit-Field Strip (`grid`, `colGap: 0`)** | 32b/64b/Flit header bit fields touching edge-to-edge | `"layout": { "engine": "grid", "colGap": 0, "rowGap": 20, "stretchCells": true }` + `sharp: true` on bit-field `box` nodes |
+| **5. Multi-Track Aligned Timing Waveforms (`grid` + `wave`)** | Clock/bus/handshake signal timing rails aligned at `t = 0` | `"layout": { "engine": "grid", "rowGap": 20 }` + `type: "wave"` using compact WaveDrom `wave` + `data` strings (prefer over manual `segments`; `t = 0` & uniform `cycleW` auto-align across all tracks, with top cycle `ticks` & vertical sampling grid) |
+| **6. Protocol Handshake / Sequence Diagram (`sequence`)** | Multi-actor request/response transactions, snoop flows, self-call checks | `"layout": { "engine": "sequence", "actorGap": 76, "stepGap": 58 }` (Actor `node`s auto-spawn dashed lifelines; `link`s slot top-to-bottom) |
 
 ## Hard rules
 - **Never hand-write a per-diagram HTML/SVG/JS page.** Author `diagram.json` (or `static.json` + `story.json`) and build/verify it with `tools/check.mjs`.
-- **Original-faithful layout when a reference figure exists (`faithful`).** Set `"layout": "faithful"` (or `{ "engine": "faithful", "pad": 24, "groupPad": 24 }`) and omit `"canvas"`. Place nodes on a clean grid mirroring `original.png`'s exact rows, columns, symmetry, aspect ratio, vertical pipeline strips (`vertical: true`), orthogonal rails, smooth curved FSM/cable arcs (`curve: true`), and dashed interface dividers (`style: "guide"`). Let `layout.mjs` auto-size omitted `w/h`, recursively wrap nested `group.contains`, auto-place omitted link/attached labels, and normalize tight bounds (negative rail coordinates are allowed during authoring).
-- **ELK auto-layout for text-only diagrams (`elk`).** When creating a diagram from text alone without a source figure, set `"layout": { "engine": "elk", ... }` and omit node/group `x/y/w/h` and link `points`.
-- **Preserve all original elements; add helpful ones freely.** Always populate `"sourceItems": [...]` with every visible label/element from `original.png` so `lint` verifies nothing is silently dropped. You may freely add auxiliary explanatory nodes/groups/links styled normally with `kinds`.
 - **Zero colors or fonts in data.** Express meaning only via `kinds` (`{ "ualink": { "slot": 1, "name": "UALink" } }` using slots `1..6` or `"neutral"`). `lint` always rejects raw style keys (`color`, `fill`, `stroke`, `bg`, `background`, `backgroundColor`, `font`, `fontFamily`, `css`, `theme`, and `style` on non-links).
 - **Do not edit `player/` or `themes/` for one diagram.** If a capability is genuinely missing, extend the toolkit *generically*, run `npm run build:player && npm run verify`, and document it in `schema/diagram.schema.json` and the READMEs.
-- **Strict grounding & accuracy.** When `sourceText` is present:
-  - Every `quote` is verified verbatim by `lint` (hyphenation-aware; supports `…` / `[...]` ellipses).
-  - Every non-overview step **must** have either a verified `quote` OR an explicit non-verbatim `tag` matching `推断|非原文|示意|假设|通用知识` (e.g. `"tag": "推断 · 非原文"`).
-  - At least **50%** (`ceil((steps - 1) * 0.5)`) of main-scene non-overview steps must carry verified verbatim `quote`s.
-  - Keep modal verbs exact (`shall` ≠ `may`). Never invent fields, numbers, or behavior. Name unlabeled connections honestly (e.g. `"原文未命名"`).
+- **Tri-state provenance & grounding**:
+  - **With `sourceText`**: ≥ 50% of main-scene non-overview steps must carry verified verbatim `quote`s; every other non-overview step needs a non-verbatim `tag` (`推断|非原文|示意|假设|通用知识`). Keep modal verbs exact (`shall` ≠ `may`).
+  - **Without `sourceText`, with `prompt`**: omit `step.quote` (forbidden without `sourceText`); populate `sourceItems` with every entity from `prompt`.
 
 ## Workflow
 
 1. **Prepare inputs** in a working folder (e.g., `diagrams/<slug>/`, or a user-specified path):
-   - From a PDF:
+   - **From a PDF**:
      ```bash
      python tools/crop_figure.py <spec.pdf> --page N --figure "x-y" --out <dir> [--pages-text a-b] [--clip x0,y0,x1,y1]
-     ```
-     Writes `original.png` and `source.txt`. For vector PDFs, optionally also extract exact normalized geometry anchors:
-     ```bash
      python tools/pdf_geom.py <spec.pdf> --page N --figure "x-y" -o <dir>/raw_geometry.json [--canvas-w 1100] [--clip x0,y0,x1,y1]
      ```
-     **Always visually inspect `original.png`**; if anything is clipped or stray prose leaked in, re-run with `--clip`. Include adjacent pages via `--pages-text` when the explanation spans pages.
-   - From a screenshot: save it as `<dir>/original.png` and any accompanying text as `<dir>/source.txt`.
-   - **Two-stage decoupled workflow (Route 3, recommended when reusing one figure across multiple stories)**:
-     1. Author `<dir>/static.json` (`elements`, `kinds`, `layout`, `sourceItems`, `glossary`, `original`, `sourceText` — no `scenes`) and lock geometry + `compare.png` via:
-        `node tools/check.mjs <dir>/static.json --static`
-     2. Author one or more `<dir>/story-*.json` files referencing `"base": "./static.json"` (plus optional `"overlayElements": [...]` and `"scenes": [...]`) and verify each with:
-        `node tools/check.mjs <dir>/story-*.json`
-     Single-file `diagram.json` remains 100% supported.
+     **Always visually inspect `original.png`**; re-run with `--clip` if needed.
+   - **From a screenshot**: save as `<dir>/original.png` and accompanying text as `<dir>/source.txt`.
+   - **From pure text / spec clauses / one-sentence prompt (no image)**: no `original.png` needed — record the exact user text in `"prompt"` inside `<dir>/diagram.json`, extract the complete entity list into `"sourceItems"`, and pick the matching deterministic engine from the table above.
+   - **Two-stage decoupled workflow (Route 3)**: lock geometry in `<dir>/static.json` (`node tools/check.mjs <dir>/static.json --static`), then author `<dir>/story-*.json` referencing `"base": "./static.json"`.
 
-2. **Understand before authoring.** Answer for yourself:
-   - What single question does the figure answer? That becomes `summary` (≤ 40 visual chars; `vlen`: CJK = 1, ASCII = 0.5).
-   - What is the complete inventory of visible elements/labels in `original.png`? Put every one into `sourceItems`.
-   - What is the exact spatial structure of `original.png`? Identify rows/columns, symmetry axes, vertical strips, nested containers, orthogonal channel rails, curved FSM/cable arcs, timing waveforms, and dashed interface dividers.
-   - What are the **3–10 steps**? Order: overview → one idea per step → takeaway.
-
-3. **Author theme-agnostic `diagram.json` (or `static.json` + `story.json`).**
-   - Root metadata: `"$schema"`, `"version": 1`, `"id"`, `"title"`, `"source"`, `"summary"`, `"original": "original.png"`, `"sourceText": "source.txt"`, `"sourceItems": [...]`, `"glossary": { ... }`.
-   - Root layout:
-     - **With `original.png` (primary)**: `"layout": "faithful"` or `{ "engine": "faithful", "pad": 24, "groupPad": 24 }` and omit `"canvas"` (auto-computed and normalized so top-left starts at `pad`; negative rail coordinates like `x: -40` are fine). Optional `"fontSize": 15` (default `16`).
-     - **Text-only (no `original.png`)**: `"layout": { "engine": "elk", "direction": "DOWN"|"RIGHT"|"UP"|"LEFT", "routing": "ORTHOGONAL"|"POLYLINE", "nodeGap": 40, "layerGap": 64, "groupPad": 24, "edgeGap": 22, "pad": 24, "wrapping": "OFF"|"SINGLE_EDGE"|"MULTI_EDGE", "aspectRatio": 1.6 }`, omitting `x/y/w/h` and link `points`.
-   - **Rich inline text**: use `_{...}` for subscript and `^{...}` for superscript (e.g. `T_{HS-PREPARE}`, `2^{16}`, `D_{0}`) in any node/group/link/label/wave text or step caption; bare `_`/`^` and `\_{`/`\^{` remain literal.
+2. **Author theme-agnostic `diagram.json` (or `static.json` + `story.json`).**
+   - Root metadata: `"$schema"`, `"version": 1`, `"id"`, `"title"`, `"source"`, `"summary"` (≤ 40 visual chars), `"prompt"` (when text-only) or `"original"` + `"sourceText"`, `"sourceItems": [...]`, `"glossary": { ... }`.
+   - **Rich inline text**: use `_{...}` for subscript and `^{...}` for superscript (e.g. `T_{HS-PREPARE}`, `2^{16}`, `D_{0}`).
    - Elements:
-     - `node` (default `type`): `id`, `x, y` (required in `faithful`; omit in `elk`), optional `w, h` (auto-sized when omitted; set explicitly for aligned uniform rows/columns/strips), `label` (`\n` for multi-line), optional `sub`, `kind`, `shape`: `box | round | pill | circle | diamond | chip | tag | mux | cylinder | hexagon | xor | dot | brace`, `orient` (`right|left|down|up` for `mux`/`hexagon`/`cylinder`/`brace`), `sharp: true`, `dashed: true`, `double: true`, `stack: true`, `vertical: true` + `verticalDir: "up"|"down"`, `inset`, `minW`/`minH`.
-     - `group`: `type: "group"`, `label`, optional `kind`, `border` (`"dashed"|"solid"|"none"`), `fill` (`"none"|"tint"`), `labelPos` (`top-left|bottom-left|top|bottom|top-right|bottom-right|top-outside|bottom-outside`), `contains: [childIds...]`, `pad`, optional `x, y, w, h`, `minW`/`minH`.
-     - `wave`: `type: "wave"`, declarative protocol timing track at `(x, y)`, optional `h`, `kind`, optional left-rail `label` & `size`, and `segments: [{ type, w, label?, from?, to?, cycles?, highlight? }]` where `type` is `high | low | mid | data | clk | x | gap | ramp`.
-     - `link`: `type: "link"`, `from`, `to` (`"id"`, `"id.side"`, or `"id.side:frac"`, shape-aware on `pill`, `circle`, `xor`, `dot`, `diamond`, `hexagon`, `mux`), optional `points` or explicit `route`, `curve: true`, `style: "line"|"bus"|"guide"|"block"`, `z: "auto"|"top"`, `dashed`, `arrow` (`none|end|start|both`), `label`, `labelPos`, `labelAt` + `labelOffset`, `labelRotate: true`, `labelBg: true`.
-     - `label`: `type: "label"`, `text`, `anchor` (`start|middle|end`), `strong`, `size`, optional `attach: "<id>"` (inherits focus/dim/hidden across multi-hop `attach` chains).
-   - `glossary`: map every acronym/key term to a concise plain explanation (also matches `e.kind` and newline-normalized labels).
+     - `node`: `id`, `label` (`\n` for multi-line), optional `sub`, `kind`, `shape`: `box | round | pill | circle | diamond | chip | tag | mux | cylinder | hexagon | xor | dot | brace`, `orient` (`right|left|down|up`), `sharp`, `dashed`, `double`, `stack`, `vertical` + `verticalDir`, `row`/`col`/`rowSpan`/`colSpan` (for `grid`/`sequence`/`graphviz`), `order`/`partition`/`layer`/`layerConstraint` (for `graphviz`/`elk`).
+     - `group`: `type: "group"`, `label`, `kind`, `border` (`dashed|solid|none`), `fill` (`none|tint`), `labelPos`, `contains: [childIds...]`, optional `overlay: true` (for cross-cutting sets), `pad`.
+     - `wave`: `type: "wave"`, `row` (in `grid`, omitting `x, y` for auto-aligned `t = 0`), optional `h`, `kind`, `label`, and **preferred WaveDrom compact syntax**: `wave` string (`'p'/'P'` posedge square clock with optional `↑` sampling arrows, `'n'/'N'` negedge clock, `'0'/'l'/'L'` low, `'1'/'h'/'H'` high with pulse tint, `'='` or `'2'..'9'` semantic slot-colored bus data beats (`'3'`=ok, `'4'`=warn/hold, `'5'`=danger/error), `'x'` invalid hatch, `'z'` high-Z dashed mid-rail, `'.'` repeat/extend previous cycle, `'|'` gap break), `data: ["Beat0", ...]`, optional `period`, `phase`, `ticks` (`true` or prefix `"C"`), `tickStart` (e.g. `1`), `nodes` (e.g. `".a..b"`). Legacy `segments: [{ type, w, label?, cycles?, highlight? }]` remains 100% supported.
+     - `link`: `type: "link"`, `from`, `to` (`"id"`, `"id.side"`, `"id.side:frac"`, OR **cross-track timing anchor** `"<waveId>@<cycle>[:top|bottom|mid]"` / `"<waveId>@<nodeChar>"` which auto-routes smooth WaveDrom causal S-curves, outward hop arcs, or `arrow: "both"` horizontal dimension spans), `style: "line"|"bus"|"guide"|"block"`, `z: "auto"|"top"`, `dashed`, `arrow` (`none|end|start|both`), `label`, `labelBg`, `row` (optional slot override in `sequence`), `constraint: false` (lateral/non-ranking link in `elk`/`graphviz`).
+     - `label`: `type: "label"`, `text`, `anchor`, `strong`, optional `attach: "<id>"` or `row`/`col`.
 
-4. **Design steps for ADHD readers** (strict budgets enforced as errors by `lint`):
-   - **Step count**: `3–10` steps per scene.
-   - **Main scene step 1**: overview with **no `focus`** — frame what the figure shows and what to watch for.
-   - **Middle steps**: one idea per step, `focus` ≤ 6 ids. Link endpoints and group members stay undimmed automatically; `context` expands group members recursively. Opt into 3-tier visual memory via `"trail": "auto"` on a scene or per-step `"visited": [ids]`. Every scene needs ≥ 1 focused step.
-   - **Motion for causality**:
-     - `tokens: [{ via: [linkIds…], from?, text?, tone?: "accent"|"ok"|"danger"|"kind", after?: idx, once?: true, repeat?: N, dur?, delay?, reverse? }]` — smooth travelling badges with semantic tones, synchronized relay chains (`after`), and finite settling (`once`/`repeat`).
-     - `flow: ["lnk1", { "id": "lnk2", "reverse": true }]` — continuous forward or reverse dashed flow.
-     - `trace: ["lnk1", { "id": "lnk2", "reverse": true }]` — single-pass stroke draw-in along a link (sweeps once and settles visibly without disturbing dashed wires; respects `mark: "danger" | "ok"`).
-     - `set: { id: "new label" }` — dynamic value/state update with persistent `.is-changed` accent tint + bold label.
-     - `mark: { id: "danger" | "ok" | "off" }` — semantic error, success, or disabled state.
-     - `show` / `hide` — appearing or disappearing elements.
-   - **Story-layer overlays (`regions` & `badges` — ideal for decoupled `story.json`)**:
-     - `regions: [{ of: [elementIds…], tone?: "accent"|"ok"|"danger"|"kind", kind?, pad?: 8, dashed?: false }]` (max 3 per step): draws a soft translucent box below `L-groups` around the union bounding box of any static elements (e.g. timing windows between vertical guide lines or a slice of register cells).
-     - `badges: [{ at: "id", text?: "1", corner?: "tl"|"tr"|"bl"|"br", tone?: "accent"|"ok"|"danger"|"kind" }]` (max 6 per step, `text` ≤ 2 visual chars, auto-numbers `1..N`): circular reading-order stamps with 4-corner collision avoidance.
-   - **Notes**: at most **2 notes per step**, each `text` ≤ 12 visual chars; auto-placed collision-free across all 4 sides.
-   - **Captions**: `title` ≤ 18 visual chars (state a takeaway, not a bare noun); `say` ≤ 70 visual chars (1–2 crisp spoken sentences, at most 2 `**bold**` pairs).
-   - **Second `scene`**: add only when a contrast or alternate branch genuinely clarifies *why*; tag non-verbatim scenarios.
+3. **Design steps for ADHD readers** (strict budgets enforced as errors by `lint`):
+   - `3–10` steps per scene; main scene step 1 is an overview (**no `focus`**); ≥ 1 focused step (`focus` ≤ 6 ids).
+   - Motion: `tokens` (`via`, `tone`, `after`, `once`, `repeat`), `flow`, `trace` (single-pass stroke draw-in), `set`, `mark` (`danger|ok|off`), `show`/`hide`, `regions` (≤ 3), `badges` (≤ 6, ≤ 2 chars), `notes` (≤ 2, ≤ 12 visual chars).
+   - Captions: `title` ≤ 18 visual chars; `say` ≤ 70 visual chars (≤ 2 `**bold**` pairs).
 
-5. **Verify and iterate with one command** (run from `<diamotion>`):
+4. **Verify and export with one command** (run from `<diamotion>`):
    ```bash
-   node tools/check.mjs <dir>/diagram.json [--themes paper,midnight] [--out <dir>] [--loose] [--static] [--no-shots] [--no-compare]
+   node tools/check.mjs <dir>/diagram.json [--themes paper,midnight] [--out <dir>] [--svg-steps] [--svg-bg solid|transparent] [--no-svg] [--no-shots] [--no-compare]
    ```
-   `check.mjs` runs 4 stages in sequence and writes `<dir>/check-report.json`:
-   1. `lint` — structure, forbidden style keys, `sourceItems`, strict ADHD budgets, static shape geometry, and verbatim quotes.
-   2. `layout + build` — `faithful` / `elk` / `manual` resolution → `<dir>/index.html`.
-   3. `audit + shots` — single headless Edge/Chrome via CDP audits live Shadow DOM across every `theme × scene × step` (`.err`, JS/console errors, shape text overflow, group label overflow, note/badge clipping & overlaps, leader crossings, text–text overlaps, viewBox clipping, `.wrap` overflow) and captures `<dir>/shots/*.png`.
-   4. `compare` — builds side-by-side `<dir>/compare.png` (`Original | Redraw`).
+   `check.mjs` runs 4 stages and writes `<dir>/check-report.json`:
+   1. `lint` — structure, forbidden style keys, tri-state `sourceText`/`prompt` + `sourceItems` completeness, strict ADHD budgets.
+   2. `layout + build` — `faithful` / `graphviz` / `elk` / `grid` / `sequence` / `manual` resolution → `<dir>/index.html`.
+   3. `audit + shots + svg` — live headless Shadow DOM audit enforcing all hard redlines (`wire-node-pierce`, `wire-collinear-overlap`, `wire-text-cross` + text overflow/overlap, `group-border-clash`, `group-member-outside`, viewBox clip) across every `theme × scene × step`, capturing `<dir>/shots/*.png` **and** exporting SVGO-cleaned, computed-style-baked standalone `<dir>/diagram.svg` (paper) + `<dir>/diagram.midnight.svg` (zero `var(--*)` or `color-mix()`, ready for PPT/Figma/Visio).
+   4. `compare` — side-by-side `<dir>/compare.png` when `original.png` is present (`SKIP` for text-only diagrams).
 
-   **Loop until `RESULT: PASS` (exit 0, 0 errors/0 warnings), AND visually inspect `<dir>/compare.png` plus rendered shots in BOTH `paper` and `midnight`!**
+   **Loop until `RESULT: PASS` (`0 errors / 0 warnings`), AND visually inspect rendered shots (`paper` & `midnight`)!**
 
-6. **Deliver.**
-   - Link `<dir>/index.html` (offline, with theme switcher & zoom/pan UI), `<dir>/diagram.json` (or `static.json` + `story.json`), and `<dir>/compare.png`.
-   - Keep the summary short: what the steps cover, any non-verbatim inferred steps, and confirmation that `check.mjs` passed.
-
-## Embedding for other layers
-Use `<dg-player src="resolved.json">` (dumped via `node tools/layout.mjs` or `build.mjs --resolved`) or inline `<script type="application/json">`. Set `--dg-*` CSS custom properties on any ancestor to re-theme. Use `chrome="none"` for a bare diagram, `zoomIn()` / `setZoom()` / `resetZoom()` for viewport inspection, and listen to the `dg-step` event to sync narration or video.
+5. **Deliver.**
+   - Always deliver **both** the standalone vector diagrams (`<dir>/diagram.svg`, `<dir>/diagram.midnight.svg`) **and** the interactive walkthrough (`<dir>/index.html`), plus `<dir>/diagram.json` (and `<dir>/compare.png` when an original figure exists).

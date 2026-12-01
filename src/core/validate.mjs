@@ -4,12 +4,18 @@ import {
   arr,
   BADGE_CORNERS,
   isFinNum,
+  needsLayout,
   parseEndpoint,
   parseFlowItem,
   SCENE_TRAILS,
   TOKEN_TONES,
   WAVE_SEG_TYPES,
 } from './model.mjs';
+import {
+  resolveWaveCycleValue,
+  VALID_WAVE_RE,
+  WAVE_ENDPOINT_SIDES,
+} from './wave.mjs';
 
 export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
   const errs = [];
@@ -37,25 +43,70 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
     if (!e || typeof e !== 'object') continue;
     if (e.type === 'link') {
       const hasRoute = Array.isArray(e.route) && e.route.length >= 2;
+      const hasPath = typeof e.path === 'string' && e.path.trim().length > 0;
+      if (e.path != null && !hasPath) {
+        errs.push(`link ${e.id}.path 必须是非空 SVG 路径字符串`);
+      }
       for (const k of ['from', 'to']) {
-        if (e[k] == null && hasRoute) continue;
-        const t = e[k] != null ? ids[parseEndpoint(e[k]).id] : null;
-        if (!t || (t.type !== 'node' && t.type !== 'group' && t.type)) {
+        if (e[k] == null && (hasRoute || hasPath)) continue;
+        const p = e[k] != null ? parseEndpoint(e[k]) : { id: null };
+        const t = p.id ? ids[p.id] : null;
+        if (!t) {
+          errs.push(`link ${e.id}.${k} 指向不存在的节点: ${e[k]}`);
+        } else if (t.type === 'wave') {
+          if (p.cycle === undefined) {
+            errs.push(`link ${e.id}.${k} 指向波形轨时需指定 @<cycle> 锚点: ${e[k]}`);
+          } else {
+            const cyc = resolveWaveCycleValue(t, p.cycle);
+            if (!isFinNum(cyc) || cyc < 0) {
+              errs.push(`link ${e.id}.${k} 波形周期锚点无效: ${e[k]}`);
+            }
+            if (p.side != null && !WAVE_ENDPOINT_SIDES.has(p.side)) {
+              errs.push(`link ${e.id}.${k} 波形侧向修饰无效: ${p.side}`);
+            }
+          }
+        } else if (p.cycle !== undefined || (t.type !== 'node' && t.type !== 'group' && t.type)) {
           errs.push(`link ${e.id}.${k} 指向不存在的节点: ${e[k]}`);
         }
       }
-    } else if (e.type === 'group' && Array.isArray(e.contains)) {
-      for (const cid of e.contains) {
-        if (!ids[cid]) errs.push(`group ${e.id}.contains 引用了不存在的 id: ${cid}`);
+    } else if (e.type === 'group') {
+      if (Array.isArray(e.contains)) {
+        for (const cid of e.contains) {
+          if (!ids[cid]) errs.push(`group ${e.id}.contains 引用了不存在的 id: ${cid}`);
+        }
+      }
+      if (e.contour != null && (typeof e.contour !== 'string' || !e.contour.trim())) {
+        errs.push(`group ${e.id}.contour 必须是非空字符串`);
       }
     } else if (e.type === 'wave') {
-      if (!isFinNum(e.x) || !isFinNum(e.y)) {
+      const autoMode = needsLayout(d);
+      if (autoMode) {
+        if ((e.x != null && !isFinNum(e.x)) || (e.y != null && !isFinNum(e.y))) {
+          errs.push(`wave ${e.id} 需要数字坐标 x, y`);
+        }
+      } else if (!isFinNum(e.x) || !isFinNum(e.y)) {
         errs.push(`wave ${e.id} 需要数字坐标 x, y`);
       }
       if (e.h != null && (!isFinNum(e.h) || !(e.h > 0))) {
         errs.push(`wave ${e.id}.h 必须为正数`);
       }
-      if (!Array.isArray(e.segments) || e.segments.length === 0) {
+      if (e.wave != null) {
+        if (typeof e.wave !== 'string' || e.wave.length === 0 || !VALID_WAVE_RE.test(e.wave)) {
+          errs.push(`wave ${e.id}.wave 必须是非空合法 WaveDrom 字符序列`);
+        }
+        if (e.data != null && (!Array.isArray(e.data) || e.data.some(v => typeof v !== 'string'))) {
+          errs.push(`wave ${e.id}.data 必须是字符串数组`);
+        }
+        if (e.period != null && (!isFinNum(e.period) || !(e.period > 0))) {
+          errs.push(`wave ${e.id}.period 必须为正数`);
+        }
+        if (e.phase != null && !isFinNum(e.phase)) {
+          errs.push(`wave ${e.id}.phase 必须为数字`);
+        }
+        if (e.cycleW != null && (!isFinNum(e.cycleW) || !(e.cycleW > 0))) {
+          errs.push(`wave ${e.id}.cycleW 必须为正数`);
+        }
+      } else if (!Array.isArray(e.segments) || e.segments.length === 0) {
         errs.push(`wave ${e.id}.segments 必须是非空数组`);
       } else {
         e.segments.forEach((seg, si) => {
@@ -120,6 +171,12 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
         }
         if (reg.dashed != null && typeof reg.dashed !== 'boolean') {
           errs.push(`${where}.regions[${ri}].dashed 必须是布尔值`);
+        }
+        if (reg.t0 != null && (!isFinNum(reg.t0) || reg.t0 < 0 || reg.t0 > 1)) {
+          errs.push(`${where}.regions[${ri}].t0 必须是 0..1 之间的数字`);
+        }
+        if (reg.t1 != null && (!isFinNum(reg.t1) || reg.t1 < 0 || reg.t1 > 1)) {
+          errs.push(`${where}.regions[${ri}].t1 必须是 0..1 之间的数字`);
         }
       });
       arr(st.badges).forEach((b, bi) => {

@@ -1,0 +1,257 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "extreme-02-elk-rdma-crypto-dpu",
+  "title": "400G 智能网卡 DPU 全卸载数据面与四重交集安全域",
+  "source": "终极压测 02 · 纯 ELK 28 模块 3 子系统 + 4 跨界正交包络域",
+  "summary": "28 个全形状模块横跨主机 CXL、RoCE 卸载与加解密 HBM，叠加四重正交安全域。",
+  "prompt": "绘制一颗 400G 智能网卡 DPU 的完整数据面、安全卸载与存储互连框图：子系统 1 Host_CXL_Frontend 主机接口子系统含 PCIe6_PHY（pill）→ CXL_Flit_Unpack（box）→ Doorbell_Regs（box）与 Desc_Fetch_DMA（round），IOMMU_TLB（cylinder）接收 Desc_Fetch_DMA 查表并返回物理地址，未命中经 ATS_Miss_Req（hexagon）发回 CXL_Flit_Unpack。子系统 2 RDMA_RoCE_Engine 协议卸载核心子系统含 Doorbell_Regs 与 Desc_Fetch_DMA 汇入 WQ_Scheduler（diamond）→ 分发至 RC_Transport_Pipe（round）和 UD_Multicast_Pipe（round），访问 QP_Context_SRAM（cylinder）与 CQ_Event_Ring（cylinder），汇入 Packet_Builder_Mux（mux）→ BTH_Header_Gen（box）；接收侧 MAC_400G_PCS（pill）→ RoCE_Parser（hexagon）→ ICRC_Verify_Xor（xor）→ Seq_Check_Arb（diamond），正常送 Payload_Steer_Mux（mux），异常送 NAK_Retry_FSM（round）拉动 WQ_Scheduler 重传，CQ_Event_Ring 向 PCIe6_PHY 发 MSIX_IRQ。子系统 3 Crypto_HBM_Backend 加解密与存储子系统含 BTH_Header_Gen → IPsec_AES_GCM（hexagon）→ Tx_Pacer_FIFO（cylinder）→ MAC_400G_PCS；Payload_Steer_Mux 分两路至 Host_Peer_Write（tag）回送 CXL_Flit_Unpack 及 Inline_Decrypt（hexagon）→ HBM3_Crossbar（chip）→ HBM_Bank0（cylinder）与 HBM_Bank1（cylinder），HBM3_Crossbar 向 WQ_Scheduler 返回 HBM_Credit_Loop。顶层节点 BMC_Root_of_Trust（chip，向 IPsec_AES_GCM 与 Inline_Decrypt 注入 Key_Zeroize 并收 ICRC_Verify_Xor 告警）与 Telemetry_PMU（round，采集 HBM3_Crossbar 与 MAC_400G_PCS）。叠加 4 个跨子系统 overlay 域：AlwaysOn_Domain 常电管理域、UltraFast_1p6GHz 高频核时钟域、ZeroTrust_Crypto_Zone 机密可信域、ZeroCopy_CutThrough 零拷贝直通域。",
+  "sourceItems": [
+    "Host_CXL_Frontend 主机接口子系统",
+    "PCIe6_PHY",
+    "CXL_Flit_Unpack",
+    "Doorbell_Regs",
+    "Desc_Fetch_DMA",
+    "IOMMU_TLB",
+    "ATS_Miss_Req",
+    "RDMA_RoCE_Engine 协议卸载核心子系统",
+    "WQ_Scheduler",
+    "RC_Transport_Pipe",
+    "UD_Multicast_Pipe",
+    "QP_Context_SRAM",
+    "CQ_Event_Ring",
+    "Packet_Builder_Mux",
+    "BTH_Header_Gen",
+    "MAC_400G_PCS",
+    "RoCE_Parser",
+    "ICRC_Verify_Xor",
+    "Seq_Check_Arb",
+    "Payload_Steer_Mux",
+    "NAK_Retry_FSM",
+    "MSIX_IRQ",
+    "Crypto_HBM_Backend 加解密与存储子系统",
+    "IPsec_AES_GCM",
+    "Tx_Pacer_FIFO",
+    "Host_Peer_Write",
+    "Inline_Decrypt",
+    "HBM3_Crossbar",
+    "HBM_Bank0",
+    "HBM_Bank1",
+    "HBM_Credit_Loop",
+    "BMC_Root_of_Trust",
+    "Key_Zeroize",
+    "Telemetry_PMU",
+    "AlwaysOn_Domain 常电管理域",
+    "UltraFast_1p6GHz 高频核时钟域",
+    "ZeroTrust_Crypto_Zone 机密可信域",
+    "ZeroCopy_CutThrough 零拷贝直通域"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "DOWN",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 52,
+    "layerGap": 44,
+    "pad": 28,
+    "groupPad": 24
+  },
+  "kinds": {
+    "host": { "slot": 1, "name": "Host_CXL 主机前端" },
+    "rdma": { "slot": 3, "name": "RDMA_RoCE 协议引擎" },
+    "sec": { "slot": 5, "name": "加解密与可信安全域" },
+    "hbm": { "slot": 2, "name": "HBM3 存储与流控" },
+    "mgmt": { "slot": 4, "name": "常电监控与零拷贝域" },
+    "err": { "slot": 6, "name": "校验重传与中断反馈" }
+  },
+  "glossary": {
+    "IOMMU_TLB": "设备侧地址转换缓存，未命中时通过 ATS_Miss_Req 请求主机页表",
+    "WQ_Scheduler": "多队列服务质量仲裁器，统筹门铃触发、NAK 重传与 HBM 信用门控",
+    "ICRC_Verify_Xor": "400G 线速不变循环冗余校验异或引擎，错包直报可信根告警",
+    "BMC_Root_of_Trust": "硬件安全可信根，负责会话密钥注入与紧急清零 Key_Zeroize"
+  },
+  "elements": [
+    { "id": "pcie_phy", "type": "node", "shape": "pill", "kind": "host", "layer": "FIRST", "label": "PCIe6_PHY" },
+    { "id": "cxl_unpack", "type": "node", "shape": "box", "kind": "host", "label": "CXL_Flit_Unpack" },
+    { "id": "doorbell", "type": "node", "shape": "box", "kind": "host", "label": "Doorbell_Regs" },
+    { "id": "desc_dma", "type": "node", "shape": "round", "kind": "host", "label": "Desc_Fetch_DMA" },
+    { "id": "iommu_tlb", "type": "node", "shape": "cylinder", "kind": "sec", "label": "IOMMU_TLB" },
+    { "id": "ats_miss", "type": "node", "shape": "hexagon", "kind": "host", "label": "ATS_Miss_Req" },
+
+    { "id": "wq_sched", "type": "node", "shape": "diamond", "kind": "rdma", "label": "WQ_Scheduler" },
+    { "id": "rc_pipe", "type": "node", "shape": "round", "kind": "rdma", "label": "RC_Transport_Pipe" },
+    { "id": "ud_pipe", "type": "node", "shape": "round", "kind": "rdma", "label": "UD_Multicast_Pipe" },
+    { "id": "qp_sram", "type": "node", "shape": "cylinder", "kind": "rdma", "label": "QP_Context_SRAM" },
+    { "id": "cq_ring", "type": "node", "shape": "cylinder", "kind": "rdma", "label": "CQ_Event_Ring" },
+    { "id": "pkt_mux", "type": "node", "shape": "mux", "kind": "rdma", "label": "Packet_Builder_Mux" },
+    { "id": "bth_gen", "type": "node", "shape": "box", "kind": "rdma", "label": "BTH_Header_Gen" },
+    { "id": "mac_400g", "type": "node", "shape": "pill", "kind": "rdma", "layer": "FIRST", "label": "MAC_400G_PCS" },
+    { "id": "roce_parse", "type": "node", "shape": "hexagon", "kind": "rdma", "label": "RoCE_Parser" },
+    { "id": "icrc_xor", "type": "node", "shape": "xor", "kind": "err", "label": "ICRC_Verify_Xor" },
+    { "id": "seq_arb", "type": "node", "shape": "diamond", "kind": "rdma", "label": "Seq_Check_Arb" },
+    { "id": "steer_mux", "type": "node", "shape": "mux", "kind": "rdma", "label": "Payload_Steer_Mux" },
+    { "id": "nak_fsm", "type": "node", "shape": "round", "kind": "err", "label": "NAK_Retry_FSM" },
+
+    { "id": "ipsec_gcm", "type": "node", "shape": "hexagon", "kind": "sec", "label": "IPsec_AES_GCM" },
+    { "id": "tx_pacer", "type": "node", "shape": "cylinder", "kind": "hbm", "label": "Tx_Pacer_FIFO" },
+    { "id": "peer_wr", "type": "node", "shape": "tag", "kind": "mgmt", "label": "Host_Peer_Write" },
+    { "id": "in_dec", "type": "node", "shape": "hexagon", "kind": "sec", "label": "Inline_Decrypt" },
+    { "id": "hbm_xbar", "type": "node", "shape": "chip", "kind": "hbm", "label": "HBM3_Crossbar" },
+    { "id": "hbm_b0", "type": "node", "shape": "cylinder", "kind": "hbm", "label": "HBM_Bank0" },
+    { "id": "hbm_b1", "type": "node", "shape": "cylinder", "kind": "hbm", "label": "HBM_Bank1" },
+
+    { "id": "bmc_rot", "type": "node", "shape": "chip", "double": true, "kind": "sec", "label": "BMC_Root_of_Trust" },
+    { "id": "pmu", "type": "node", "shape": "round", "kind": "mgmt", "label": "Telemetry_PMU" },
+
+    {
+      "id": "g_host",
+      "type": "group",
+      "kind": "host",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Host_CXL_Frontend 主机接口子系统",
+      "contains": ["pcie_phy", "cxl_unpack", "doorbell", "desc_dma", "iommu_tlb", "ats_miss"]
+    },
+    {
+      "id": "g_rdma",
+      "type": "group",
+      "kind": "rdma",
+      "border": "solid",
+      "fill": "tint",
+      "label": "RDMA_RoCE_Engine 协议卸载核心子系统",
+      "contains": [
+        "wq_sched", "rc_pipe", "ud_pipe", "qp_sram", "cq_ring",
+        "pkt_mux", "bth_gen", "mac_400g", "roce_parse", "icrc_xor",
+        "seq_arb", "steer_mux", "nak_fsm"
+      ]
+    },
+    {
+      "id": "g_crypto",
+      "type": "group",
+      "kind": "hbm",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Crypto_HBM_Backend 加解密与存储子系统",
+      "contains": ["ipsec_gcm", "tx_pacer", "peer_wr", "in_dec", "hbm_xbar", "hbm_b0", "hbm_b1"]
+    },
+
+    {
+      "id": "ov_aon",
+      "type": "group",
+      "overlay": true,
+      "kind": "mgmt",
+      "border": "dashed",
+      "label": "AlwaysOn_Domain 常电管理域",
+      "contains": ["pcie_phy", "doorbell", "bmc_rot", "pmu"]
+    },
+    {
+      "id": "ov_fast",
+      "type": "group",
+      "overlay": true,
+      "kind": "rdma",
+      "border": "dashed",
+      "label": "UltraFast_1p6GHz 高频核时钟域",
+      "contains": ["wq_sched", "rc_pipe", "pkt_mux", "ipsec_gcm", "roce_parse", "icrc_xor", "in_dec"]
+    },
+    {
+      "id": "ov_zt",
+      "type": "group",
+      "overlay": true,
+      "kind": "sec",
+      "border": "dashed",
+      "label": "ZeroTrust_Crypto_Zone 机密可信域",
+      "contains": ["iommu_tlb", "ipsec_gcm", "in_dec", "bmc_rot", "icrc_xor"]
+    },
+    {
+      "id": "ov_zc",
+      "type": "group",
+      "overlay": true,
+      "kind": "host",
+      "border": "dashed",
+      "label": "ZeroCopy_CutThrough 零拷贝直通域",
+      "contains": ["roce_parse", "seq_arb", "steer_mux", "peer_wr", "cxl_unpack"]
+    },
+
+    { "id": "e_phy_cxl", "type": "link", "kind": "host", "from": "pcie_phy", "to": "cxl_unpack", "arrow": "end" },
+    { "id": "e_cxl_db", "type": "link", "kind": "host", "from": "cxl_unpack", "to": "doorbell", "arrow": "end" },
+    { "id": "e_cxl_dma", "type": "link", "kind": "host", "from": "cxl_unpack", "to": "desc_dma", "arrow": "end" },
+    { "id": "e_dma_tlb", "type": "link", "kind": "sec", "from": "desc_dma", "to": "iommu_tlb", "arrow": "end" },
+    { "id": "e_tlb_dma", "type": "link", "kind": "sec", "from": "iommu_tlb", "to": "desc_dma", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_tlb_ats", "type": "link", "kind": "host", "from": "iommu_tlb", "to": "ats_miss", "arrow": "end" },
+    { "id": "e_ats_cxl", "type": "link", "kind": "host", "from": "ats_miss", "to": "cxl_unpack", "arrow": "end", "dashed": true, "constraint": false },
+
+    { "id": "e_db_wq", "type": "link", "kind": "rdma", "from": "doorbell", "to": "wq_sched", "arrow": "end" },
+    { "id": "e_dma_wq", "type": "link", "kind": "rdma", "from": "desc_dma", "to": "wq_sched", "arrow": "end" },
+    { "id": "e_wq_rc", "type": "link", "kind": "rdma", "from": "wq_sched", "to": "rc_pipe", "arrow": "end" },
+    { "id": "e_wq_ud", "type": "link", "kind": "rdma", "from": "wq_sched", "to": "ud_pipe", "arrow": "end" },
+    { "id": "e_wq_qp", "type": "link", "kind": "rdma", "from": "wq_sched", "to": "qp_sram", "arrow": "both" },
+    { "id": "e_wq_cq", "type": "link", "kind": "rdma", "from": "wq_sched", "to": "cq_ring", "arrow": "end" },
+    { "id": "e_rc_mux", "type": "link", "kind": "rdma", "from": "rc_pipe", "to": "pkt_mux", "arrow": "end" },
+    { "id": "e_ud_mux", "type": "link", "kind": "rdma", "from": "ud_pipe", "to": "pkt_mux", "arrow": "end" },
+    { "id": "e_mux_bth", "type": "link", "kind": "rdma", "from": "pkt_mux", "to": "bth_gen", "arrow": "end" },
+
+    { "id": "e_bth_gcm", "type": "link", "kind": "sec", "from": "bth_gen", "to": "ipsec_gcm", "arrow": "end" },
+    { "id": "e_gcm_pacer", "type": "link", "kind": "hbm", "from": "ipsec_gcm", "to": "tx_pacer", "arrow": "end" },
+    { "id": "e_pacer_mac", "type": "link", "kind": "rdma", "from": "tx_pacer", "to": "mac_400g", "arrow": "end", "constraint": false },
+
+    { "id": "e_mac_parse", "type": "link", "kind": "rdma", "from": "mac_400g", "to": "roce_parse", "arrow": "end" },
+    { "id": "e_parse_icrc", "type": "link", "kind": "err", "from": "roce_parse", "to": "icrc_xor", "arrow": "end" },
+    { "id": "e_icrc_seq", "type": "link", "kind": "rdma", "from": "icrc_xor", "to": "seq_arb", "arrow": "end" },
+    { "id": "e_seq_steer", "type": "link", "kind": "rdma", "from": "seq_arb", "to": "steer_mux", "arrow": "end" },
+    { "id": "e_seq_nak", "type": "link", "kind": "err", "from": "seq_arb", "to": "nak_fsm", "arrow": "end", "dashed": true },
+    { "id": "e_nak_wq", "type": "link", "kind": "err", "from": "nak_fsm", "to": "wq_sched", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_cq_irq", "type": "link", "kind": "err", "from": "cq_ring", "to": "pcie_phy", "arrow": "end", "dashed": true, "constraint": false, "label": "MSIX_IRQ" },
+
+    { "id": "e_steer_peer", "type": "link", "kind": "mgmt", "from": "steer_mux", "to": "peer_wr", "arrow": "end" },
+    { "id": "e_peer_cxl", "type": "link", "kind": "mgmt", "from": "peer_wr", "to": "cxl_unpack", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_steer_dec", "type": "link", "kind": "sec", "from": "steer_mux", "to": "in_dec", "arrow": "end" },
+    { "id": "e_dec_xbar", "type": "link", "kind": "hbm", "from": "in_dec", "to": "hbm_xbar", "arrow": "end" },
+    { "id": "e_xbar_b0", "type": "link", "kind": "hbm", "from": "hbm_xbar", "to": "hbm_b0", "arrow": "end" },
+    { "id": "e_xbar_b1", "type": "link", "kind": "hbm", "from": "hbm_xbar", "to": "hbm_b1", "arrow": "end" },
+    { "id": "e_xbar_cred", "type": "link", "kind": "hbm", "from": "hbm_xbar", "to": "wq_sched", "arrow": "end", "dashed": true, "constraint": false, "label": "HBM_Credit_Loop" },
+
+    { "id": "e_bmc_gcm", "type": "link", "kind": "sec", "from": "bmc_rot", "to": "ipsec_gcm", "arrow": "end", "label": "Key_Zeroize" },
+    { "id": "e_bmc_dec", "type": "link", "kind": "sec", "from": "bmc_rot", "to": "in_dec", "arrow": "end" },
+    { "id": "e_icrc_bmc", "type": "link", "kind": "err", "from": "icrc_xor", "to": "bmc_rot", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_xbar_pmu", "type": "link", "kind": "mgmt", "from": "hbm_xbar", "to": "pmu", "arrow": "end", "dashed": true },
+    { "id": "e_mac_pmu", "type": "link", "kind": "mgmt", "from": "mac_400g", "to": "pmu", "arrow": "end", "dashed": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：三子系统与四重正交安全域",
+          "say": "28 个异构模块串联主机、**RDMA_RoCE** 与 **HBM3**，四重跨界包络零穿模嵌套。"
+        },
+        {
+          "title": "主机发包：门铃取指与在线加密上行",
+          "say": "经 **Desc_Fetch_DMA** 与 WQ_Scheduler 组包，完成 **IPsec_AES_GCM** 加密上行。",
+          "focus": ["desc_dma", "wq_sched", "rc_pipe", "pkt_mux", "ipsec_gcm", "mac_400g"],
+          "tokens": [
+            { "via": ["e_dma_wq", "e_wq_rc", "e_rc_mux", "e_mux_bth", "e_bth_gcm", "e_gcm_pacer", "e_pacer_mac"], "from": "desc_dma", "text": "RoCE", "tone": "accent", "once": true }
+          ]
+        },
+        {
+          "title": "零拷贝直通：线速解析直写主机内存",
+          "say": "**ZeroCopy_CutThrough** 域经分流多路器与 **Host_Peer_Write** 直达主机。",
+          "focus": ["ov_zc", "roce_parse", "seq_arb", "steer_mux", "peer_wr", "cxl_unpack"],
+          "trace": ["e_mac_parse", "e_parse_icrc", "e_icrc_seq", "e_seq_steer", "e_steer_peer", "e_peer_cxl"]
+        },
+        {
+          "title": "落盘与流控：在线解密写入双体 HBM",
+          "say": "**Inline_Decrypt** 解密送入交换网，并沿 **HBM_Credit_Loop** 实施反压流控。",
+          "focus": ["in_dec", "hbm_xbar", "hbm_b0", "hbm_b1", "wq_sched"],
+          "trace": ["e_steer_dec", "e_dec_xbar", "e_xbar_b0", "e_xbar_b1", "e_xbar_cred"]
+        },
+        {
+          "title": "机密与常电：可信根密钥管控及遥测",
+          "say": "**BMC_Root_of_Trust** 统管 **Key_Zeroize** 与校验告警，常电域持续采集遥测。",
+          "focus": ["ov_zt", "ov_aon", "bmc_rot", "icrc_xor", "pmu"],
+          "trace": ["e_bmc_gcm", "e_bmc_dec", "e_icrc_bmc", "e_xbar_pmu"]
+        }
+      ]
+    }
+  ]
+}

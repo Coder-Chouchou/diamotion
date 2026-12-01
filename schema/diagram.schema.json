@@ -18,22 +18,34 @@
     "summary": { "type": "string", "description": "One-line mental model (≤ 40 visual chars)" },
     "original": { "type": "string", "description": "Path (relative to this file) or data URI of the original figure" },
     "sourceText": { "type": "string", "description": "Path to the source text used by lint to verify step quotes" },
+    "prompt": { "type": "string", "description": "Natural-language prompt or spec brief for text-only diagrams (enables prompt-only provenance mode in lint)" },
     "sourceItems": {
       "type": "array",
       "items": { "type": "string" },
       "description": "Inventory of labels from the original figure that must appear in the diagram (verified by lint)"
     },
     "layout": {
-      "description": "Layout configuration. Use 'faithful' (or { engine: 'faithful', pad?, groupPad? }) for original-faithful layout with auto-sizing/group-wrapping/auto-bounds; 'elk' (or true / options object) for ELK auto-layout (text-only diagrams); 'manual' / false for fixed-canvas manual coordinates.",
+      "description": "Layout configuration. Use 'faithful' (or { engine: 'faithful', pad?, groupPad? }) for original-faithful layout; 'elk' (or true / options object) for ELK auto-layout; 'grid' for strict 2D matrix/stack/bitfield/aligned-wave layout; 'sequence' for multi-actor vertical lifeline handshake diagrams; 'manual' / false for fixed-canvas manual coordinates.",
       "oneOf": [
         { "type": "boolean" },
-        { "enum": ["faithful", "manual", "elk"] },
+        { "enum": ["faithful", "manual", "elk", "grid", "sequence", "graphviz"] },
         {
           "type": "object",
           "properties": {
-            "engine": { "enum": ["faithful", "elk", "manual"], "default": "elk" },
+            "engine": { "enum": ["faithful", "elk", "grid", "sequence", "graphviz", "manual"], "default": "elk" },
             "direction": { "enum": ["DOWN", "RIGHT", "UP", "LEFT"], "default": "DOWN" },
             "routing": { "enum": ["ORTHOGONAL", "POLYLINE"], "default": "ORTHOGONAL" },
+            "splines": { "enum": ["spline", "curved", "polyline", "ortho", "line"], "default": "spline", "description": "graphviz engine: spline routing mode" },
+            "gvEngine": { "enum": ["dot", "circo", "neato", "fdp"], "default": "dot", "description": "graphviz engine: underlying layout algorithm" },
+            "concentrate": { "type": "boolean", "default": false, "description": "graphviz engine: merge common edge trunks where appropriate" },
+            "preserveOrder": { "type": "boolean", "default": true, "description": "Preserve authored/order-sorted sibling order in ELK" },
+            "colGap": { "type": "number", "minimum": 0, "description": "Column spacing in grid/sequence engine (0 for flush bit-field strips)" },
+            "rowGap": { "type": "number", "minimum": 0, "description": "Row spacing in grid/sequence engine" },
+            "actorGap": { "type": "number", "minimum": 0, "description": "Minimum horizontal spacing between participant lifelines in sequence engine" },
+            "stepGap": { "type": "number", "minimum": 0, "description": "Vertical spacing between message slots in sequence engine" },
+            "uniformCols": { "type": "boolean", "description": "Equalize all column widths in grid engine" },
+            "uniformRows": { "type": "boolean", "description": "Equalize all row heights in grid engine" },
+            "stretchCells": { "type": "boolean", "description": "Stretch single-cell rectangular nodes to full column/row dimensions in grid engine" },
             "nodeGap": { "type": "number", "minimum": 0, "description": "Spacing between nodes in the same layer (ELK)" },
             "layerGap": { "type": "number", "minimum": 0, "description": "Spacing between consecutive layers (ELK)" },
             "groupPad": { "type": "number", "minimum": 0, "description": "Default internal padding inside auto-wrapped groups" },
@@ -61,7 +73,7 @@
         "h": { "type": "number", "exclusiveMinimum": 0 },
         "pad": { "type": "number" }
       },
-      "description": "Coordinate space. Optional in faithful and ELK modes (computed & normalized automatically); required in manual mode."
+      "description": "Coordinate space. Optional in faithful, ELK, grid, and sequence modes (computed & normalized automatically); required in manual mode."
     },
     "fontSize": { "type": "number", "description": "Base text size in canvas units (default 16 when canvas is omitted, or canvas.w/68)" },
     "kinds": {
@@ -131,8 +143,8 @@
     },
     "endpoint": {
       "type": "string",
-      "pattern": "^[A-Za-z][\\w-]*(\\.(top|bottom|left|right|center)(:(0(\\.\\d+)?|1(\\.0+)?))?)?$",
-      "description": "'id' (auto edge point) | 'id.side' | 'id.side:fraction' e.g. 'nic.top', 'eth.bottom:0.2'"
+      "pattern": "^[A-Za-z][\\w-]*((\\.(top|bottom|left|right|center)(:(0(\\.\\d+)?|1(\\.0+)?))?)|((\\.(top|bottom|mid|center))?@(\\d+(\\.\\d+)?|[A-Za-z])(:(top|bottom|mid|center))?))$",
+      "description": "'id' | 'id.side' | 'id.side:fraction' | 'waveId@cycle[:top|bottom|mid]' | 'waveId@nodeChar'"
     },
     "point": {
       "type": "array",
@@ -163,10 +175,14 @@
         "id": { "$ref": "#/$defs/id" },
         "type": { "enum": ["node", "group", "link", "label", "wave"], "default": "node" },
         "kind": { "type": "string", "description": "Semantic category key declared in root `kinds` (for node/group/link/wave)" },
-        "x": { "type": "number", "description": "X coordinate (required for nodes/waves in faithful/manual mode; for waves, top-left X of waveform track)" },
-        "y": { "type": "number", "description": "Y coordinate (required for nodes/waves in faithful/manual mode; for waves, top-left Y of waveform track)" },
-        "w": { "type": "number", "exclusiveMinimum": 0, "description": "Width (optional in faithful & ELK modes; estimated from text when omitted)" },
-        "h": { "type": "number", "exclusiveMinimum": 0, "description": "Height (node/group: optional in faithful & ELK modes; wave: track height, defaults to baseFontSize * 2.2)" },
+        "x": { "type": "number", "description": "X coordinate (required for nodes/waves in faithful/manual mode; optional in grid/ELK)" },
+        "y": { "type": "number", "description": "Y coordinate (required for nodes/waves in faithful/manual mode; optional in grid/ELK)" },
+        "w": { "type": "number", "exclusiveMinimum": 0, "description": "Width (optional in faithful, ELK, and grid modes; estimated from text when omitted)" },
+        "h": { "type": "number", "exclusiveMinimum": 0, "description": "Height (node/group: optional in faithful, ELK, and grid modes; wave: track height, defaults to baseFontSize * 2.2)" },
+        "row": { "type": "integer", "minimum": 0, "description": "grid engine: 0-based row index (node/wave/label)" },
+        "col": { "type": "integer", "minimum": 0, "description": "grid engine: 0-based column index (node/wave/label)" },
+        "rowSpan": { "type": "integer", "minimum": 1, "default": 1, "description": "grid engine: spanned row count" },
+        "colSpan": { "type": "integer", "minimum": 1, "default": 1, "description": "grid engine: spanned column count" },
         "minW": { "type": "number", "minimum": 0, "description": "Minimum auto-computed width for node/group" },
         "minH": { "type": "number", "minimum": 0, "description": "Minimum auto-computed height for node/group" },
         "label": { "type": "string", "description": "Node/group/link/wave text; use \\n for line breaks, _{...} for subscript, ^{...} for superscript" },
@@ -208,7 +224,8 @@
               "enum": [
                 "center", "top", "bottom",
                 "top-left", "top-right", "bottom-left", "bottom-right",
-                "top-outside", "bottom-outside"
+                "top-outside", "bottom-outside",
+                "top-left-outside", "top-right-outside", "bottom-left-outside", "bottom-right-outside"
               ]
             },
             { "$ref": "#/$defs/point" }
@@ -218,7 +235,15 @@
         "contains": {
           "type": "array",
           "items": { "$ref": "#/$defs/id" },
-          "description": "group: explicit child node/group/label/wave ids (supports nested groups)"
+          "description": "group: explicit child node/group/label/wave ids (supports nested groups and cross-cutting overlay sets)"
+        },
+        "overlay": {
+          "type": "boolean",
+          "description": "group: mark as cross-cutting overlay set (drawn post-layout; uses crisp 90-degree rectilinear rounded polygon contour when bounding box encloses non-members)"
+        },
+        "contour": {
+          "type": "string",
+          "description": "group: closed rectilinear rounded polygon SVG path data for non-rectangular envelope"
         },
         "direction": {
           "enum": ["DOWN", "RIGHT", "UP", "LEFT"],
@@ -245,7 +270,11 @@
         },
         "layerConstraint": {
           "enum": ["FIRST", "LAST", "FIRST_SEPARATE", "LAST_SEPARATE", "NONE"],
-          "description": "Optional ELK layer constraint (e.g. FIRST or LAST)"
+          "description": "Optional ELK / Graphviz layer constraint (e.g. FIRST or LAST)"
+        },
+        "layer": {
+          "enum": ["FIRST", "LAST", "FIRST_SEPARATE", "LAST_SEPARATE", "NONE"],
+          "description": "Concise alias for layerConstraint (FIRST -> rank=source, LAST -> rank=sink)"
         },
         "order": {
           "type": "number",
@@ -268,6 +297,10 @@
           "minItems": 2,
           "items": { "$ref": "#/$defs/point" },
           "description": "link: exact polyline/spline path [[x0,y0], ...] (authored for standalone guides/exact routes or emitted by layout engine)"
+        },
+        "path": {
+          "type": "string",
+          "description": "link: exact SVG cubic-Bezier path string ('M ... C ...') emitted by graphviz engine or authored directly"
         },
         "constraint": {
           "type": "boolean",
@@ -297,7 +330,46 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/waveSegment" },
-          "description": "wave: left-to-right timing waveform segments starting at (x, y)"
+          "description": "wave: left-to-right timing waveform segments starting at (x, y) (optional when `wave` compact string is provided)"
+        },
+        "wave": {
+          "type": "string",
+          "pattern": "^[pPnN01lhLH=2-9xz.|]+$",
+          "description": "wave: WaveDrom-compatible compact character string (1 char = 1 cycle of `period`: p/P/n/N clock, 0/l/L low, 1/h/H high, =/2..9 data bus, x invalid, z high-Z, . extend, | gap)"
+        },
+        "data": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "wave: ordered bus data labels consumed sequentially by '=' and '2'..'9' spans in `wave`"
+        },
+        "period": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1,
+          "description": "wave: cycle multiplier per character in `wave` (default 1)"
+        },
+        "phase": {
+          "type": "number",
+          "default": 0,
+          "description": "wave: horizontal phase shift in cycles (default 0)"
+        },
+        "ticks": {
+          "oneOf": [{ "type": "boolean" }, { "type": "string" }],
+          "description": "wave: render top cycle ruler (true -> 0, 1, 2...; string prefix e.g. 'C' -> C0, C1...; false disables auto-ticks)"
+        },
+        "tickStart": {
+          "type": "integer",
+          "default": 0,
+          "description": "wave: starting cycle index for top cycle ruler (default 0)"
+        },
+        "nodes": {
+          "type": "string",
+          "description": "wave: optional WaveDrom-style single-char cycle anchor map (e.g. '.a..b', '.' = none) referenced via 'waveId@a'"
+        },
+        "cycleW": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "wave: resolved or explicit pixel width per cycle"
         },
         "text": { "type": "string", "description": "label text; use \\n for multi-line labels, _{...} for subscript, ^{...} for superscript" },
         "anchor": { "enum": ["start", "middle", "end"] },
@@ -351,7 +423,9 @@
               "tone": { "enum": ["accent", "ok", "danger", "kind"], "default": "accent", "description": "Semantic highlight color: accent (default), ok, danger, or kind" },
               "kind": { "type": "string", "description": "Optional kind key when tone is 'kind' (defaults to first referenced element's kind)" },
               "pad": { "type": "number", "minimum": 0, "default": 8, "description": "Padding around the union bounding box (clamped inside viewBox)" },
-              "dashed": { "type": "boolean", "default": false, "description": "Render region border as dashed line" }
+              "dashed": { "type": "boolean", "default": false, "description": "Render region border as dashed line" },
+              "t0": { "type": "number", "minimum": 0, "maximum": 1, "description": "Optional normalized start fraction [0..1] along horizontal span (e.g. waveform cycle window)" },
+              "t1": { "type": "number", "minimum": 0, "maximum": 1, "description": "Optional normalized end fraction [0..1] along horizontal span (e.g. waveform cycle window)" }
             }
           }
         },

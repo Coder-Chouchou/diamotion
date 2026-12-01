@@ -1,0 +1,104 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-07-chi-mesi-snoop-seq",
+  "title": "AMBA CHI ReadUnique 与 DCT 脏行直传序列",
+  "source": "纯自然语言压测 07 · 5 参与方跨生命线监听与自环事务序列",
+  "summary": "五方生命线展示 ReadUnique 目录命中、双核并发监听作废、DCT 直传与写回。",
+  "prompt": "绘制 5 个参与方的片上 Cache 一致性独占读（ReadUnique + Direct Cache Transfer）顺序交互图，从左到右五条垂直生命线依次为：RN-F0 请求核、HN-F 目录主节点、RN-F1 脏缓存核、RN-F2 共享干净核、SN-F 内存控制器。交互顺序如下：① RN-F0 请求核 向 HN-F 目录主节点 发送 ReadUnique (Addr A)；② HN-F 目录主节点 发生自环动作 查目录命中 RN-F1(Dirty) + RN-F2(Clean)；③ HN-F 向 RN-F2 共享干净核 发送跨生命线监听 SnpUniqueFwd(作废)；④ HN-F 向 RN-F1 脏缓存核 发送 SnpUniqueFwd (DCT 直传 RN-F0)；⑤ RN-F2 共享干净核 向 HN-F 返回 SnpResp_I (已作废)；⑥ RN-F1 脏缓存核 直接跨越 HN-F 向最左侧 RN-F0 请求核 发送高速直传数据 CompData_UD (64B 脏行直传)；⑦ RN-F1 脏缓存核 向 HN-F 回复 SnpResp_I_Fwded；⑧ HN-F 向最右侧 SN-F 内存控制器 可选异步写出或向 RN-F0 下发最终确认（此处由 RN-F0 向 HN-F 发送 CompAck 闭环，随后 HN-F 执行自环 更新目录 Owner=RN-F0，若淘汰脏行则向 SN-F 内存控制器 发送 WriteNoSnpClean 并收到 CompDBIDResp）。",
+  "sourceItems": [
+    "RN-F0 请求核",
+    "HN-F 目录主节点",
+    "RN-F1 脏缓存核",
+    "RN-F2 共享干净核",
+    "SN-F 内存控制器",
+    "ReadUnique (Addr A)",
+    "查目录命中 RN-F1(Dirty) + RN-F2(Clean)",
+    "SnpUniqueFwd(作废)",
+    "SnpUniqueFwd (DCT 直传 RN-F0)",
+    "SnpResp_I (已作废)",
+    "CompData_UD (64B 脏行直传)",
+    "SnpResp_I_Fwded",
+    "CompAck",
+    "更新目录 Owner=RN-F0",
+    "WriteNoSnpClean",
+    "CompDBIDResp"
+  ],
+  "layout": {
+    "engine": "sequence",
+    "actorGap": 76,
+    "stepGap": 54,
+    "pad": 28
+  },
+  "kinds": {
+    "req": { "slot": 1, "name": "请求与完成确认" },
+    "snp": { "slot": 5, "name": "目录监听与作废" },
+    "dct": { "slot": 3, "name": "DCT 脏行直传" },
+    "mem": { "slot": 2, "name": "SN-F 内存写出" }
+  },
+  "glossary": {
+    "RN-F0 请求核": "发起 ReadUnique 独占写意图读请求的全一致性主核",
+    "HN-F 目录主节点": "维护片上 Snoop Filter 一致性目录与保序点的中心节点",
+    "RN-F1 脏缓存核": "持有目标缓存行 Modified/Dirty 最新副本的对等核",
+    "RN-F2 共享干净核": "持有目标缓存行 SharedClean 干净副本的对等核",
+    "SN-F 内存控制器": "连接片外 DDR/HBM 的从端内存控制器节点"
+  },
+  "elements": [
+    { "id": "rnf0", "type": "node", "shape": "round", "kind": "req", "label": "RN-F0 请求核", "sub": "Requester", "col": 0 },
+    { "id": "hnf", "type": "node", "shape": "hexagon", "kind": "snp", "label": "HN-F 目录主节点", "sub": "Home Node", "col": 1 },
+    { "id": "rnf1", "type": "node", "shape": "round", "kind": "dct", "label": "RN-F1 脏缓存核", "sub": "Dirty Peer", "col": 2 },
+    { "id": "rnf2", "type": "node", "shape": "round", "kind": "snp", "label": "RN-F2 共享干净核", "sub": "Clean Peer", "col": 3 },
+    { "id": "snf", "type": "node", "shape": "cylinder", "kind": "mem", "label": "SN-F 内存控制器", "sub": "Memory Slave", "col": 4 },
+
+    { "id": "m1", "type": "link", "kind": "req", "from": "rnf0", "to": "hnf", "label": "ReadUnique (Addr A)" },
+    { "id": "m2", "type": "link", "kind": "snp", "from": "hnf", "to": "hnf", "dashed": true, "label": "查目录命中 RN-F1(Dirty) + RN-F2(Clean)" },
+    { "id": "m3", "type": "link", "kind": "snp", "from": "hnf", "to": "rnf2", "label": "SnpUniqueFwd(作废)" },
+    { "id": "m4", "type": "link", "kind": "snp", "from": "hnf", "to": "rnf1", "label": "SnpUniqueFwd (DCT 直传 RN-F0)" },
+    { "id": "m5", "type": "link", "kind": "snp", "from": "rnf2", "to": "hnf", "dashed": true, "label": "SnpResp_I (已作废)" },
+    { "id": "m6", "type": "link", "kind": "dct", "from": "rnf1", "to": "rnf0", "label": "CompData_UD (64B 脏行直传)" },
+    { "id": "m7", "type": "link", "kind": "snp", "from": "rnf1", "to": "hnf", "dashed": true, "label": "SnpResp_I_Fwded" },
+    { "id": "m8", "type": "link", "kind": "req", "from": "rnf0", "to": "hnf", "label": "CompAck" },
+    { "id": "m9", "type": "link", "kind": "snp", "from": "hnf", "to": "hnf", "dashed": true, "label": "更新目录 Owner=RN-F0" },
+    { "id": "m10", "type": "link", "kind": "mem", "from": "hnf", "to": "snf", "label": "WriteNoSnpClean" },
+    { "id": "m11", "type": "link", "kind": "mem", "from": "snf", "to": "hnf", "dashed": true, "label": "CompDBIDResp" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：五方一致性监听与直传",
+          "say": "五条生命线串联 **ReadUnique**、双核监听作废、**DCT 直传**与写回。"
+        },
+        {
+          "title": "独占请求与目录双命中",
+          "say": "**RN-F0 请求核** 发 ReadUnique，**HN-F** 自环查出脏核与共享干净核。",
+          "focus": ["rnf0", "hnf", "m1", "m2"],
+          "trace": ["m1", "m2"],
+          "tokens": [{ "via": ["m1"], "from": "rnf0", "text": "Req", "tone": "accent", "once": true }]
+        },
+        {
+          "title": "并发监听：作废干净行与触发 DCT",
+          "say": "**HN-F** 跨线作废 RN-F2，并指示 **RN-F1** 执行 DCT 直传。",
+          "focus": ["hnf", "rnf1", "rnf2", "m3", "m4", "m5"],
+          "trace": ["m3", "m4", "m5"]
+        },
+        {
+          "title": "高速捷径：RN-F1 跨核直传脏数据",
+          "say": "**RN-F1** 绕开目录瓶颈向 RN-F0 直发 **CompData_UD**，并回报 HN-F。",
+          "focus": ["rnf1", "rnf0", "hnf", "m6", "m7"],
+          "tokens": [{ "via": ["m6"], "from": "rnf1", "text": "64B", "tone": "ok", "once": true }],
+          "trace": ["m7"],
+          "notes": [{ "at": "rnf0", "text": "低延迟零中转", "tone": "ok" }]
+        },
+        {
+          "title": "闭环收尾：CompAck 与异步写出",
+          "say": "RN-F0 回 **CompAck** 更新目录；淘汰行经 **WriteNoSnpClean** 落盘。",
+          "focus": ["hnf", "snf", "m8", "m9", "m10", "m11"],
+          "trace": ["m8", "m9", "m10", "m11"]
+        }
+      ]
+    }
+  ]
+}

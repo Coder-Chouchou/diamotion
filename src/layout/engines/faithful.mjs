@@ -5,16 +5,21 @@
 import { isFinNum, round1 } from '../../core/model.mjs';
 import { boxesOverlap, segHitsBox, polylinePointAndNormal } from '../../core/geometry.mjs';
 import {
+  alignFixedWaveBands,
   estimateNodeSize,
   estimateEdgeLabelSize,
   resolveGroupBoxes,
   resolveLinkGeometry,
+  resolveWaveTimingLinks,
   sampleRoute,
   collectFixedObstacles,
   placeAttachedLabels,
-  computeDiagramBounds,
-  shiftDiagram,
+  normalizeDiagramCanvas,
 } from '../shared.mjs';
+import {
+  partitionPrimaryAndOverlayGroups,
+  resolveOverlayGroupsAndContours,
+} from '../contours.mjs';
 
 export function layoutFaithful(out, _ctx = {}) {
   if (!Array.isArray(out.elements)) return out;
@@ -50,13 +55,39 @@ export function layoutFaithful(out, _ctx = {}) {
     }
   }
 
+  // 1b. Group co-aligned `wave` tracks (by `x`) so WaveDrom strings share uniform `cycleW` & top ticks
+  alignFixedWaveBands(out.elements, baseFontSize);
+
   // 2. Recursively resolve groups with `contains` lacking explicit x/y/w/h
-  resolveGroupBoxes(out.elements, byId, {
-    defaultPad: defaultGroupPad,
-    baseFontSize,
-    defaultLabelPos: 'bottom-left',
-    assignLabelPos: true,
-  });
+  //    (when `overlay: true` is set on a group, resolve crisp rectilinear contour if foreign nodes intrude)
+  const hasExplicitOverlay = out.elements.some(e => e && e.type === 'group' && e.overlay === true);
+  if (hasExplicitOverlay) {
+    const explicitOverlays = out.elements.filter(
+      e => e && e.type === 'group' && e.overlay === true && !(isFinNum(e.x) && isFinNum(e.y) && isFinNum(e.w) && isFinNum(e.h))
+    );
+    const nonOverlays = out.elements.filter(e => !explicitOverlays.includes(e));
+    resolveGroupBoxes(nonOverlays, byId, {
+      defaultPad: defaultGroupPad,
+      baseFontSize,
+      defaultLabelPos: 'bottom-left',
+      assignLabelPos: true,
+    });
+    const { allMembersOf } = partitionPrimaryAndOverlayGroups(out.elements, byId, {
+      isEntity: e => ['node', 'group', 'wave', 'label'].includes(e.type || 'node'),
+    });
+    resolveOverlayGroupsAndContours(out.elements, explicitOverlays, byId, allMembersOf, {
+      defaultPad: defaultGroupPad,
+      baseFontSize,
+      defaultLabelPos: 'bottom-left',
+    });
+  } else {
+    resolveGroupBoxes(out.elements, byId, {
+      defaultPad: defaultGroupPad,
+      baseFontSize,
+      defaultLabelPos: 'bottom-left',
+      assignLabelPos: true,
+    });
+  }
 
   // 3. Resolve link routes (preserve explicit `route` verbatim; compute shape-aware `[pa, ...points, pb]` otherwise)
   for (const e of out.elements) {
@@ -154,31 +185,11 @@ export function layoutFaithful(out, _ctx = {}) {
 
   // 5. Place `attach` labels without numeric x/y
   placeAttachedLabels(out, byId, baseFontSize, [...fixedObstacles, ...placedEdgeLabels]);
+  resolveWaveTimingLinks(out, byId, baseFontSize);
 
   // 6. When `canvas` is omitted, compute tight bounds across everything (incl. sampled curves & labels) and normalize to `canvasPad`
   if (!hasExplicitCanvas) {
-    const bounds = computeDiagramBounds(out.elements, baseFontSize, {
-      scenes: out.scenes,
-      includeGroupLabels: true,
-      sampleCurves: true,
-      sampledRoutes,
-      includeLinkStrokePad: true,
-      lineStrokePadMin: 8,
-      lineStrokePadFactor: 0.55,
-      expandLinkLabelBox: true,
-      includeUnlabeledPos: false,
-      includePointsFallback: true,
-    });
-    const dx = canvasPad - bounds.minX;
-    const dy = canvasPad - bounds.minY;
-    shiftDiagram(out.elements, dx, dy, { includePoints: true });
-
-    const finalCanvas = {
-      w: Math.max(100, Math.ceil((bounds.maxX - bounds.minX) + canvasPad * 2)),
-      h: Math.max(100, Math.ceil((bounds.maxY - bounds.minY) + canvasPad * 2)),
-    };
-    if (out.canvas && isFinNum(out.canvas.pad)) finalCanvas.pad = out.canvas.pad;
-    out.canvas = finalCanvas;
+    normalizeDiagramCanvas(out, baseFontSize, canvasPad, { sampledRoutes });
   }
 
   return out;

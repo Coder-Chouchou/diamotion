@@ -7,6 +7,7 @@ import vm from 'node:vm';
 
 import {
   auditAndShot,
+  optimizeExportedSvg,
   formatStepRanges,
   FindingAggregator,
   getAuditProbeScript,
@@ -14,6 +15,7 @@ import {
 import {
   DOM_AUDIT_CHECKS,
   createAuditContext,
+  normalizeComputedColor,
 } from '../src/audit/dom-checks.mjs';
 import {
   renderOfflineHtml,
@@ -611,6 +613,7 @@ test('check: PASS flow writes check-report.json, runs all 4 stages, sets accurat
     for (const [mode, expectedLabel, expectedAuto] of [
       ['faithful', 'Redraw (faithful)', false],
       ['elk', 'Redraw (auto-layout)', true],
+      ['graphviz', 'Redraw (graphviz)', true],
       ['manual', 'Redraw (manual)', false],
     ]) {
       const subDir = path.join(dir, mode);
@@ -1563,4 +1566,276 @@ test('audit: DOM_AUDIT_CHECKS inspects .badge text overlaps, note-badge overlaps
   assert.ok(keys.some(k => k.includes('text-overlap') && k.includes('badge:n1#1') && k.includes('node:n1')));
   assert.ok(keys.some(k => k === 'vb-clip|badge:n2#2'));
   assert.ok(keys.some(k => k === 'vb-clip|region:#1'));
+});
+
+test('audit v3.7: enforces wire-node-pierce, wire-text-cross, group-border-clash, and clean SVG baking + SVGO', () => {
+  const svg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 600, height: 320 },
+    viewBox: { x: 0, y: 0, width: 600, height: 320 },
+    children: [
+      // Clashing groups g1 & g2 (top edges at y=20 and y=21.5 over x=40..240 -> 1.5px apart over 200px!)
+      createMockElement('g', {
+        classes: ['group'],
+        attrs: { 'data-id': 'g1' },
+        children: [
+          createMockElement('rect', { classes: ['frame'], bbox: { x: 40, y: 20, w: 200, h: 120 } }),
+          createMockElement('text', { classes: ['glbl'], text: 'Group One', bbox: { x: 52, y: 28, w: 80, h: 18 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['group'],
+        attrs: { 'data-id': 'g2' },
+        children: [
+          createMockElement('path', {
+            classes: ['frame'],
+            attrs: { d: 'M40 21.5 L240 21.5 L240 160 L40 160 Z' },
+            bbox: { x: 40, y: 21.5, w: 200, h: 138.5 },
+          }),
+        ],
+      }),
+      // Nodes nA, nMid (pierced!), nB
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'nA' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 40, y: 200, w: 80, h: 50 } })],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'nMid' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 200, y: 200, w: 80, h: 50 } })],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'nB' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 380, y: 200, w: 80, h: 50 } })],
+      }),
+      // Link ePierce goes straight from nA (120,225) through nMid interior to nB (380,225)
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'ePierce', 'data-from': 'nA', 'data-to': 'nB' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M120 225 L380 225' }, bbox: { x: 120, y: 223, w: 260, h: 4 } }),
+        ],
+      }),
+      // Link eCrossText cuts directly across g1's .glbl ("Group One" at x=52..132, y=28..46)
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eCrossText', 'data-from': 'nA', 'data-to': 'nB' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M45 36 L150 36' }, bbox: { x: 45, y: 34, w: 105, h: 4 } }),
+        ],
+      }),
+      // Guide link (`s-guide`) crossing nMid MUST NOT trigger wire-node-pierce
+      createMockElement('g', {
+        classes: ['link', 's-guide'],
+        attrs: { 'data-id': 'lifeline_mid' },
+        children: [
+          createMockElement('path', { classes: ['wire', 'guide'], attrs: { d: 'M240 180 L240 280' }, bbox: { x: 239, y: 180, w: 2, h: 100 } }),
+        ],
+      }),
+    ],
+  });
+  const root = createMockElement('shadow-root', { children: [svg] });
+  const res = runDomChecks(root, 0);
+  const keys = res.findings.map(f => f.key);
+  assert.ok(keys.includes('wire-node-pierce|ePierce|nMid'), `expected wire-node-pierce, got ${keys.join(', ')}`);
+  assert.equal(keys.some(k => k.includes('lifeline_mid')), false, 's-guide lifelines must never trigger wire-node-pierce');
+  assert.ok(keys.includes('wire-text-cross|eCrossText|group:g1'), `expected wire-text-cross, got ${keys.join(', ')}`);
+  assert.ok(keys.includes('group-border-clash|g1|g2'), `expected group-border-clash, got ${keys.join(', ')}`);
+
+  // Color normalization (rgb, rgba, Chromium color(srgb ...), transparent) + SVGO optimization
+  assert.deepEqual(normalizeComputedColor('rgb(59, 111, 216)'), { none: false, hex: '#3b6fd8', alpha: 1 });
+  assert.deepEqual(normalizeComputedColor('rgba(255, 0, 128, 0.25)'), { none: false, hex: '#ff0080', alpha: 0.25 });
+  assert.deepEqual(normalizeComputedColor('color(srgb 1 0.5 0 / 0.4)'), { none: false, hex: '#ff8000', alpha: 0.4 });
+  assert.deepEqual(normalizeComputedColor('color(srgb 0 0 0 / 0)'), { none: true, hex: 'none', alpha: 0 });
+
+  const optimized = optimizeExportedSvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">' +
+    '<rect x="0" y="0" width="400" height="200" fill="#ffffff"/>' +
+    '<rect x="20.1234" y="30.9876" width="100" height="50" rx="6" fill="#eef3fc" stroke="#3b6fd8" stroke-width="1.6"/>' +
+    '<text x="70" y="60" fill="#15181d" font-size="16" text-anchor="middle">Acc 0</text>' +
+    '</svg>'
+  );
+  assert.ok(optimized.includes('viewBox="0 0 400 200"'), 'SVGO preserves viewBox');
+  assert.ok(optimized.includes('<rect'), 'SVGO preserves editable <rect> elements');
+  assert.equal(optimized.includes('var(--'), false);
+  assert.equal(optimized.includes('color-mix('), false);
+});
+
+test('audit v3.7 deep hardening: catches wire-collinear-overlap and group-member-outside (dropped member & foreign intruder)', () => {
+  const svg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 600, height: 400 },
+    viewBox: { x: 0, y: 0, width: 600, height: 400 },
+    children: [
+      // Overlay group gSet declares n1, n3 (drops n3 at x=420, while erroneously enclosing foreign n2 at x=180!)
+      createMockElement('g', {
+        classes: ['group'],
+        attrs: { 'data-id': 'gSet', 'data-contains': 'n1,n3', 'data-overlay': '1' },
+        children: [
+          createMockElement('path', {
+            classes: ['frame'],
+            attrs: { d: 'M20 20 L280 20 L280 140 L20 140 Z' },
+            bbox: { x: 20, y: 20, w: 260, h: 120 },
+          }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'n1' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 40, y: 50, w: 80, h: 50 } })],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'n2' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 160, y: 50, w: 80, h: 50 } })],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'n3' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 400, y: 50, w: 80, h: 50 } })],
+      }),
+      // Bidirectional links eAB and eBA overlapping collinearly at y=240 (1px apart over 120px)
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eAB', 'data-from': 'n1', 'data-to': 'n2' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M120 240 L240 240' }, bbox: { x: 120, y: 238, w: 120, h: 4 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eBA', 'data-from': 'n2', 'data-to': 'n1' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M240 241 L120 241' }, bbox: { x: 120, y: 239, w: 120, h: 4 } }),
+        ],
+      }),
+      // Separated parallel links eSep1 (y=300) and eSep2 (y=312) — 12px apart, MUST NOT trigger overlap!
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eSep1', 'data-from': 'n1', 'data-to': 'n3' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M120 300 L400 300' }, bbox: { x: 120, y: 298, w: 280, h: 4 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eSep2', 'data-from': 'n3', 'data-to': 'n1' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M400 312 L120 312' }, bbox: { x: 120, y: 310, w: 280, h: 4 } }),
+        ],
+      }),
+    ],
+  });
+  const root = createMockElement('shadow-root', { children: [svg] });
+  const res = runDomChecks(root, 0);
+  const keys = res.findings.map(f => f.key);
+  assert.ok(keys.includes('wire-collinear-overlap|eAB|eBA'), `expected wire-collinear-overlap on eAB|eBA, got ${keys.join(', ')}`);
+  assert.equal(keys.some(k => k.includes('eSep1')), false, 'separated parallel lanes (>=8px) must pass cleanly');
+  assert.ok(keys.includes('group-member-outside|gSet|n3'), `expected dropped member error on n3, got ${keys.join(', ')}`);
+  assert.ok(keys.includes('group-member-outside|gSet|intruder:n2'), `expected foreign intruder error on n2, got ${keys.join(', ')}`);
+
+  // Tightened orthogonal spacing (< 4.5px) & distinct-pair T-merge stem (<= 14px):
+  // - 4.0px parallel spacing over 100px MUST fail wire-collinear-overlap;
+  // - 5.0px parallel spacing over 100px passes;
+  // - 12px shared arrival stem on same-direction distinct node pairs passes (<= 14px T-merge);
+  // - 32px shared arrival stem on same-direction distinct node pairs fails (> 14px + 16px).
+  const spacingSvg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 600, height: 400 },
+    viewBox: { x: 0, y: 0, width: 600, height: 400 },
+    children: [
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eClose1', 'data-from': 'a', 'data-to': 'b' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M40 60 L160 60' }, bbox: { x: 40, y: 58, w: 120, h: 4 } })],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eClose2', 'data-from': 'c', 'data-to': 'd' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M40 64 L160 64' }, bbox: { x: 40, y: 62, w: 120, h: 4 } })],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eOk1', 'data-from': 'a', 'data-to': 'b' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M40 120 L160 120' }, bbox: { x: 40, y: 118, w: 120, h: 4 } })],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eOk2', 'data-from': 'c', 'data-to': 'd' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M40 125 L160 125' }, bbox: { x: 40, y: 123, w: 120, h: 4 } })],
+      }),
+      // Short T-merge stem (26px total -> minus 14px stem = 12px <= 16px -> PASS)
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eShortMerge1', 'data-from': 'm1', 'data-to': 'dst' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M200 180 L200 206' }, bbox: { x: 198, y: 180, w: 4, h: 26 } })],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eShortMerge2', 'data-from': 'm2', 'data-to': 'dst' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M200 180 L200 206' }, bbox: { x: 198, y: 180, w: 4, h: 26 } })],
+      }),
+      // Long collinear merge trunk (40px total -> minus 14px stem = 26px > 16px -> FAIL)
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eLongMerge1', 'data-from': 'k1', 'data-to': 'dst2' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M300 180 L300 220' }, bbox: { x: 298, y: 180, w: 4, h: 40 } })],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eLongMerge2', 'data-from': 'k2', 'data-to': 'dst2' },
+        children: [createMockElement('path', { classes: ['wire'], attrs: { d: 'M300 180 L300 220' }, bbox: { x: 298, y: 180, w: 4, h: 40 } })],
+      }),
+    ],
+  });
+  const spRes = runDomChecks(createMockElement('shadow-root', { children: [spacingSvg] }), 0);
+  const spKeys = spRes.findings.map(f => f.key);
+  assert.ok(spKeys.includes('wire-collinear-overlap|eClose1|eClose2'), '4.0px spacing (< 4.5px) triggers wire-collinear-overlap');
+  assert.equal(spKeys.some(k => k.includes('eOk1')), false, '5.0px spacing (>= 4.5px) passes');
+  assert.equal(spKeys.some(k => k.includes('eShortMerge1')), false, 'short flowchart T-merge stem passes');
+  assert.ok(spKeys.includes('wire-collinear-overlap|eLongMerge1|eLongMerge2'), 'long collinear merge trunk (> 30px) triggers wire-collinear-overlap');
+
+  // Wave cross-track causal label (`llbl-wave-clash`):
+  // - `.link .llbl` overlapping intermediate `.wave-stroke` / `.wave-data` fails `wire-text-cross`;
+  // - `.link .llbl` sitting cleanly inside inter-track corridor passes!
+  const waveClashSvg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 600, height: 300 },
+    viewBox: { x: 0, y: 0, width: 600, height: 300 },
+    children: [
+      createMockElement('g', {
+        classes: ['el', 'wave'],
+        attrs: { 'data-id': 'wMid' },
+        children: [
+          createMockElement('polygon', {
+            classes: ['wave-data'],
+            attrs: { points: '100,114 106,100 254,100 260,114 254,128 106,128' },
+            bbox: { x: 100, y: 100, w: 160, h: 28 },
+          }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eWaveBad', 'data-from': 'wTop', 'data-to': 'wBot' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M120 60 C150 60 150 180 180 180' }, bbox: { x: 120, y: 60, w: 60, h: 120 } }),
+          createMockElement('text', { classes: ['llbl'], text: 'ClashingLbl', bbox: { x: 140, y: 118, w: 64, h: 16 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eWaveGood', 'data-from': 'wTop', 'data-to': 'wBot' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M320 60 C350 60 350 180 380 180' }, bbox: { x: 320, y: 60, w: 60, h: 120 } }),
+          createMockElement('text', { classes: ['llbl'], text: 'CleanCorridorLbl', bbox: { x: 340, y: 76, w: 80, h: 16 } }),
+        ],
+      }),
+    ],
+  });
+  const wcRes = runDomChecks(createMockElement('shadow-root', { children: [waveClashSvg] }), 0);
+  const wcKeys = wcRes.findings.map(f => f.key);
+  assert.ok(wcKeys.includes('llbl-wave-clash|eWaveBad|wMid'), `expected llbl-wave-clash on eWaveBad, got ${wcKeys.join(', ')}`);
+  assert.equal(wcKeys.some(k => k.includes('eWaveGood')), false, 'corridor-placed wave link label passes cleanly');
 });

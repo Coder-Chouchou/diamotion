@@ -38,6 +38,9 @@ export async function runCheck(file, {
   staticOnly = false,
   noShots = false,
   noCompare = false,
+  noSvg = false,
+  svgSteps = false,
+  svgBg = 'solid',
   size = [1280, 1000],
   stages = {},
 } = {}) {
@@ -50,6 +53,9 @@ export async function runCheck(file, {
   const unknownThemes = selectedThemes.filter(t => !availableThemes.includes(t));
   if (unknownThemes.length) {
     throw new Error(`Unknown theme(s): ${unknownThemes.join(', ')} (available: ${availableThemes.join(', ')})`);
+  }
+  if (svgBg !== 'solid' && svgBg !== 'transparent') {
+    throw new Error(`Invalid --svg-bg "${svgBg}" (must be "solid" or "transparent")`);
   }
 
   const {
@@ -71,11 +77,14 @@ export async function runCheck(file, {
       themes: selectedThemes,
       shots: !noShots,
       compare: !noCompare,
+      ...(noSvg ? { svg: false } : {}),
+      ...(svgSteps ? { svgSteps: true } : {}),
+      ...(svgBg !== 'solid' ? { svgBg } : {}),
     },
     stages: {
       lint: { status: 'SKIP', errors: [], fatalErrors: [], warnings: [] },
       build: { status: 'SKIP', autoLayout: false, canvas: null, html: null, errors: [] },
-      audit: { status: 'SKIP', errors: [], warnings: [], details: [], shots: [], stats: null },
+      audit: { status: 'SKIP', errors: [], warnings: [], details: [], shots: [], svgs: [], stats: null },
       compare: { status: 'SKIP', reason: null, origSize: null, redrawSize: null, out: null, errors: [] },
     },
   };
@@ -133,7 +142,7 @@ export async function runCheck(file, {
   const htmlPath = path.join(targetOut, 'index.html');
   let resolved;
   try {
-    const autoLayout = layoutMode === 'elk';
+    const autoLayout = layoutMode === 'elk' || layoutMode === 'grid' || layoutMode === 'sequence' || layoutMode === 'graphviz';
     resolved = await layoutFn(raw);
     const html = await buildFn(absFile, { switcher: true, resolved, staticOnly: Boolean(staticOnly) });
     fs.writeFileSync(htmlPath, html);
@@ -175,6 +184,9 @@ export async function runCheck(file, {
     const auditRes = await auditFn(auditDiagram, htmlPath, {
       themes: selectedThemes,
       shotsDir,
+      svgOutDir: noSvg ? null : targetOut,
+      svgSteps: Boolean(svgSteps),
+      svgBg,
       redrawOut: redrawPath,
       size,
       takeShots: !noShots,
@@ -183,12 +195,14 @@ export async function runCheck(file, {
     const auditWarnings = Array.isArray(auditRes?.warnings) ? auditRes.warnings : [];
     const auditDetails = Array.isArray(auditRes?.details) ? auditRes.details : [];
     const auditShots = Array.isArray(auditRes?.shots) ? auditRes.shots : [];
+    const auditSvgs = Array.isArray(auditRes?.svgs) ? auditRes.svgs : [];
     report.stages.audit = {
       status: auditErrors.length === 0 ? 'PASS' : 'FAIL',
       errors: auditErrors,
       warnings: auditWarnings,
       details: auditDetails,
       shots: auditShots,
+      svgs: auditSvgs,
       stats: auditRes?.stats ?? null,
     };
   } catch (err) {
@@ -199,6 +213,7 @@ export async function runCheck(file, {
       warnings: [],
       details: [],
       shots: [],
+      svgs: [],
       stats: null,
     };
   }
@@ -227,9 +242,15 @@ export async function runCheck(file, {
     const compareOut = path.join(targetOut, 'compare.png');
     const redrawLabel = layoutMode === 'elk'
       ? 'Redraw (auto-layout)'
-      : layoutMode === 'faithful'
-        ? 'Redraw (faithful)'
-        : 'Redraw (manual)';
+      : layoutMode === 'grid'
+        ? 'Redraw (grid)'
+        : layoutMode === 'sequence'
+          ? 'Redraw (sequence)'
+          : layoutMode === 'graphviz'
+            ? 'Redraw (graphviz)'
+            : layoutMode === 'faithful'
+              ? 'Redraw (faithful)'
+              : 'Redraw (manual)';
     try {
       const cmp = await compareFn({
         origPath,
@@ -279,16 +300,24 @@ export function formatCheckSummary(report) {
   const lintDetail = `${lintStage.errors.length} error(s)${lintStage.fatalErrors.length ? ` (${lintStage.fatalErrors.length} fatal)` : ''}, ${lintStage.warnings.length} warning(s)`;
   const modeLabel = build.layoutMode === 'faithful'
     ? 'faithful'
-    : build.layoutMode === 'manual'
-      ? 'manual'
-      : (build.autoLayout ? 'auto-layout' : 'manual');
+    : build.layoutMode === 'grid'
+      ? 'grid'
+      : build.layoutMode === 'sequence'
+        ? 'sequence'
+        : build.layoutMode === 'graphviz'
+          ? 'graphviz'
+          : build.layoutMode === 'manual'
+            ? 'manual'
+            : (build.autoLayout ? 'auto-layout' : 'manual');
   const buildDetail = build.status === 'PASS'
     ? `${modeLabel}, canvas ${c} → ${path.basename(build.html)}`
     : (build.errors[0] || 'skipped');
+  const svgCount = Array.isArray(audit.svgs) ? audit.svgs.length : 0;
   const auditDetail = audit.status === 'SKIP'
     ? 'skipped'
     : `${audit.errors.length} error(s), ${audit.warnings.length} warning(s)` +
-      (audit.stats ? `, ${audit.stats.totalShots} shot(s) [${audit.stats.themes.join(',')}]` : '');
+      (audit.stats ? `, ${audit.stats.totalShots} shot(s) [${audit.stats.themes.join(',')}]` : '') +
+      (svgCount > 0 ? `, ${svgCount} svg(s)` : '');
   const cmpDetail = compare.status === 'PASS'
     ? `${compare.origSize[0]}x${compare.origSize[1]} | ${compare.redrawSize[0]}x${compare.redrawSize[1]} → ${path.basename(compare.out)}`
     : (compare.status === 'SKIP' ? (compare.reason || 'skipped') : (compare.errors[0] || 'failed'));

@@ -237,14 +237,18 @@ export function estimateFreeLabelBox(e, baseFontSize) {
 export function groupLabelBox(e, baseFontSize) {
   if (!e || e.type !== 'group' || !e.label || !isFinNum(e.x) || !isFinNum(e.y)) return null;
   const gSize = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize * 0.95;
+  const lines = String(e.label).split('\n');
+  const gw = Math.max(...lines.map(l => estimateBoldWidth(l, gSize))) + 6;
+  const gh = lines.length > 1 ? lines.length * gSize * 1.25 : gSize * 1.35;
+  if (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1])) {
+    return { x: e.labelPos[0] - gw / 2, y: e.labelPos[1] - gh / 2, w: gw, h: gh };
+  }
   const p = gSize * 0.7;
-  const pos = e.labelPos || 'bottom-left';
+  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
   const left = !/right/.test(pos);
   const top = /top/.test(pos);
   const outside = /-outside$/.test(pos);
   const mid = /^(top|bottom)(-outside)?$/.test(pos);
-  const gw = estimateBoldWidth(e.label, gSize) + 6;
-  const gh = gSize * 1.35;
   const gx = mid ? e.x + e.w / 2 - gw / 2 : left ? e.x + p - 3 : e.x + e.w - p - gw + 3;
   let gy;
   if (outside) {

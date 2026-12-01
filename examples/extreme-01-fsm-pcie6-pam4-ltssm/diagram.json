@@ -1,0 +1,230 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "extreme-01-fsm-pcie6-pam4-ltssm",
+  "title": "PCIe Gen6 PAM4 物理层与链路层联合状态机",
+  "source": "终极压测 01 · 纯 Graphviz 20 态 3 簇 45 边高密有环状态机",
+  "summary": "完整覆盖 PAM4 建链主干、1b/1b Flit 重传、64GT/s 均衡切速与全局复位汇聚。",
+  "prompt": "绘制完整的 PCIe Gen6 PAM4 物理层与链路层联合状态机：建链主干态包含起始复位态 PowerOn_Reset（双层外框，layer: FIRST）→ Detect_Quiet ⇄ Detect_Active（双向：12ms Timeout / RxTerm_Fail）→ Polling_Active（带自环 Send_TS1_1024）⇄ Polling_Config（双向：8x_TS1_Match / Sync_Lost），且 Detect_Quiet 可旁路进入 Polling_Compliance（带自环 Tx_Preset_Sweep）再汇入 Polling_Config；随后进入 Config_Linkwidth → Config_Lanenum ⇄ Config_Complete（双向：TS2_Lane_OK / Deskew_Err）。Active_Run 活跃传输状态集（group）含 L0_PAM4_Full（经 LinkUp_1b1b 进入，双层外框）、L0p_Dynamic_Width（Idle_Downscale / Traffic_Upscale 双向）、Flit_Retry_Replay（CRC_NAK_Rx / ACK_Seq_Clear 双向且带自环 Replay_Num++）。Recovery_Hub 均衡与切速重训练集（group）含 Rec_RcvrLock、Rec_Eq_Phase0_3（带自环 FOM_Adapt）、Rec_Speed_64GT、Rec_RcvrCfg，L0_PAM4_Full ⇄ Rec_RcvrLock 双向切换（BER_High / SpeedReq 与 Direct_Relock），L0p_Dynamic_Width、Flit_Retry_Replay、Config_Complete 均可跳入 Rec_RcvrLock，Rec_RcvrCfg 返回 L0_PAM4_Full 或回跳 Config_Linkwidth。LowPower_Fault 节能与故障终止集（group）含 L0s_FastStandby（Enter_EIOS / FTS_Wake 双向）、L1_ClkGate（唤醒经 Rec_RcvrLock）、Loopback_Test、HotReset_Disabled（Replay_Rollover_4x 与 Eq_Fail 触发）。Polling_Compliance、Config_Lanenum、Rec_RcvrLock（Lock_Timeout）、L1_ClkGate（Aux_Drop）、Loopback_Test、HotReset_Disabled 共 6 个状态回退至起始态 PowerOn_Reset。",
+  "sourceItems": [
+    "PowerOn_Reset",
+    "Detect_Quiet",
+    "Detect_Active",
+    "12ms Timeout",
+    "RxTerm_Fail",
+    "Polling_Active",
+    "Send_TS1_1024",
+    "Polling_Config",
+    "8x_TS1_Match",
+    "Sync_Lost",
+    "Polling_Compliance",
+    "Tx_Preset_Sweep",
+    "Config_Linkwidth",
+    "Config_Lanenum",
+    "Config_Complete",
+    "TS2_Lane_OK",
+    "Deskew_Err",
+    "Active_Run 活跃传输状态集",
+    "LinkUp_1b1b",
+    "L0_PAM4_Full",
+    "L0p_Dynamic_Width",
+    "Idle_Downscale",
+    "Traffic_Upscale",
+    "Flit_Retry_Replay",
+    "CRC_NAK_Rx",
+    "ACK_Seq_Clear",
+    "Replay_Num++",
+    "Recovery_Hub 均衡与切速重训练集",
+    "Rec_RcvrLock",
+    "Rec_Eq_Phase0_3",
+    "FOM_Adapt",
+    "Rec_Speed_64GT",
+    "Rec_RcvrCfg",
+    "BER_High / SpeedReq",
+    "Direct_Relock",
+    "LowPower_Fault 节能与故障终止集",
+    "L0s_FastStandby",
+    "Enter_EIOS",
+    "FTS_Wake",
+    "L1_ClkGate",
+    "Loopback_Test",
+    "HotReset_Disabled",
+    "Replay_Rollover_4x",
+    "Eq_Fail",
+    "Lock_Timeout",
+    "Aux_Drop"
+  ],
+  "layout": {
+    "engine": "graphviz",
+    "direction": "DOWN",
+    "splines": "spline",
+    "nodeGap": 38,
+    "layerGap": 56,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "boot": { "slot": 1, "name": "物理建链与通道配置" },
+    "run": { "slot": 3, "name": "Active_Run 活跃传输" },
+    "rec": { "slot": 2, "name": "Recovery_Hub 64GT/s 重训" },
+    "lp": { "slot": 5, "name": "低功耗休眠子态" },
+    "fault": { "slot": 6, "name": "环回隔离与热复位" }
+  },
+  "glossary": {
+    "L0_PAM4_Full": "PCIe 6.0 64 GT/s PAM4 全速 256B Flit 1b/1b 正常收发态",
+    "L0p_Dynamic_Width": "无流量中断动态缩减/扩充活跃通道宽度的节能子态",
+    "Flit_Retry_Replay": "链路层 CRC 检错 NAK 触发的硬件发送缓冲重放态",
+    "Rec_Eq_Phase0_3": "PAM4 四阶眼图 FOM 自适应发射端预设均衡协商阶段"
+  },
+  "elements": [
+    { "id": "s_rst", "type": "node", "shape": "pill", "double": true, "kind": "fault", "label": "PowerOn_Reset", "layer": "FIRST" },
+    { "id": "s_det_q", "type": "node", "shape": "round", "kind": "boot", "label": "Detect_Quiet" },
+    { "id": "s_det_a", "type": "node", "shape": "round", "kind": "boot", "label": "Detect_Active" },
+    { "id": "s_poll_a", "type": "node", "shape": "round", "kind": "boot", "label": "Polling_Active" },
+    { "id": "s_poll_cmp", "type": "node", "shape": "round", "kind": "boot", "label": "Polling_Compliance" },
+    { "id": "s_poll_cfg", "type": "node", "shape": "round", "kind": "boot", "label": "Polling_Config" },
+    { "id": "s_cfg_w", "type": "node", "shape": "round", "kind": "boot", "label": "Config_Linkwidth" },
+    { "id": "s_cfg_n", "type": "node", "shape": "round", "kind": "boot", "label": "Config_Lanenum" },
+    { "id": "s_cfg_ok", "type": "node", "shape": "round", "kind": "boot", "label": "Config_Complete" },
+
+    { "id": "s_l0", "type": "node", "shape": "round", "double": true, "kind": "run", "label": "L0_PAM4_Full" },
+    { "id": "s_l0p", "type": "node", "shape": "round", "kind": "run", "label": "L0p_Dynamic_Width" },
+    { "id": "s_retry", "type": "node", "shape": "round", "kind": "run", "label": "Flit_Retry_Replay" },
+
+    { "id": "s_rec_lock", "type": "node", "shape": "hexagon", "kind": "rec", "label": "Rec_RcvrLock" },
+    { "id": "s_rec_eq", "type": "node", "shape": "round", "kind": "rec", "label": "Rec_Eq_Phase0_3" },
+    { "id": "s_rec_spd", "type": "node", "shape": "round", "kind": "rec", "label": "Rec_Speed_64GT" },
+    { "id": "s_rec_cfg", "type": "node", "shape": "round", "kind": "rec", "label": "Rec_RcvrCfg" },
+
+    { "id": "s_l0s", "type": "node", "shape": "round", "kind": "lp", "label": "L0s_FastStandby" },
+    { "id": "s_l1", "type": "node", "shape": "round", "kind": "lp", "label": "L1_ClkGate" },
+    { "id": "s_lpbk", "type": "node", "shape": "round", "kind": "fault", "label": "Loopback_Test" },
+    { "id": "s_hotrst", "type": "node", "shape": "pill", "kind": "fault", "label": "HotReset_Disabled" },
+
+    {
+      "id": "g_active",
+      "type": "group",
+      "kind": "run",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Active_Run 活跃传输状态集",
+      "contains": ["s_l0", "s_l0p", "s_retry"]
+    },
+    {
+      "id": "g_rec",
+      "type": "group",
+      "kind": "rec",
+      "border": "dashed",
+      "fill": "tint",
+      "label": "Recovery_Hub 均衡与切速重训练集",
+      "contains": ["s_rec_lock", "s_rec_eq", "s_rec_spd", "s_rec_cfg"]
+    },
+    {
+      "id": "g_lp_fault",
+      "type": "group",
+      "kind": "lp",
+      "border": "dashed",
+      "label": "LowPower_Fault 节能与故障终止集",
+      "contains": ["s_l0s", "s_l1", "s_lpbk", "s_hotrst"]
+    },
+
+    { "id": "e_rst_dq", "type": "link", "kind": "boot", "from": "s_rst", "to": "s_det_q", "arrow": "end" },
+    { "id": "e_dq_da", "type": "link", "kind": "boot", "from": "s_det_q", "to": "s_det_a", "arrow": "end", "label": "12ms Timeout" },
+    { "id": "e_da_dq", "type": "link", "kind": "fault", "from": "s_det_a", "to": "s_det_q", "arrow": "end", "dashed": true, "constraint": false, "label": "RxTerm_Fail" },
+    { "id": "e_da_pa", "type": "link", "kind": "boot", "from": "s_det_a", "to": "s_poll_a", "arrow": "end" },
+    { "id": "e_pa_self", "type": "link", "kind": "boot", "from": "s_poll_a", "to": "s_poll_a", "arrow": "end", "dashed": true, "label": "Send_TS1_1024" },
+    { "id": "e_pa_pcfg", "type": "link", "kind": "boot", "from": "s_poll_a", "to": "s_poll_cfg", "arrow": "end", "label": "8x_TS1_Match" },
+    { "id": "e_pcfg_pa", "type": "link", "kind": "fault", "from": "s_poll_cfg", "to": "s_poll_a", "arrow": "end", "dashed": true, "constraint": false, "label": "Sync_Lost" },
+    { "id": "e_dq_pcmp", "type": "link", "kind": "boot", "from": "s_det_q", "to": "s_poll_cmp", "arrow": "end" },
+    { "id": "e_pcmp_self", "type": "link", "kind": "boot", "from": "s_poll_cmp", "to": "s_poll_cmp", "arrow": "end", "dashed": true, "label": "Tx_Preset_Sweep" },
+    { "id": "e_pcmp_pcfg", "type": "link", "kind": "boot", "from": "s_poll_cmp", "to": "s_poll_cfg", "arrow": "end" },
+    { "id": "e_pcfg_cw", "type": "link", "kind": "boot", "from": "s_poll_cfg", "to": "s_cfg_w", "arrow": "end" },
+    { "id": "e_cw_cn", "type": "link", "kind": "boot", "from": "s_cfg_w", "to": "s_cfg_n", "arrow": "end" },
+    { "id": "e_cn_cok", "type": "link", "kind": "boot", "from": "s_cfg_n", "to": "s_cfg_ok", "arrow": "end", "label": "TS2_Lane_OK" },
+    { "id": "e_cok_cn", "type": "link", "kind": "fault", "from": "s_cfg_ok", "to": "s_cfg_n", "arrow": "end", "dashed": true, "constraint": false, "label": "Deskew_Err" },
+
+    { "id": "e_cok_l0", "type": "link", "kind": "run", "from": "s_cfg_ok", "to": "s_l0", "arrow": "end", "label": "LinkUp_1b1b" },
+    { "id": "e_l0_l0p", "type": "link", "kind": "run", "from": "s_l0", "to": "s_l0p", "arrow": "end", "label": "Idle_Downscale" },
+    { "id": "e_l0p_l0", "type": "link", "kind": "run", "from": "s_l0p", "to": "s_l0", "arrow": "end", "constraint": false, "label": "Traffic_Upscale" },
+    { "id": "e_l0_rty", "type": "link", "kind": "fault", "from": "s_l0", "to": "s_retry", "arrow": "end", "label": "CRC_NAK_Rx" },
+    { "id": "e_rty_l0", "type": "link", "kind": "run", "from": "s_retry", "to": "s_l0", "arrow": "end", "constraint": false, "label": "ACK_Seq_Clear" },
+    { "id": "e_rty_self", "type": "link", "kind": "fault", "from": "s_retry", "to": "s_retry", "arrow": "end", "dashed": true, "label": "Replay_Num++" },
+
+    { "id": "e_l0_rlk", "type": "link", "kind": "rec", "from": "s_l0", "to": "s_rec_lock", "arrow": "end", "label": "BER_High / SpeedReq" },
+    { "id": "e_rlk_l0", "type": "link", "kind": "run", "from": "s_rec_lock", "to": "s_l0", "arrow": "end", "constraint": false, "label": "Direct_Relock" },
+    { "id": "e_l0p_rlk", "type": "link", "kind": "rec", "from": "s_l0p", "to": "s_rec_lock", "arrow": "end" },
+    { "id": "e_rty_rlk", "type": "link", "kind": "rec", "from": "s_retry", "to": "s_rec_lock", "arrow": "end" },
+    { "id": "e_cok_rlk", "type": "link", "kind": "rec", "from": "s_cfg_ok", "to": "s_rec_lock", "arrow": "end" },
+    { "id": "e_rlk_eq", "type": "link", "kind": "rec", "from": "s_rec_lock", "to": "s_rec_eq", "arrow": "end" },
+    { "id": "e_eq_self", "type": "link", "kind": "rec", "from": "s_rec_eq", "to": "s_rec_eq", "arrow": "end", "dashed": true, "label": "FOM_Adapt" },
+    { "id": "e_eq_spd", "type": "link", "kind": "rec", "from": "s_rec_eq", "to": "s_rec_spd", "arrow": "end" },
+    { "id": "e_spd_rcfg", "type": "link", "kind": "rec", "from": "s_rec_spd", "to": "s_rec_cfg", "arrow": "end" },
+    { "id": "e_rcfg_l0", "type": "link", "kind": "run", "from": "s_rec_cfg", "to": "s_l0", "arrow": "end", "constraint": false },
+    { "id": "e_rcfg_cw", "type": "link", "kind": "rec", "from": "s_rec_cfg", "to": "s_cfg_w", "arrow": "end", "dashed": true, "constraint": false },
+
+    { "id": "e_l0_l0s", "type": "link", "kind": "lp", "from": "s_l0", "to": "s_l0s", "arrow": "end", "label": "Enter_EIOS" },
+    { "id": "e_l0s_l0", "type": "link", "kind": "lp", "from": "s_l0s", "to": "s_l0", "arrow": "end", "constraint": false, "label": "FTS_Wake" },
+    { "id": "e_l0_l1", "type": "link", "kind": "lp", "from": "s_l0", "to": "s_l1", "arrow": "end" },
+    { "id": "e_l1_rlk", "type": "link", "kind": "rec", "from": "s_l1", "to": "s_rec_lock", "arrow": "end", "constraint": false },
+    { "id": "e_cw_lpbk", "type": "link", "kind": "fault", "from": "s_cfg_w", "to": "s_lpbk", "arrow": "end" },
+    { "id": "e_rcfg_lpbk", "type": "link", "kind": "fault", "from": "s_rec_cfg", "to": "s_lpbk", "arrow": "end" },
+    { "id": "e_rty_hrst", "type": "link", "kind": "fault", "from": "s_retry", "to": "s_hotrst", "arrow": "end", "label": "Replay_Rollover_4x" },
+    { "id": "e_eq_hrst", "type": "link", "kind": "fault", "from": "s_rec_eq", "to": "s_hotrst", "arrow": "end", "label": "Eq_Fail" },
+
+    { "id": "e_ret_pcmp", "type": "link", "kind": "fault", "from": "s_poll_cmp", "to": "s_rst", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_ret_cn", "type": "link", "kind": "fault", "from": "s_cfg_n", "to": "s_rst", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_ret_rlk", "type": "link", "kind": "fault", "from": "s_rec_lock", "to": "s_rst", "arrow": "end", "dashed": true, "constraint": false, "label": "Lock_Timeout" },
+    { "id": "e_ret_l1", "type": "link", "kind": "fault", "from": "s_l1", "to": "s_rst", "arrow": "end", "dashed": true, "constraint": false, "label": "Aux_Drop" },
+    { "id": "e_ret_lpbk", "type": "link", "kind": "fault", "from": "s_lpbk", "to": "s_rst", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_ret_hrst", "type": "link", "kind": "fault", "from": "s_hotrst", "to": "s_rst", "arrow": "end", "dashed": true, "constraint": false }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：PAM4 20 态建链与重训全景",
+          "say": "从 **PowerOn_Reset** 推进至 **L0_PAM4_Full**，完整覆盖重传、均衡与复位回弧。"
+        },
+        {
+          "title": "物理训练：终端探测与 TS1 锁定",
+          "say": "经 **Detect_Active** 与 **Polling_Active** 连续握手，或走合规扫频旁路汇合。",
+          "focus": ["s_rst", "s_det_q", "s_det_a", "s_poll_a", "s_poll_cmp", "s_poll_cfg"],
+          "tokens": [
+            { "via": ["e_rst_dq", "e_dq_da", "e_da_pa", "e_pa_pcfg"], "from": "s_rst", "text": "TS1", "tone": "accent", "once": true }
+          ]
+        },
+        {
+          "title": "通道成链：位宽协商进入 L0 全速",
+          "say": "完成位宽与通道号对齐后经 **LinkUp_1b1b** 切入 **L0_PAM4_Full** 活跃区。",
+          "focus": ["s_cfg_w", "s_cfg_n", "s_cfg_ok", "s_l0"],
+          "tokens": [
+            { "via": ["e_cw_cn", "e_cn_cok", "e_cok_l0"], "from": "s_cfg_w", "text": "1b1b", "tone": "ok", "once": true }
+          ]
+        },
+        {
+          "title": "活跃调宽与重放：L0p 及 NAK 恢复",
+          "say": "空闲进出 **L0p_Dynamic_Width**，遇 CRC 错跳入 **Flit_Retry_Replay** 重发。",
+          "focus": ["g_active", "s_l0", "s_l0p", "s_retry"],
+          "trace": ["e_l0_l0p", "e_l0p_l0", "e_l0_rty", "e_rty_l0"]
+        },
+        {
+          "title": "64GT/s 重训：四阶均衡与切速闭环",
+          "say": "误码升高进入 **Rec_RcvrLock**，经 **Rec_Eq_Phase0_3** 调优眼图后回 L0。",
+          "focus": ["g_rec", "s_rec_lock", "s_rec_eq", "s_rec_spd", "s_rec_cfg"],
+          "tokens": [
+            { "via": ["e_l0_rlk", "e_rlk_eq", "e_eq_spd", "e_spd_rcfg", "e_rcfg_l0"], "from": "s_l0", "text": "64G", "tone": "kind", "once": true }
+          ]
+        },
+        {
+          "title": "节能与兜底：休眠唤醒及 6 路复位",
+          "say": "重放溢出或均衡失败落入 **HotReset_Disabled**，6 路超时统一回退 **PowerOn_Reset**。",
+          "focus": ["g_lp_fault", "s_hotrst", "s_lpbk", "s_rst"],
+          "trace": ["e_rty_hrst", "e_eq_hrst", "e_ret_hrst", "e_ret_rlk"],
+          "mark": { "s_hotrst": "danger" }
+        }
+      ]
+    }
+  ]
+}

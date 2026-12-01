@@ -144,6 +144,7 @@ text{ font-family:var(--_font); }
 .node .lbl{ fill:var(--_ink); font-weight:var(--_label-weight); }
 .node .lbl.on-solid{ fill:var(--_on-solid); }
 .node .sub{ fill:var(--_ink2); font-weight:400; }
+.node .lbl.on-solid .sub{ fill:var(--_on-solid); fill-opacity:.86; }
 .node .xmark{ stroke:var(--_danger); stroke-width:calc(var(--_fw) * 1.2); stroke-linecap:round; opacity:0; transition:opacity var(--_dur); }
 .node.is-changed .shape{ fill:color-mix(in srgb, var(--_accent) 22%, var(--_bg)); stroke:var(--_accent); stroke-width:calc(var(--_sw) * 1.6); }
 .node.is-changed .cyl-cap, .node.is-changed .xor-cross{ stroke:var(--_accent); }
@@ -158,7 +159,7 @@ text{ font-family:var(--_font); }
 .node.is-focus .shape.brace-path{ stroke:var(--_accent); stroke-width:var(--_fw); filter:var(--_focus-fx); }
 .node.s-tag.is-focus .shape{ stroke:var(--_accent); }
 
-.group .frame{ fill:transparent; stroke:var(--_group); stroke-width:var(--_sw); stroke-dasharray:7 5; rx:var(--_radius); transition:stroke var(--_dur), fill var(--_dur); }
+.group .frame{ fill:transparent; stroke:var(--_group); stroke-width:var(--_sw); stroke-dasharray:7 5; stroke-linejoin:round; rx:var(--_radius); transition:stroke var(--_dur), fill var(--_dur); }
 .group.has-kind .frame{ stroke:var(--k); }
 .group.b-solid .frame{ stroke-dasharray:none; }
 .group.b-none .frame{ stroke:none; stroke-dasharray:none; fill:transparent; rx:2px; }
@@ -167,9 +168,17 @@ text{ font-family:var(--_font); }
 .group.is-focus .frame{ stroke:var(--_accent); stroke-width:var(--_fw); fill:color-mix(in srgb, var(--_accent) 6%, transparent); }
 .group.is-focus .glbl{ fill:var(--_accent); font-weight:600; }
 
+.L-wave-grid .wave-grid{ stroke:color-mix(in srgb, var(--_ink3) 34%, transparent); stroke-width:1; stroke-dasharray:3 3; pointer-events:none; }
+.L-wave-grid .wave-tick{ fill:var(--_ink3); font-family:var(--dg-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none; }
+
 .wave .wave-stroke{ fill:none; stroke:var(--k); stroke-width:calc(var(--_sw) * 1.25); stroke-linecap:round; stroke-linejoin:round; transition:stroke var(--_dur), stroke-width var(--_dur); }
-.wave .wave-data, .wave .wave-clk{ fill:color-mix(in srgb, var(--k) var(--_fm), var(--_bg)); stroke:var(--k); stroke-width:calc(var(--_sw) * 1.15); stroke-linejoin:round; transition:stroke var(--_dur), fill var(--_dur), stroke-width var(--_dur); }
-.wave .wave-data.is-hi, .wave .wave-clk.is-hi{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 2.2), var(--_bg)); stroke-width:calc(var(--_sw) * 1.45); }
+.wave .wave-stroke.wave-z{ stroke:var(--_ink3); stroke-dasharray:4 3; stroke-width:calc(var(--_sw) * 1.05); }
+.wave .wave-clk{ fill:none; stroke:var(--k); stroke-width:calc(var(--_sw) * 1.25); stroke-linecap:round; stroke-linejoin:round; transition:stroke var(--_dur), stroke-width var(--_dur); }
+.wave .wave-clk.is-hi{ stroke-width:calc(var(--_sw) * 1.5); }
+.wave .wave-edge-arr{ fill:var(--k); stroke:none; pointer-events:none; transition:fill var(--_dur); }
+.wave .wave-hi-fill{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * .58), transparent); stroke:none; pointer-events:none; }
+.wave .wave-data{ fill:color-mix(in srgb, var(--k) var(--_fm), var(--_bg)); stroke:var(--k); stroke-width:calc(var(--_sw) * 1.15); stroke-linejoin:round; transition:stroke var(--_dur), fill var(--_dur), stroke-width var(--_dur); }
+.wave .wave-data.is-hi{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 2.2), var(--_bg)); stroke-width:calc(var(--_sw) * 1.45); }
 .wave .wave-hi{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 1.6), transparent); stroke:none; }
 .wave .wave-x{ fill:color-mix(in srgb, var(--_neutral) 14%, var(--_bg)); stroke:var(--k); stroke-width:calc(var(--_sw) * 1.1); stroke-linejoin:round; }
 .wave .wave-hatch{ fill:none; stroke:color-mix(in srgb, var(--k) 45%, var(--_ink3)); stroke-width:1; }
@@ -177,6 +186,7 @@ text{ font-family:var(--_font); }
 .wave .wave-rail-lbl{ fill:var(--_ink); font-weight:var(--_label-weight); }
 .wave .wave-lbl{ fill:var(--_ink); font-weight:600; paint-order:stroke; stroke:var(--_bg); stroke-width:3px; stroke-linejoin:round; }
 .wave.is-focus .wave-stroke, .wave.is-focus .wave-data, .wave.is-focus .wave-clk, .wave.is-focus .wave-x{ stroke:var(--_accent); stroke-width:calc(var(--_fw) * .85); filter:var(--_focus-fx); }
+.wave.is-focus .wave-edge-arr{ fill:var(--_accent); }
 .wave.is-focus .wave-rail-lbl{ fill:var(--_accent); }
 
 .link .wire{ fill:none; stroke:var(--k); stroke-width:var(--_lw); stroke-linecap:round; stroke-linejoin:round; transition:stroke-width var(--_dur), stroke var(--_dur), fill var(--_dur); }
@@ -202,7 +212,7 @@ text{ font-family:var(--_font); }
 .link.is-focus .arrow{ filter:var(--_focus-fx); }
 .link.is-focus.is-flow .flow{ stroke-width:calc(var(--_lw) * .8); }
 .link.s-guide.is-focus.is-flow .flow{ stroke-width:calc(var(--_sw) * .9); }
-.link .llbl-bg{ fill:var(--_bg); stroke:none; }
+.link .llbl-bg{ fill:var(--_bg); stroke:color-mix(in srgb, var(--k) 22%, transparent); stroke-width:.8; }
 .llbl, .label{ fill:var(--_ink2); paint-order:stroke; stroke:var(--_bg); stroke-width:4px; stroke-linejoin:round; }
 .label.strong{ fill:var(--_ink); font-weight:600; }
 

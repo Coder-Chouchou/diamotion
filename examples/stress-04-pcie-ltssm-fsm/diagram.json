@@ -1,0 +1,137 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-04-pcie-ltssm-fsm",
+  "title": "PCIe LTSSM 10 态链路训练与恢复状态机",
+  "source": "纯自然语言压测 04 · 双向切换、自环与汇聚回退状态机",
+  "summary": "10 状态 LTSSM 涵盖建链主干、低功耗节能子集、Recovery 双向枢纽及异常回退。",
+  "prompt": "绘制包含 10 个状态的链路训练状态机（LTSSM）：主干建立路径为 Detect → Polling → Configuration → L0 正常工作。围绕 L0 正常工作 存在一个低功耗状态组 Low-Power 节能子集（含 L0s 浅休眠、L1 深休眠、L2 断电休眠）：L0 正常工作 与 L0s 浅休眠 之间存在双向切换（Entry 进入与 FTS Fast Exit 快速唤醒两条独立有向边），L0 正常工作 可进入 L1 深休眠；而 Recovery 重训练 作为核心枢纽状态，与 L0 正常工作 之间存在双向有向边（Link Error / Speed Change 进入 Recovery，Re-lock OK 返回 L0），同时 L0s 浅休眠、L1 深休眠、Configuration 均可跳转至 Recovery 重训练，且 Recovery 重训练 带有 Bit Lock Retry 自环。此外从 Configuration 可分支进入 Loopback 环回测试 或 Disabled 禁用，Recovery 重训练 超时进入 Hot Reset 热复位，而 L2 断电休眠、Loopback、Disabled、Hot Reset 最终均汇聚回退至起始态 Detect。分步演示正常建链、L0↔L0s/Recovery 双向切换与异常复位全流程（包含 trace 单次描边动效）。",
+  "sourceItems": [
+    "LTSSM",
+    "Detect",
+    "Polling",
+    "Configuration",
+    "L0 正常工作",
+    "Low-Power 节能子集",
+    "L0s 浅休眠",
+    "L1 深休眠",
+    "L2 断电休眠",
+    "Entry",
+    "FTS Fast Exit",
+    "Recovery 重训练",
+    "Link Error / Speed Change",
+    "Re-lock OK",
+    "Bit Lock Retry",
+    "Loopback 环回测试",
+    "Disabled 禁用",
+    "Hot Reset 热复位"
+  ],
+  "layout": {
+    "engine": "graphviz",
+    "direction": "RIGHT",
+    "splines": "spline",
+    "nodeGap": 48,
+    "layerGap": 78,
+    "pad": 32,
+    "groupPad": 24
+  },
+  "kinds": {
+    "main": { "slot": 1, "name": "LTSSM 建链主干" },
+    "active": { "slot": 3, "name": "L0 正常工作" },
+    "lp": { "slot": 2, "name": "Low-Power 节能子集" },
+    "rec": { "slot": 5, "name": "Recovery 重训练枢纽" },
+    "rst": { "slot": 6, "name": "环回/禁用/热复位回退" }
+  },
+  "glossary": {
+    "Detect": "上电或复位后的接收端阻抗检测起始状态",
+    "Polling": "发送训练序列完成比特锁与符号锁对齐",
+    "Configuration": "协商通道数与 Lane 编号映射的配置状态",
+    "L0 正常工作": "全速传输 TLP 与 DLLP 报文的主工作状态",
+    "Recovery 重训练": "切速、误码失锁或低功耗唤醒时的重同步枢纽态",
+    "Low-Power 节能子集": "包含 L0s 浅休眠、L1 深休眠与 L2 断电休眠的电源管理态集"
+  },
+  "elements": [
+    { "id": "detect", "type": "node", "shape": "pill", "double": true, "kind": "main", "label": "Detect", "sub": "LTSSM 起始态", "layer": "FIRST", "order": 0 },
+    { "id": "polling", "type": "node", "shape": "round", "kind": "main", "label": "Polling", "order": 1 },
+    { "id": "config", "type": "node", "shape": "round", "kind": "main", "label": "Configuration", "order": 2 },
+    { "id": "l0", "type": "node", "shape": "round", "double": true, "kind": "active", "label": "L0 正常工作", "order": 3 },
+
+    { "id": "l0s", "type": "node", "shape": "round", "kind": "lp", "label": "L0s 浅休眠", "order": 4 },
+    { "id": "l1", "type": "node", "shape": "round", "kind": "lp", "label": "L1 深休眠", "order": 5 },
+    { "id": "l2", "type": "node", "shape": "round", "kind": "lp", "label": "L2 断电休眠", "order": 6 },
+
+    { "id": "recovery", "type": "node", "shape": "hexagon", "kind": "rec", "label": "Recovery 重训练", "order": 7 },
+    { "id": "loopback", "type": "node", "shape": "round", "kind": "rst", "label": "Loopback 环回测试", "order": 8 },
+    { "id": "disabled", "type": "node", "shape": "round", "kind": "rst", "label": "Disabled 禁用", "order": 9 },
+    { "id": "hotreset", "type": "node", "shape": "round", "kind": "rst", "label": "Hot Reset 热复位", "order": 10 },
+
+    { "id": "g_lp", "type": "group", "kind": "lp", "border": "dashed", "fill": "tint", "label": "Low-Power 节能子集", "contains": ["l0s", "l1", "l2"] },
+
+    { "id": "e_det_pol", "type": "link", "kind": "main", "from": "detect", "to": "polling", "arrow": "end" },
+    { "id": "e_pol_cfg", "type": "link", "kind": "main", "from": "polling", "to": "config", "arrow": "end" },
+    { "id": "e_cfg_l0", "type": "link", "kind": "active", "from": "config", "to": "l0", "arrow": "end" },
+
+    { "id": "e_l0_l0s", "type": "link", "kind": "lp", "from": "l0", "to": "l0s", "arrow": "end", "label": "Entry", "labelBg": true },
+    { "id": "e_l0s_l0", "type": "link", "kind": "active", "from": "l0s", "to": "l0", "arrow": "end", "label": "FTS Fast Exit", "labelBg": true },
+    { "id": "e_l0_l1", "type": "link", "kind": "lp", "from": "l0", "to": "l1", "arrow": "end" },
+    { "id": "e_l1_l2", "type": "link", "kind": "lp", "from": "l1", "to": "l2", "arrow": "end", "dashed": true },
+
+    { "id": "e_l0_rec", "type": "link", "kind": "rec", "from": "l0", "to": "recovery", "arrow": "end", "label": "Link Error / Speed Change", "labelBg": true },
+    { "id": "e_rec_l0", "type": "link", "kind": "active", "from": "recovery", "to": "l0", "arrow": "end", "label": "Re-lock OK", "labelBg": true },
+    { "id": "e_l0s_rec", "type": "link", "kind": "rec", "from": "l0s", "to": "recovery", "arrow": "end" },
+    { "id": "e_l1_rec", "type": "link", "kind": "rec", "from": "l1", "to": "recovery", "arrow": "end" },
+    { "id": "e_cfg_rec", "type": "link", "kind": "rec", "from": "config", "to": "recovery", "arrow": "end", "dashed": true },
+    { "id": "e_rec_self", "type": "link", "kind": "rec", "from": "recovery", "to": "recovery", "arrow": "end", "label": "Bit Lock Retry", "labelBg": true },
+
+    { "id": "e_cfg_lb", "type": "link", "kind": "rst", "from": "config", "to": "loopback", "arrow": "end" },
+    { "id": "e_cfg_dis", "type": "link", "kind": "rst", "from": "config", "to": "disabled", "arrow": "end" },
+    { "id": "e_rec_hr", "type": "link", "kind": "rst", "from": "recovery", "to": "hotreset", "arrow": "end" },
+
+    { "id": "e_l2_det", "type": "link", "kind": "rst", "from": "l2", "to": "detect", "arrow": "end", "dashed": true },
+    { "id": "e_lb_det", "type": "link", "kind": "rst", "from": "loopback", "to": "detect", "arrow": "end", "dashed": true },
+    { "id": "e_dis_det", "type": "link", "kind": "rst", "from": "disabled", "to": "detect", "arrow": "end", "dashed": true },
+    { "id": "e_hr_det", "type": "link", "kind": "rst", "from": "hotreset", "to": "detect", "arrow": "end", "dashed": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：10 态 LTSSM 拓扑全图",
+          "say": "**LTSSM** 含建链主干、**Low-Power 节能子集**、Recovery 枢纽与回退环。"
+        },
+        {
+          "title": "正常建链：Detect 直达 L0",
+          "say": "上电经 **Detect** → **Polling** → Configuration 顺次训练进入 L0。",
+          "focus": ["detect", "polling", "config", "l0"],
+          "trace": ["e_det_pol", "e_pol_cfg", "e_cfg_l0"],
+          "tokens": [
+            { "via": ["e_det_pol", "e_pol_cfg", "e_cfg_l0"], "from": "detect", "text": "Train", "tone": "ok", "once": true }
+          ]
+        },
+        {
+          "title": "低功耗双向：L0 ↔ L0s 快进快出",
+          "say": "空闲经 **Entry** 入浅休眠，突发流量经 **FTS Fast Exit** 独立边唤醒。",
+          "focus": ["l0", "g_lp", "e_l0_l0s", "e_l0s_l0", "e_l0_l1"],
+          "trace": ["e_l0_l0s", "e_l0s_l0"],
+          "notes": [{ "at": "l0s", "text": "双向分道不重合" }]
+        },
+        {
+          "title": "重训练枢纽：L0 ↔ Recovery 与自环",
+          "say": "切速或误码入 **Recovery 重训练**，经 **Bit Lock Retry** 重锁回 L0。",
+          "focus": ["l0", "recovery", "e_l0_rec", "e_rec_self", "e_rec_l0"],
+          "trace": ["e_l0_rec", "e_rec_self", "e_rec_l0"],
+          "notes": [{ "at": "recovery", "text": "多态汇聚重锁", "tone": "ok" }]
+        },
+        {
+          "title": "异常与断电：四路汇聚回退 Detect",
+          "say": "超时入 **Hot Reset 热复位**，与 L2/Loopback/Disabled 均回退 **Detect**。",
+          "focus": ["l2", "loopback", "disabled", "hotreset", "detect"],
+          "trace": ["e_rec_hr", "e_l2_det", "e_lb_det", "e_dis_det", "e_hr_det"],
+          "mark": { "hotreset": "danger" }
+        }
+      ]
+    }
+  ]
+}

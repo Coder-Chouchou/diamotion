@@ -1,32 +1,53 @@
-// Shared pure layout helpers used across faithful, manual, and ELK engines.
-// ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
-import { arr, isFinNum, round1, parseEndpoint } from '../core/model.mjs';
+// Shared pure layout helpers used across faithful, manual, grid, sequence, graphviz, and ELK engines:
+// intrinsic node sizing, recursive `contains` group wrapping, link geometry, and attached label placement.
+// ZERO node:* imports, ZERO elkjs / @viz-js/viz, ZERO DOM globals.
+import { isFinNum, parseEndpoint, round1 } from '../core/model.mjs';
 import {
   estimateBoldWidth,
-  measureTextBlock,
-  labelCoordsToBox,
   estimateFreeLabelBox,
   groupLabelBox,
+  labelCoordsToBox,
+  measureTextBlock,
 } from '../core/text.mjs';
 import {
   boxesOverlap,
+  polylinePointAndNormal,
+  selfLoopPoints,
   shapePortPoint,
   shapeRayPoint,
-  selfLoopPoints,
   waveBox,
-  sampleCurvePts,
-  dedupePoints,
-  polylinePointAndNormal,
 } from '../core/geometry.mjs';
+import {
+  collectShownIds,
+  computeDiagramBounds,
+  dedupeRoute,
+  estimateEdgeLabelSize,
+  normalizeDiagramCanvas,
+  sampleRoute,
+  shiftDiagram,
+} from './bounds.mjs';
+import {
+  alignFixedWaveBands,
+  computeMinWaveSegmentScale,
+  placeAutoWaveBandBelowDiagram,
+  prepareWaveGroupMetrics,
+  resolveWaveTimingLinks,
+} from './wave-layout.mjs';
 
-export function dedupeRoute(pts) {
-  return dedupePoints(pts, { minDist: 0.25, round: true });
-}
-
-export function sampleRoute(pts, curve, perSeg = 14) {
-  if (!Array.isArray(pts) || pts.length === 0) return [];
-  return curve && pts.length >= 3 ? sampleCurvePts(pts, perSeg) : pts;
-}
+export {
+  dedupeRoute,
+  sampleRoute,
+  estimateEdgeLabelSize,
+  collectShownIds,
+  computeDiagramBounds,
+  shiftDiagram,
+  normalizeDiagramCanvas,
+  alignFixedWaveBands,
+  computeMinWaveSegmentScale,
+  prepareWaveGroupMetrics,
+  placeAutoWaveBandBelowDiagram,
+  resolveWaveTimingLinks,
+};
 
 export function estimateNodeSize(e, baseFontSize) {
   const size = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize;
@@ -100,8 +121,9 @@ export function estimateNodeSize(e, baseFontSize) {
   } else if (sh === 'cylinder') {
     const padX = Math.max(18, size * 1.15);
     const padY = Math.max(13, size * 0.82);
-    const capPad = Math.max(20, size * 1.1);
-    estW = Math.max(textW + padX * 2, 80);
+    const capPad = Math.max(24, size * 1.35);
+    const isVertCyl = e.orient === 'up' || e.orient === 'down';
+    estW = isVertCyl ? Math.max(textW + padX * 2, 80) : Math.max(textW + padX * 2 + capPad, 96);
     estH = Math.max(textH + padY * 2 + capPad, 64);
   } else if (e.vertical && (sh === 'box' || sh === 'round' || sh === 'pill' || sh === 'tag')) {
     const padX = Math.max(10, size * 0.65);
@@ -166,23 +188,16 @@ export function estimateNodeSize(e, baseFontSize) {
   if (hasLabel && sh !== 'brace' && !e.vertical && (e.labelPos === 'top' || e.labelPos === 'bottom')) {
     estH = Math.max(estH, textH + size * 1.9);
   }
+  if (e.double && sh !== 'dot' && sh !== 'brace') {
+    estW += 12;
+    estH += 10;
+  }
 
   const minW = isFinNum(e.minW) ? e.minW : 0;
   const minH = isFinNum(e.minH) ? e.minH : 0;
   const w = isFinNum(e.w) && e.w > 0 ? Math.max(e.w, minW) : Math.ceil(Math.max(estW, minW));
   const h = isFinNum(e.h) && e.h > 0 ? Math.max(e.h, minH) : Math.ceil(Math.max(estH, minH));
   return { w, h };
-}
-
-export function estimateEdgeLabelSize(e, baseFontSize) {
-  const size = isFinNum(e.labelSize) && e.labelSize > 0 ? e.labelSize : baseFontSize * 0.9;
-  const lines = String(e.label).split('\n');
-  let maxW = 0;
-  for (const l of lines) maxW = Math.max(maxW, estimateBoldWidth(l, size));
-  return {
-    w: Math.ceil(maxW + 14),
-    h: Math.ceil(lines.length * size * 1.28 + 10),
-  };
 }
 
 export function resolveGroupPadding(e, defaultPad, baseFontSize, defaultLabelPos) {
@@ -205,8 +220,8 @@ export function resolveGroupPadding(e, defaultPad, baseFontSize, defaultLabelPos
   let labelPos = e.labelPos || null;
   if (e.label) {
     if (!labelPos) labelPos = defaultLabelPos;
-    const isOutside = /-outside$/.test(labelPos);
-    if (!isOutside) {
+    const isOutside = Array.isArray(labelPos) || (typeof labelPos === 'string' && /-outside$/.test(labelPos));
+    if (!isOutside && typeof labelPos === 'string') {
       const gSize = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize * 0.95;
       const labelMargin = gSize * 0.7;
       const labelBand = Math.ceil(gSize * 2.15 + 12);
@@ -221,7 +236,7 @@ export function resolveGroupPadding(e, defaultPad, baseFontSize, defaultLabelPos
 
 /**
  * Single unified recursive group wrapper for `contains: [...]` groups lacking full numeric x/y/w/h.
- * Shared by faithful and manual layout engines.
+ * Shared by faithful, manual, grid, sequence, and graphviz layout engines.
  */
 export function resolveGroupBoxes(
   elements,
@@ -311,7 +326,7 @@ export function resolveLinkGeometry(e, byId, baseFontSize) {
   const B = parseEndpoint(e.to);
   const ea = byId.get(A.id);
   const eb = byId.get(B.id);
-  if (!ea || !eb || !isFinNum(ea.x) || !isFinNum(ea.y) || !isFinNum(eb.x) || !isFinNum(eb.y)) {
+  if (!ea || !eb || ea.type === 'wave' || eb.type === 'wave' || !isFinNum(ea.x) || !isFinNum(ea.y) || !isFinNum(eb.x) || !isFinNum(eb.y)) {
     return null;
   }
   const ba = { x: ea.x, y: ea.y, w: ea.w, h: ea.h };
@@ -443,145 +458,5 @@ export function placeAttachedLabels(out, byId, baseFontSize, occupiedBoxes) {
     );
     e.y = round1(info.multiLine ? finalCy : finalCy + info.size * 0.35);
     occupiedBoxes.push({ x: finalCx - info.w / 2, y: finalCy - info.h / 2, w: info.w, h: info.h });
-  }
-}
-
-export function collectShownIds(scenes) {
-  const shown = new Set();
-  if (!Array.isArray(scenes)) return shown;
-  for (const sc of scenes) {
-    if (!sc || !Array.isArray(sc.steps)) continue;
-    for (const st of sc.steps) {
-      if (!st || typeof st !== 'object') continue;
-      for (const id of arr(st.show)) {
-        if (typeof id === 'string' && id) shown.add(id);
-      }
-    }
-  }
-  return shown;
-}
-
-export function computeDiagramBounds(
-  elements,
-  baseFontSize,
-  {
-    scenes = null,
-    shownIds = null,
-    includeGroupLabels = false,
-    sampleCurves = true,
-    sampledRoutes = null,
-    edgeLabelDims = null,
-    includeLinkStrokePad = true,
-    lineStrokePadMin = 8,
-    lineStrokePadFactor = 0.55,
-    expandLinkLabelBox = true,
-    includeUnlabeledPos = false,
-    includePointsFallback = true,
-  } = {}
-) {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  const shownSet = shownIds instanceof Set ? shownIds : collectShownIds(scenes);
-
-  const expand = (x0, y0, x1, y1) => {
-    if (isFinNum(x0) && isFinNum(y0)) {
-      minX = Math.min(minX, x0);
-      minY = Math.min(minY, y0);
-    }
-    if (isFinNum(x1) && isFinNum(y1)) {
-      maxX = Math.max(maxX, x1);
-      maxY = Math.max(maxY, y1);
-    }
-  };
-
-  for (const e of elements) {
-    if (!e || typeof e !== 'object') continue;
-    if (e.hidden === true && !shownSet.has(e.id)) continue;
-    const t = e.type || 'node';
-    if ((t === 'node' || t === 'group') && isFinNum(e.x) && isFinNum(e.y) && isFinNum(e.w) && isFinNum(e.h)) {
-      expand(e.x, e.y, e.x + e.w, e.y + e.h);
-      const isOutsideGroupLabel = t === 'group' && typeof e.labelPos === 'string' && /-outside$/.test(e.labelPos);
-      if ((includeGroupLabels || isOutsideGroupLabel) && t === 'group') {
-        const gb = groupLabelBox(e, baseFontSize);
-        if (gb) expand(gb.x, gb.y, gb.x + gb.w, gb.y + gb.h);
-      }
-    } else if (t === 'wave' && isFinNum(e.x) && isFinNum(e.y)) {
-      const wb = waveBox(e, baseFontSize);
-      if (wb) expand(wb.x, wb.y, wb.x + wb.w, wb.y + wb.h);
-    } else if (t === 'link') {
-      let pts = null;
-      if (sampledRoutes && sampledRoutes.has(e.id)) {
-        pts = sampledRoutes.get(e.id);
-      } else if (Array.isArray(e.route)) {
-        pts = sampleCurves ? sampleRoute(e.route, e.curve, 14) : e.route;
-      } else if (includePointsFallback && Array.isArray(e.points)) {
-        pts = sampleCurves ? sampleRoute(e.points, e.curve, 14) : e.points;
-      }
-      if (Array.isArray(pts) && pts.length > 0) {
-        const strokePad = !includeLinkStrokePad
-          ? 0
-          : e.style === 'bus'
-            ? ((e.lanes || 5) * (e.laneGap || baseFontSize * 0.25)) / 2 + 4
-            : Math.max(lineStrokePadMin, baseFontSize * lineStrokePadFactor);
-        for (const p of pts) {
-          if (Array.isArray(p) && isFinNum(p[0]) && isFinNum(p[1])) {
-            expand(p[0] - strokePad, p[1] - strokePad, p[0] + strokePad, p[1] + strokePad);
-          }
-        }
-      }
-      if (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1])) {
-        if (expandLinkLabelBox) {
-          const dims =
-            (edgeLabelDims && edgeLabelDims.get(e.id)) ||
-            (e.label ? estimateEdgeLabelSize(e, baseFontSize) : null);
-          if (dims) {
-            expand(
-              e.labelPos[0] - dims.w / 2,
-              e.labelPos[1] - dims.h / 2,
-              e.labelPos[0] + dims.w / 2,
-              e.labelPos[1] + dims.h / 2
-            );
-          } else if (includeUnlabeledPos) {
-            expand(e.labelPos[0], e.labelPos[1], e.labelPos[0], e.labelPos[1]);
-          }
-        } else {
-          expand(e.labelPos[0], e.labelPos[1], e.labelPos[0], e.labelPos[1]);
-        }
-      }
-    } else if (t === 'label' && isFinNum(e.x) && isFinNum(e.y)) {
-      const b = labelCoordsToBox(e, baseFontSize);
-      expand(b.x, b.y, b.x + b.w, b.y + b.h);
-    }
-  }
-
-  if (!Number.isFinite(minX)) {
-    return { minX: 0, minY: 0, maxX: 400, maxY: 300, empty: true };
-  }
-  return { minX, minY, maxX, maxY, empty: false };
-}
-
-export function shiftDiagram(elements, dx, dy, { includePoints = false } = {}) {
-  for (const e of elements) {
-    if (!e || typeof e !== 'object') continue;
-    const t = e.type || 'node';
-    if ((t === 'node' || t === 'group' || t === 'wave') && isFinNum(e.x) && isFinNum(e.y)) {
-      e.x = round1(e.x + dx);
-      e.y = round1(e.y + dy);
-    } else if (t === 'link') {
-      if (Array.isArray(e.route)) {
-        e.route = e.route.map(p => [round1(p[0] + dx), round1(p[1] + dy)]);
-      }
-      if (includePoints && Array.isArray(e.points)) {
-        e.points = e.points.map(p => [round1(p[0] + dx), round1(p[1] + dy)]);
-      }
-      if (Array.isArray(e.labelPos) && e.labelPos.length === 2) {
-        e.labelPos = [round1(e.labelPos[0] + dx), round1(e.labelPos[1] + dy)];
-      }
-    } else if (t === 'label' && isFinNum(e.x) && isFinNum(e.y)) {
-      e.x = round1(e.x + dx);
-      e.y = round1(e.y + dy);
-    }
   }
 }

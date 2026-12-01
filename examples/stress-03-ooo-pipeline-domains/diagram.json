@@ -1,0 +1,152 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "stress-03-ooo-pipeline-domains",
+  "title": "乱序处理器异构流水线与三域交集包络",
+  "source": "纯自然语言压测 03 · 7 种异构形状与 A∩B∩C 三重交集",
+  "summary": "11 级异构硬件流水线叠加常电域、2GHz 快时钟域与 ECC 容错域三重正交交集。",
+  "prompt": "某乱序处理器后端与访存流水线包含以下异构硬件单元：取指队列 FetchQ（胶囊形 pill）→ 译码器 Decode（矩形）→ 重命名表 RenameRAT（圆柱体 cylinder）→ 发射队列 IssueQ（矩形），从 IssueQ 分两路并发进入 整数运算单元 ALU（六边形 hexagon）和 地址生成单元 AGU（六边形 hexagon）；AGU 连接到 Load/Store 缓冲 LSBuf（圆柱体 cylinder）；ALU 与 LSBuf 共同汇聚进入 结果写回选择器 WBMux（多路器 mux）→ ECC 校验器 ECCXor（异或圆 xor）→ 异常判定器 TrapChk（菱形 diamond）。若 TrapChk 判定正常则提交至 重排序缓冲 ROB（芯片形 chip），并由 ROB 向 IssueQ 返回一条 Credit 释放 反馈路径；若判定异常则由 TrapChk 向 FetchQ 和 RenameRAT 发出 Flush 冲刷 回退控制线。全图叠加 3 个相互交集的非套娃硬件域：① Always-On 常电域（含 FetchQ、ROB、TrapChk）；② 2GHz 快时钟域（含 IssueQ、ALU、AGU、WBMux、ECCXor、TrapChk）；③ ECC 容错保护域（含 RenameRAT、LSBuf、ECCXor、ROB）。",
+  "sourceItems": [
+    "取指队列 FetchQ",
+    "译码器 Decode",
+    "重命名表 RenameRAT",
+    "发射队列 IssueQ",
+    "整数运算单元 ALU",
+    "地址生成单元 AGU",
+    "Load/Store 缓冲 LSBuf",
+    "结果写回选择器 WBMux",
+    "ECC 校验器 ECCXor",
+    "异常判定器 TrapChk",
+    "重排序缓冲 ROB",
+    "Credit 释放",
+    "Flush 冲刷",
+    "Always-On 常电域",
+    "2GHz 快时钟域",
+    "ECC 容错保护域"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "pad": 32,
+    "groupPad": 22
+  },
+  "kinds": {
+    "front": { "slot": 1, "name": "前端取指与重命名" },
+    "exec": { "slot": 2, "name": "2GHz 快时钟域" },
+    "mem": { "slot": 5, "name": "ECC 容错保护域" },
+    "aon": { "slot": 3, "name": "Always-On 常电域" },
+    "ctrl": { "slot": 6, "name": "冲刷与信用反馈" }
+  },
+  "glossary": {
+    "取指队列 FetchQ": "指令入口解耦缓冲队列（pill 胶囊形）",
+    "重命名表 RenameRAT": "消除假数据相关的寄存器别名映射存储（cylinder 圆柱体）",
+    "结果写回选择器 WBMux": "合并整数执行与访存回写结果的通道选择器（mux 梯形）",
+    "ECC 校验器 ECCXor": "写回数据通路单比特纠错双比特检错门（xor 异或圆）",
+    "异常判定器 TrapChk": "精确异常检测与提交门控（diamond 菱形，处于双域交集）",
+    "重排序缓冲 ROB": "保障乱序执行按序退休的核心提交队列（chip 芯片形）"
+  },
+  "elements": [
+    { "id": "fetchq", "type": "node", "shape": "pill", "kind": "front", "label": "取指队列\nFetchQ", "order": 0 },
+    { "id": "decode", "type": "node", "shape": "box", "kind": "front", "label": "译码器\nDecode", "order": 1 },
+    { "id": "rat", "type": "node", "shape": "cylinder", "kind": "mem", "label": "重命名表\nRenameRAT", "order": 2 },
+    { "id": "issueq", "type": "node", "shape": "box", "kind": "exec", "label": "发射队列\nIssueQ", "order": 3 },
+    { "id": "alu", "type": "node", "shape": "hexagon", "kind": "exec", "label": "整数运算单元\nALU", "order": 4 },
+    { "id": "agu", "type": "node", "shape": "hexagon", "kind": "exec", "label": "地址生成单元\nAGU", "order": 5 },
+    { "id": "lsbuf", "type": "node", "shape": "cylinder", "kind": "mem", "label": "Load/Store 缓冲\nLSBuf", "order": 6 },
+    { "id": "wbmux", "type": "node", "shape": "mux", "orient": "right", "kind": "exec", "label": "结果写回选择器\nWBMux", "order": 7 },
+    { "id": "ecc", "type": "node", "shape": "xor", "kind": "mem", "label": "ECC 校验器\nECCXor", "order": 8 },
+    { "id": "trap", "type": "node", "shape": "diamond", "kind": "aon", "label": "异常判定器\nTrapChk", "order": 9 },
+    { "id": "rob", "type": "node", "shape": "chip", "kind": "aon", "label": "重排序缓冲\nROB", "order": 10 },
+
+    {
+      "id": "g_fast",
+      "type": "group",
+      "kind": "exec",
+      "overlay": true,
+      "border": "solid",
+      "fill": "tint",
+      "label": "2GHz 快时钟域",
+      "contains": ["issueq", "alu", "agu", "wbmux", "ecc", "trap"]
+    },
+    {
+      "id": "g_ecc",
+      "type": "group",
+      "kind": "mem",
+      "overlay": true,
+      "border": "dashed",
+      "label": "ECC 容错保护域",
+      "contains": ["rat", "lsbuf", "ecc", "rob"]
+    },
+    {
+      "id": "g_aon",
+      "type": "group",
+      "kind": "aon",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Always-On 常电域",
+      "contains": ["fetchq", "rob", "trap"]
+    },
+
+    { "id": "e_f_d", "type": "link", "kind": "front", "from": "fetchq", "to": "decode", "arrow": "end" },
+    { "id": "e_d_r", "type": "link", "kind": "front", "from": "decode", "to": "rat", "arrow": "end" },
+    { "id": "e_r_i", "type": "link", "kind": "front", "from": "rat", "to": "issueq", "arrow": "end" },
+    { "id": "e_i_alu", "type": "link", "kind": "exec", "from": "issueq", "to": "alu", "arrow": "end" },
+    { "id": "e_i_agu", "type": "link", "kind": "exec", "from": "issueq", "to": "agu", "arrow": "end" },
+    { "id": "e_agu_ls", "type": "link", "kind": "mem", "from": "agu", "to": "lsbuf", "arrow": "end" },
+    { "id": "e_alu_wb", "type": "link", "kind": "exec", "from": "alu", "to": "wbmux", "arrow": "end" },
+    { "id": "e_ls_wb", "type": "link", "kind": "mem", "from": "lsbuf", "to": "wbmux", "arrow": "end" },
+    { "id": "e_wb_ecc", "type": "link", "kind": "exec", "from": "wbmux", "to": "ecc", "arrow": "end" },
+    { "id": "e_ecc_trap", "type": "link", "kind": "exec", "from": "ecc", "to": "trap", "arrow": "end" },
+    { "id": "e_trap_rob", "type": "link", "kind": "aon", "from": "trap", "to": "rob", "arrow": "end" },
+
+    { "id": "e_credit", "type": "link", "kind": "ctrl", "from": "rob", "to": "issueq", "arrow": "end", "dashed": true, "constraint": false, "label": "Credit 释放", "labelBg": true },
+    { "id": "e_flush_rat", "type": "link", "kind": "ctrl", "from": "trap", "to": "rat", "arrow": "end", "dashed": true, "constraint": false, "label": "Flush 冲刷", "labelBg": true },
+    { "id": "e_flush_fq", "type": "link", "kind": "ctrl", "from": "trap", "to": "fetchq", "arrow": "end", "dashed": true, "constraint": false }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "全貌：异构流水与三域交集",
+          "say": "11 个异构单元组成乱序后端，三大非套娃硬件域呈 **90° 正交交集**。"
+        },
+        {
+          "title": "双发射通路：ALU 快径与访存径",
+          "say": "**IssueQ** 分两路并发驱动 ALU 与 AGU→LSBuf，于 **WBMux** 汇合。",
+          "focus": ["issueq", "alu", "agu", "lsbuf", "wbmux"],
+          "tokens": [
+            { "via": ["e_f_d", "e_d_r", "e_r_i", "e_i_alu", "e_alu_wb"], "from": "fetchq", "text": "ALU", "tone": "accent", "once": true },
+            { "via": ["e_i_agu", "e_agu_ls", "e_ls_wb"], "from": "issueq", "text": "MEM", "tone": "kind", "once": true }
+          ]
+        },
+        {
+          "title": "2GHz 快时钟域与 ECC 容错域",
+          "say": "**2GHz 快时钟域** 与 **ECC 容错保护域** 在 ECCXor 处正交相交。",
+          "focus": ["g_fast", "g_ecc", "ecc"],
+          "notes": [{ "at": "ecc", "text": "快钟∩ECC 交集" }]
+        },
+        {
+          "title": "正常退休：ROB 提交与信用释放",
+          "say": "TrapChk 判定无异常后提交 **ROB**，并向 IssueQ 返回 **Credit 释放**。",
+          "focus": ["trap", "rob", "issueq", "e_trap_rob", "e_credit"],
+          "tokens": [
+            { "via": ["e_trap_rob", "e_credit"], "from": "trap", "text": "Cred", "tone": "ok", "once": true }
+          ],
+          "mark": { "rob": "ok" }
+        },
+        {
+          "title": "精确异常：Always-On 与 Flush",
+          "say": "**Always-On 常电域** 守护首尾状态；异常触发 **Flush 冲刷** 回退前端。",
+          "focus": ["g_aon", "e_flush_rat", "e_flush_fq"],
+          "trace": ["e_flush_rat", "e_flush_fq"],
+          "mark": { "trap": "danger" },
+          "notes": [{ "at": "trap", "text": "并发冲刷双级", "tone": "danger" }]
+        }
+      ]
+    }
+  ]
+}

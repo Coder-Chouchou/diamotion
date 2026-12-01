@@ -12,12 +12,13 @@ import { buildHtml } from '../src/pipeline/build-html.mjs';
 import { auditAndShot } from '../src/audit/index.mjs';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const { positional, options } = parseCliArgs(process.argv.slice(2), {
-    options: ['--themes', '--out', '--size'],
+  const { positional, flags, options } = parseCliArgs(process.argv.slice(2), {
+    flags: ['--svg', '--svg-steps'],
+    options: ['--themes', '--out', '--size', '--svg-bg'],
   });
   const file = positional[0];
   if (!file) {
-    console.log('usage: node tools/shot.mjs <diagram.json> [--themes a,b] [--out dir] [--size WxH]');
+    console.log('usage: node tools/shot.mjs <diagram.json> [--themes a,b] [--out dir] [--size WxH] [--svg] [--svg-steps] [--svg-bg solid|transparent]');
     process.exit(2);
   }
   const available = listThemes();
@@ -25,6 +26,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const out = path.resolve(options['--out'] || path.join(path.dirname(file), 'shots'));
   const sizeParts = (options['--size'] || '1280x1000').split('x').map(Number);
   const size = sizeParts.length === 2 && sizeParts[0] > 0 && sizeParts[1] > 0 ? sizeParts : [1280, 1000];
+  const wantSvg = Boolean(flags['--svg'] || flags['--svg-steps']);
+  const svgSteps = Boolean(flags['--svg-steps']);
+  const svgBg = options['--svg-bg'] || 'solid';
 
   fs.mkdirSync(out, { recursive: true });
   const raw = loadDiagram(file);
@@ -36,10 +40,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const res = await auditAndShot(resolved, htmlPath, {
       themes,
       shotsDir: out,
+      svgOutDir: wantSvg ? out : null,
+      svgSteps,
+      svgBg,
       size,
       takeShots: true,
     });
-    console.log(`${res.shots.length} screenshot(s) → ${out}`);
+    const svgNote = res.svgs && res.svgs.length ? `, ${res.svgs.length} svg(s)` : '';
+    console.log(`${res.shots.length} screenshot(s)${svgNote} → ${out}`);
     if (res.errors.length || res.warnings.length) {
       for (const e of res.errors) console.log(`  ✗ ${e}`);
       for (const w of res.warnings) console.log(`  ! ${w}`);

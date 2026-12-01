@@ -12,7 +12,7 @@ import { collectNoteObstacles, getTargetBox } from './notes.mjs';
  * Supports nodes, groups, labels, waves (track box), and links (`_wirePts` / `_pts` / `route`).
  * Expands by `pad` and clamps strictly inside `vb` (inset by 2px) so regions never clip viewBox.
  */
-export function computeRegionBox(ofIds, idx, vb, pad = 8) {
+export function computeRegionBox(ofIds, idx, vb, pad = 8, slice = null) {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -47,6 +47,14 @@ export function computeRegionBox(ofIds, idx, vb, pad = 8) {
   }
 
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) return null;
+  if (slice && (isFinNum(slice.t0) || isFinNum(slice.t1))) {
+    const f0 = isFinNum(slice.t0) ? clamp(slice.t0, 0, 1) : 0;
+    const f1 = isFinNum(slice.t1) ? clamp(slice.t1, 0, 1) : 1;
+    const spanW = maxX - minX;
+    const baseMinX = minX;
+    minX = baseMinX + spanW * Math.min(f0, f1);
+    maxX = baseMinX + spanW * Math.max(f0, f1);
+  }
   const p = isFinNum(pad) && pad >= 0 ? pad : 8;
   let x0 = minX - p;
   let y0 = minY - p;
@@ -92,7 +100,13 @@ export function renderStepRegions(ctx, list) {
     if (!reg || typeof reg !== 'object') continue;
     const ofIds = arr(reg.of);
     if (!ofIds.length) continue;
-    const box = computeRegionBox(ofIds, idx, vb, reg.pad != null ? reg.pad : 8);
+    const box = computeRegionBox(
+      ofIds,
+      idx,
+      vb,
+      reg.pad != null ? reg.pad : 8,
+      (isFinNum(reg.t0) || isFinNum(reg.t1)) ? { t0: reg.t0, t1: reg.t1 } : null
+    );
     if (!box) continue;
 
     const tone = reg.tone && TOKEN_TONES.has(reg.tone) ? reg.tone : 'accent';

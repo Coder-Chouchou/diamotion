@@ -1,8 +1,8 @@
 {
   "name": "diamotion",
-  "version": "3.6.0",
+  "version": "3.8.0",
   "type": "module",
-  "description": "DiaMotion — Turn static technical diagrams into theme-agnostic, step-by-step animated visual narratives with a zero-dep Web Component player and AI Agent Skill",
+  "description": "DiaMotion — Turn static technical diagrams or protocol text/clauses into crisp standalone SVGs and step-by-step animated <dg-player> visual narratives",
   "license": "MIT",
   "homepage": "https://github.com/Coder-Chouchou/diamotion#readme",
   "repository": {
@@ -18,10 +18,12 @@
     "svg",
     "web-components",
     "elk",
+    "graphviz",
+    "wavedrom",
+    "hardware",
     "protocol",
     "specification",
     "ai-skill",
-    "technical-documentation",
     "visualization"
   ],
   "engines": {
@@ -34,6 +36,8 @@
     "verify": "npm run check:player && npm test"
   },
   "dependencies": {
-    "elkjs": "^0.9.3"
+    "@viz-js/viz": "^3.31.0",
+    "elkjs": "^0.9.3",
+    "svgo": "^4.1.0"
   }
 }

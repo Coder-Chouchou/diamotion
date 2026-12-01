@@ -4,7 +4,9 @@
 // ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
 import { isFinNum } from '../../core/model.mjs';
 import {
+  alignFixedWaveBands,
   resolveGroupBoxes,
+  resolveWaveTimingLinks,
   collectFixedObstacles,
   placeAttachedLabels,
   computeDiagramBounds,
@@ -25,6 +27,8 @@ export function layoutManual(out, _ctx = {}) {
         ? Math.round(out.canvas.w / 68)
         : 16;
 
+  alignFixedWaveBands(out.elements, baseFontSize);
+
   // Recursively resolve any group that has `contains` and lacks full numeric x/y/w/h
   resolveGroupBoxes(out.elements, byId, {
     defaultPad: 24,
@@ -32,6 +36,8 @@ export function layoutManual(out, _ctx = {}) {
     defaultLabelPos: 'bottom-left',
     assignLabelPos: false,
   });
+
+  resolveWaveTimingLinks(out, byId, baseFontSize);
 
   const manualObs = collectFixedObstacles(out.elements, baseFontSize, { includeLabels: true });
   placeAttachedLabels(out, byId, baseFontSize, manualObs);

@@ -4,9 +4,42 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { optimize as svgoOptimize } from 'svgo';
 import { openBrowser } from '../adapters/browser.mjs';
 import { bundleEsm } from '../adapters/esm-bundle.mjs';
 import { listThemes } from '../adapters/fs-loader.mjs';
+
+/**
+ * Optimize a browser-baked standalone SVG string with SVGO while preserving viewBox,
+ * editable `<rect>` primitives, 2-decimal precision, and standard `#rrggbb` hex colors.
+ */
+export function optimizeExportedSvg(rawSvg) {
+  if (typeof rawSvg !== 'string' || !rawSvg.trim()) return '';
+  const res = svgoOptimize(rawSvg, {
+    multipass: true,
+    floatPrecision: 2,
+    plugins: [
+      {
+        name: 'preset-default',
+        params: {
+          overrides: {
+            convertShapeToPath: false,
+            mergePaths: false,
+            convertColors: {
+              currentColor: false,
+              names2hex: true,
+              rgb2hex: true,
+              convertCase: 'lower',
+              shorthex: false,
+              shortname: false,
+            },
+          },
+        },
+      },
+    ],
+  });
+  return (res.data || rawSvg).trim() + '\n';
+}
 
 const DOM_CHECKS_ENTRY = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -124,6 +157,9 @@ export function getAuditProbeScript({ forceRebuild = false } = {}) {
 export async function auditAndShot(diagramObj, htmlPath, {
   themes,
   shotsDir,
+  svgOutDir = null,
+  svgSteps = false,
+  svgBg = 'solid',
   redrawOut,
   size = [1280, 1000],
   takeShots = true,
@@ -131,6 +167,7 @@ export async function auditAndShot(diagramObj, htmlPath, {
 } = {}) {
   const requestedThemes = Array.isArray(themes) ? themes.filter(Boolean) : [];
   const themeList = requestedThemes.length ? requestedThemes : listThemes();
+  const primarySvgTheme = themeList.includes('paper') ? 'paper' : themeList[0];
   const [W, H] = Array.isArray(size) && size.length === 2 ? size : [1280, 1000];
   const ownBrowser = !browser;
   const br = browser || await openBrowser({ width: W, height: H });
@@ -138,12 +175,19 @@ export async function auditAndShot(diagramObj, htmlPath, {
   if (takeShots && shotsDir) {
     fs.mkdirSync(shotsDir, { recursive: true });
   }
+  if (svgOutDir) {
+    fs.mkdirSync(svgOutDir, { recursive: true });
+    if (svgSteps) {
+      fs.mkdirSync(path.join(svgOutDir, 'svg'), { recursive: true });
+    }
+  }
   if (redrawOut) {
     fs.mkdirSync(path.dirname(path.resolve(redrawOut)), { recursive: true });
   }
 
   const aggregator = new FindingAggregator();
   const shots = [];
+  const svgs = [];
   let totalStepsVisited = 0;
 
   try {
@@ -235,6 +279,27 @@ export async function auditAndShot(diagramObj, htmlPath, {
             aggregator.record('error', th, sc.id, stepNum, 'js-err|' + e, `runtime error: ${e}`);
           }
 
+          if (svgOutDir && ((si === 0 && stepIdx === 0) || svgSteps)) {
+            const rawSvg = await br.evalJs(
+              `window.__dgAudit.exportCleanSvg(${JSON.stringify({ bg: svgBg === 'transparent' ? 'transparent' : 'solid' })})`
+            );
+            if (typeof rawSvg === 'string' && rawSvg.trim()) {
+              const cleanSvg = optimizeExportedSvg(rawSvg);
+              if (si === 0 && stepIdx === 0) {
+                const topSvgName = th === primarySvgTheme ? 'diagram.svg' : `diagram.${th}.svg`;
+                const topSvgPath = path.join(svgOutDir, topSvgName);
+                fs.writeFileSync(topSvgPath, cleanSvg, 'utf8');
+                svgs.push(topSvgPath);
+              }
+              if (svgSteps) {
+                const stepSvgName = `${th}-${sc.id}-${String(stepNum).padStart(2, '0')}.svg`;
+                const stepSvgPath = path.join(svgOutDir, 'svg', stepSvgName);
+                fs.writeFileSync(stepSvgPath, cleanSvg, 'utf8');
+                svgs.push(stepSvgPath);
+              }
+            }
+          }
+
           if (takeShots && shotsDir) {
             const shotName = `${th}-${sc.id}-${String(stepNum).padStart(2, '0')}.png`;
             const shotPath = path.join(shotsDir, shotName);
@@ -279,6 +344,7 @@ export async function auditAndShot(diagramObj, htmlPath, {
       warnings,
       details,
       shots,
+      svgs,
       redraw: redrawWritten,
       stats: {
         themes: themeList,
