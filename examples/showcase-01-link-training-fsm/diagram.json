@@ -1,0 +1,128 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-01-link-training-fsm",
+  "title": "PCIe / UALink Link Training & Power FSM",
+  "source": "DiaMotion Showcase 01 · Smooth Cubic-Bezier State Machine (graphviz)",
+  "summary": "Detect → Polling → Config → L0 bring-up with L0s power and Recovery loops.",
+  "prompt": "Model a 6-state high-speed serial link training and power state machine: Detect (Reset Entry) transitions on Rx Detect to Polling (TS1 Sync), then on 8x TS1 OK to Config (Lane Deskew), and on TS2 Lock to L0_Active (Normal Flit TX/RX). Inside Active & Power Domain, L0_Active shuttles with L0s_Standby (Fast Low-Power) via Idle Enter and FTS Wake. On CRC / BER Err, L0_Active enters Recovery (Re-Lock & Eq), which either self-loops on Eq Retry, returns to L0_Active on Lock OK, or falls back to Detect on Link Timeout.",
+  "sourceItems": [
+    "Detect",
+    "Reset Entry",
+    "Polling",
+    "TS1 Sync",
+    "Config",
+    "Lane Deskew",
+    "L0_Active",
+    "Normal Flit TX/RX",
+    "L0s_Standby",
+    "Fast Low-Power",
+    "Active & Power Domain",
+    "Recovery",
+    "Re-Lock & Eq",
+    "Rx Detect",
+    "8x TS1 OK",
+    "TS2 Lock",
+    "Idle Enter",
+    "FTS Wake",
+    "CRC / BER Err",
+    "Eq Retry",
+    "Lock OK",
+    "Link Timeout"
+  ],
+  "layout": {
+    "engine": "graphviz",
+    "direction": "RIGHT",
+    "nodeGap": 54,
+    "rankGap": 78,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "init": { "slot": 1, "name": "Link Bring-Up" },
+    "run": { "slot": 3, "name": "L0 Active & L0s Power" },
+    "rec": { "slot": 6, "name": "Recovery & Equalization" }
+  },
+  "glossary": {
+    "Detect": "Receiver termination detection state entered after cold or warm reset",
+    "Polling": "Bit/symbol lock and TS1/TS2 ordered-set exchange across lanes",
+    "L0_Active": "Full-bandwidth normal operational state transferring protocol Flits",
+    "L0s_Standby": "Sub-microsecond low-power TX standby exited via Fast Training Sequences (FTS)",
+    "Recovery": "Bit re-lock, deskew, and equalization re-adaptation without dropping link"
+  },
+  "elements": [
+    { "id": "detect", "type": "node", "shape": "pill", "double": true, "kind": "init", "label": "Detect", "sub": "Reset Entry" },
+    { "id": "polling", "type": "node", "shape": "round", "kind": "init", "label": "Polling", "sub": "TS1 Sync" },
+    { "id": "config", "type": "node", "shape": "round", "kind": "init", "label": "Config", "sub": "Lane Deskew" },
+    { "id": "l0", "type": "node", "shape": "round", "kind": "run", "label": "L0_Active", "sub": "Normal Flit TX/RX" },
+    { "id": "l0s", "type": "node", "shape": "round", "kind": "run", "label": "L0s_Standby", "sub": "Fast Low-Power" },
+    { "id": "recovery", "type": "node", "shape": "hexagon", "kind": "rec", "label": "Recovery", "sub": "Re-Lock & Eq" },
+
+    {
+      "id": "g_power",
+      "type": "group",
+      "kind": "run",
+      "border": "dashed",
+      "fill": "tint",
+      "label": "Active & Power Domain",
+      "labelPos": "top-left",
+      "contains": ["l0", "l0s"]
+    },
+
+    { "id": "e_det_pol", "type": "link", "kind": "init", "from": "detect", "to": "polling", "label": "Rx Detect" },
+    { "id": "e_pol_cfg", "type": "link", "kind": "init", "from": "polling", "to": "config", "label": "8x TS1 OK" },
+    { "id": "e_cfg_l0", "type": "link", "kind": "run", "from": "config", "to": "l0", "label": "TS2 Lock" },
+
+    { "id": "e_l0_l0s", "type": "link", "kind": "run", "from": "l0", "to": "l0s", "constraint": false, "label": "Idle Enter" },
+    { "id": "e_l0s_l0", "type": "link", "kind": "run", "from": "l0s", "to": "l0", "constraint": false, "label": "FTS Wake" },
+
+    { "id": "e_l0_rec", "type": "link", "kind": "rec", "from": "l0", "to": "recovery", "constraint": false, "label": "CRC / BER Err" },
+    { "id": "e_rec_loop", "type": "link", "kind": "rec", "from": "recovery", "to": "recovery", "dashed": true, "label": "Eq Retry" },
+    { "id": "e_rec_l0", "type": "link", "kind": "run", "from": "recovery", "to": "l0", "constraint": false, "label": "Lock OK" },
+    { "id": "e_rec_det", "type": "link", "kind": "rec", "from": "recovery", "to": "detect", "dashed": true, "constraint": false, "label": "Link Timeout" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: 6-State Link Training FSM",
+          "say": "Forward splines drive **Detect → L0_Active**, paired with `L0s` power and **Recovery** loops."
+        },
+        {
+          "title": "1. Link Bring-Up to L0_Active",
+          "say": "Link locks symbols in **Polling**, deskews lanes in `Config`, and enters **L0_Active**.",
+          "focus": ["detect", "polling", "config", "l0", "e_pol_cfg", "e_cfg_l0"],
+          "trace": ["e_det_pol", "e_pol_cfg", "e_cfg_l0"],
+          "tokens": [
+            { "via": ["e_det_pol", "e_pol_cfg", "e_cfg_l0"], "text": "TS1/TS2", "tone": "accent", "once": true }
+          ],
+          "badges": [
+            { "at": "detect", "text": "1" },
+            { "at": "polling", "text": "2" },
+            { "at": "l0", "text": "3" }
+          ]
+        },
+        {
+          "title": "2. L0 ⇄ L0s Fast Power Shuttle",
+          "say": "Idle links enter **L0s_Standby**; burst traffic wakes **L0_Active** via `FTS Wake`.",
+          "focus": ["g_power", "l0", "l0s", "e_l0_l0s", "e_l0s_l0", "config"],
+          "trace": ["e_cfg_l0", "e_l0_l0s", "e_l0s_l0"],
+          "notes": [
+            { "at": "l0s", "text": "Sub-us Wake", "tone": "ok" }
+          ]
+        },
+        {
+          "title": "3. Error Recovery & Timeout Fallback",
+          "say": "BER spikes trigger **Recovery** (`Eq Retry`) to restore **L0_Active** or reset on timeout.",
+          "focus": ["l0", "recovery", "detect", "e_l0_rec", "e_rec_l0", "e_rec_det"],
+          "trace": ["e_l0_rec", "e_rec_loop", "e_rec_l0"],
+          "notes": [
+            { "at": "recovery", "text": "Auto Re-Eq", "tone": "warn" }
+          ]
+        }
+      ]
+    }
+  ]
+}

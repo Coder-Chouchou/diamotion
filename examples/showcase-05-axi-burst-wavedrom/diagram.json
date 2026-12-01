@@ -1,0 +1,171 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-05-axi-burst-wavedrom",
+  "title": "AXI4 Burst Read Timing, Backpressure & CRC Retry",
+  "source": "DiaMotion Showcase 05 · WaveDrom Digital Timing + Cross-Track Causal S-Curves",
+  "summary": "7 cycle-aligned digital tracks with @cycle S-curves for stall and retry.",
+  "prompt": "Render a 7-track t=0 cycle-aligned AXI4 burst read timing diagram over 8 clock cycles of ACLK: ACLK, ARVALID, ARREADY, ARADDR[31:0] carrying 0x8000 (Len=3), RVALID, RREADY, and RDATA[63:0] carrying Beat0 (OK), Beat1 (Hold), CRC_ERR, and Retry (LAST). Connect causal cross-track S-curves for Addr Ack, RREADY=0 Stall, and Fast Retry.",
+  "sourceItems": [
+    "ACLK",
+    "ARVALID",
+    "ARREADY",
+    "ARADDR[31:0]",
+    "0x8000 (Len=3)",
+    "RVALID",
+    "RREADY",
+    "RDATA[63:0]",
+    "Beat0 (OK)",
+    "Beat1 (Hold)",
+    "CRC_ERR",
+    "Retry (LAST)"
+  ],
+  "layout": {
+    "engine": "grid",
+    "rowGap": 20,
+    "pad": 28
+  },
+  "kinds": {
+    "clk": { "slot": 4, "name": "Reference Clock (ACLK)" },
+    "ar": { "slot": 1, "name": "Read Address (AR)" },
+    "rd": { "slot": 3, "name": "Read Data Burst (R)" },
+    "err": { "slot": 6, "name": "Stall & CRC Retry" }
+  },
+  "glossary": {
+    "ACLK": "Rising-edge synchronous bus clock with 8 aligned cycle guide ticks",
+    "ARADDR[31:0]": "Burst start address 0x8000 requesting 3 data beats",
+    "RREADY": "Master ready signal; deasserted in C5 to hold Beat1 stable for two cycles",
+    "RDATA[63:0]": "64-bit read payload bus showing valid beats, backpressure hold, CRC error, and fast retry"
+  },
+  "elements": [
+    {
+      "id": "w_aclk",
+      "type": "wave",
+      "kind": "clk",
+      "label": "ACLK",
+      "row": 0,
+      "wave": "P.......",
+      "ticks": true,
+      "tickStart": 1
+    },
+    {
+      "id": "w_arvalid",
+      "type": "wave",
+      "kind": "ar",
+      "label": "ARVALID",
+      "row": 1,
+      "wave": "1.0....."
+    },
+    {
+      "id": "w_arready",
+      "type": "wave",
+      "kind": "ar",
+      "label": "ARREADY",
+      "row": 2,
+      "wave": "010....."
+    },
+    {
+      "id": "w_araddr",
+      "type": "wave",
+      "kind": "ar",
+      "label": "ARADDR[31:0]",
+      "row": 3,
+      "wave": "=.x.....",
+      "data": ["0x8000 (Len=3)"]
+    },
+    {
+      "id": "w_rvalid",
+      "type": "wave",
+      "kind": "rd",
+      "label": "RVALID",
+      "row": 4,
+      "wave": "0.1....0"
+    },
+    {
+      "id": "w_rready",
+      "type": "wave",
+      "kind": "err",
+      "label": "RREADY",
+      "row": 5,
+      "wave": "1..01..."
+    },
+    {
+      "id": "w_rdata",
+      "type": "wave",
+      "kind": "rd",
+      "label": "RDATA[63:0]",
+      "row": 6,
+      "wave": "x.=4.53x",
+      "data": [
+        "Beat0 (OK)",
+        "Beat1 (Hold)",
+        "CRC_ERR",
+        "Retry (LAST)"
+      ]
+    },
+    {
+      "id": "e_ack",
+      "type": "link",
+      "kind": "ar",
+      "from": "w_arready@1.55",
+      "to": "w_rvalid@2.15",
+      "label": "Addr Ack"
+    },
+    {
+      "id": "e_stall",
+      "type": "link",
+      "kind": "err",
+      "from": "w_rready@3.45",
+      "to": "w_rdata@4.35",
+      "label": "RREADY=0 Stall"
+    },
+    {
+      "id": "e_retry",
+      "type": "link",
+      "kind": "err",
+      "dashed": true,
+      "from": "w_rdata@5.55",
+      "to": "w_rdata@6.45",
+      "label": "Fast Retry"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: 8-Cycle Burst Timing",
+          "say": "All 7 tracks align to **ACLK** rising edges while S-curves trace cross-signal causality."
+        },
+        {
+          "title": "1. C1–C2: Read Address Handshake",
+          "say": "**ARVALID** holds `0x8000 (Len=3)` until **ARREADY** asserts at C2, triggering read return.",
+          "focus": ["w_aclk", "w_arvalid", "w_arready", "w_araddr", "e_ack"],
+          "trace": ["e_ack"],
+          "regions": [
+            { "of": ["w_aclk", "w_araddr"], "t0": 0.0, "t1": 0.25, "tone": "accent", "pad": 6 }
+          ]
+        },
+        {
+          "title": "2. C4–C5: RREADY=0 Stall Window",
+          "say": "Master drops **RREADY=0** at C4, freezing **Beat1 (Hold)** cleanly until C5.",
+          "focus": ["w_aclk", "w_rvalid", "w_rready", "w_rdata", "e_stall"],
+          "trace": ["e_stall"],
+          "regions": [
+            { "of": ["w_aclk", "w_rdata"], "t0": 0.375, "t1": 0.625, "tone": "kind", "pad": 6 }
+          ]
+        },
+        {
+          "title": "3. C6–C7: CRC Error & Fast Retry",
+          "say": "C6 flags **CRC_ERR**; link-layer replay immediately delivers **Retry (LAST)** on C7.",
+          "focus": ["w_aclk", "w_rvalid", "w_rready", "w_rdata", "e_retry"],
+          "trace": ["e_retry"],
+          "regions": [
+            { "of": ["w_aclk", "w_rdata"], "t0": 0.625, "t1": 0.875, "tone": "danger", "pad": 6, "dashed": true }
+          ]
+        }
+      ]
+    }
+  ]
+}

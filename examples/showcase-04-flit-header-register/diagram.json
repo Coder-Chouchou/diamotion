@@ -1,0 +1,112 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-04-flit-header-register",
+  "title": "128-bit UALink / CXL Flit Header Register Table",
+  "source": "DiaMotion Showcase 04 · Zero-Gap Packet Bit-Field Layout (grid, colGap: 0)",
+  "summary": "Four 32-bit DWords aligned on 4 byte lanes with CRC-16 and address braces.",
+  "prompt": "Specify a 128-bit (4-DWord) packet header bit-field layout aligned across 4 byte columns ([31:24], [23:16], [15:8], [7:0]) with row offsets 0x00 DW0..0x0C DW3: DW0 holds OpCode (8b), Length (8b), VC_QoS (8b), and Attr (8b); DW1 holds ReqID [15:0] (16b, colSpan 2), Tag (8b), and ByteEn (8b); DW2 holds AddrHi [63:32] (32b, colSpan 4); DW3 holds AddrLo [31:16] (16b, colSpan 2), PASID (8b), and HdrCRC-16 (8b). Annotate CRC-Protected Scope on the right and 64B-Aligned Address below.",
+  "sourceItems": [
+    "[31:24]",
+    "[23:16]",
+    "[15:8]",
+    "[7:0]",
+    "0x00 DW0",
+    "0x04 DW1",
+    "0x08 DW2",
+    "0x0C DW3",
+    "OpCode (8b)",
+    "Length (8b)",
+    "VC_QoS (8b)",
+    "Attr (8b)",
+    "ReqID [15:0] (16b)",
+    "Tag (8b)",
+    "ByteEn (8b)",
+    "AddrHi [63:32] (32b)",
+    "AddrLo [31:16] (16b)",
+    "PASID (8b)",
+    "HdrCRC-16 (8b)",
+    "CRC-Protected Scope",
+    "64B-Aligned Address"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 0,
+    "rowGap": 6,
+    "uniformCols": true,
+    "pad": 28
+  },
+  "kinds": {
+    "ctrl": { "slot": 1, "name": "Command & QoS (DW0)" },
+    "req": { "slot": 3, "name": "Requester & Tag (DW1)" },
+    "addr": { "slot": 5, "name": "64-Bit Address (DW2–3)" },
+    "sec": { "slot": 2, "name": "PASID & CRC-16" }
+  },
+  "glossary": {
+    "OpCode (8b)": "Transaction type encoding (ReadShared, WriteFull, AtomicFetch)",
+    "ReqID [15:0] (16b)": "16-bit Fabric Accelerator / Endpoint Requester ID",
+    "AddrHi [63:32] (32b)": "Upper 32-bit physical fabric address across all 4 byte lanes",
+    "HdrCRC-16 (8b)": "Header integrity check protecting DW0 through DW3"
+  },
+  "elements": [
+    { "id": "b3", "type": "label", "label": "[31:24]", "row": 0, "col": 1 },
+    { "id": "b2", "type": "label", "label": "[23:16]", "row": 0, "col": 2 },
+    { "id": "b1", "type": "label", "label": "[15:8]", "row": 0, "col": 3 },
+    { "id": "b0", "type": "label", "label": "[7:0]", "row": 0, "col": 4 },
+
+    { "id": "r_dw0", "type": "label", "label": "0x00 DW0", "row": 1, "col": 0 },
+    { "id": "f_op", "type": "node", "shape": "box", "sharp": true, "kind": "ctrl", "label": "OpCode (8b)", "sub": "Rd / Wr / Atomic", "row": 1, "col": 1 },
+    { "id": "f_len", "type": "node", "shape": "box", "sharp": true, "kind": "ctrl", "label": "Length (8b)", "sub": "1–64 Beats", "row": 1, "col": 2 },
+    { "id": "f_vc", "type": "node", "shape": "box", "sharp": true, "kind": "ctrl", "label": "VC_QoS (8b)", "sub": "Virtual Chan", "row": 1, "col": 3 },
+    { "id": "f_attr", "type": "node", "shape": "box", "sharp": true, "kind": "ctrl", "label": "Attr (8b)", "sub": "Relaxed / Snoop", "row": 1, "col": 4 },
+
+    { "id": "r_dw1", "type": "label", "label": "0x04 DW1", "row": 2, "col": 0 },
+    { "id": "f_reqid", "type": "node", "shape": "box", "sharp": true, "kind": "req", "label": "ReqID [15:0] (16b)", "sub": "Source Die · Endpoint ID", "row": 2, "col": 1, "colSpan": 2 },
+    { "id": "f_tag", "type": "node", "shape": "box", "sharp": true, "kind": "req", "label": "Tag (8b)", "sub": "256 In-Flight", "row": 2, "col": 3 },
+    { "id": "f_be", "type": "node", "shape": "box", "sharp": true, "kind": "req", "label": "ByteEn (8b)", "sub": "First / Last BE", "row": 2, "col": 4 },
+
+    { "id": "r_dw2", "type": "label", "label": "0x08 DW2", "row": 3, "col": 0 },
+    { "id": "f_addr_hi", "type": "node", "shape": "box", "sharp": true, "kind": "addr", "label": "AddrHi [63:32] (32b)", "sub": "Upper Fabric Physical Address", "row": 3, "col": 1, "colSpan": 4 },
+
+    { "id": "r_dw3", "type": "label", "label": "0x0C DW3", "row": 4, "col": 0 },
+    { "id": "f_addr_lo", "type": "node", "shape": "box", "sharp": true, "kind": "addr", "label": "AddrLo [31:16] (16b)", "sub": "64B Cache-Line Offset", "row": 4, "col": 1, "colSpan": 2 },
+    { "id": "f_pasid", "type": "node", "shape": "box", "sharp": true, "kind": "sec", "label": "PASID (8b)", "sub": "Tenant Context", "row": 4, "col": 3 },
+    { "id": "f_crc", "type": "node", "shape": "box", "sharp": true, "kind": "sec", "label": "HdrCRC-16 (8b)", "sub": "Poly 0x8BB7", "row": 4, "col": 4 },
+
+    { "id": "b_crc", "type": "node", "shape": "brace", "orient": "right", "kind": "sec", "label": "CRC-Protected Scope", "row": 1, "col": 5, "rowSpan": 4 },
+    { "id": "b_addr", "type": "node", "shape": "brace", "orient": "down", "kind": "addr", "label": "64B-Aligned Address", "row": 5, "col": 1, "colSpan": 4 }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: 128-bit 4-DWord Header",
+          "say": "Zero-gap `colGap: 0` cells pack 16 bytes across four DWords with structural span braces."
+        },
+        {
+          "title": "1. DW0–DW1: Command & Requester Tag",
+          "say": "**OpCode** + `VC_QoS` steer routing while **ReqID** and `Tag` track 256 outstanding reads.",
+          "focus": ["f_op", "f_len", "f_vc", "f_reqid", "f_tag"],
+          "badges": [
+            { "at": "f_op", "text": "1" },
+            { "at": "f_reqid", "text": "2" }
+          ]
+        },
+        {
+          "title": "2. Full Header CRC & Address Span",
+          "say": "**AddrHi / AddrLo** form the 64B address while **HdrCRC-16** guards all four DWords.",
+          "focus": ["f_op", "f_reqid", "f_addr_hi", "f_crc", "b_crc", "b_addr"],
+          "badges": [
+            { "at": "f_addr_hi", "text": "1" },
+            { "at": "f_crc", "text": "2" }
+          ],
+          "notes": [
+            { "at": "f_crc", "text": "Single-Cycle Check", "tone": "ok" }
+          ]
+        }
+      ]
+    }
+  ]
+}

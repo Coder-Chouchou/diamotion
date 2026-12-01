@@ -1,0 +1,132 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-07-dual-pod-fabric",
+  "title": "Dual-Plane Rail Switch & Virtual Pod Slicing",
+  "source": "DiaMotion Showcase 07 · Orthogonal Cross-Cutting Domains on a Symmetric Grid",
+  "summary": "4 dual-port GPUs sliced across two rail planes and two tenant Pods.",
+  "prompt": "4 dual-ported AI accelerators (GPU 0..GPU 3, each with Rail A and Rail B) connect into an 8-Port Rail Switch Chassis (ports P0..P7): horizontally partitioned into Plane A Switch (handling Rail A ports P0/P2/P4/P6) and Plane B Switch (handling Rail B ports P1/P3/P5/P7), while vertically sliced into two isolated tenant domains Virtual Pod Alpha (GPU 0, GPU 1, P0..P3) and Virtual Pod Beta (GPU 2, GPU 3, P4..P7).",
+  "sourceItems": [
+    "GPU 0",
+    "GPU 1",
+    "GPU 2",
+    "GPU 3",
+    "Rail A",
+    "Rail B",
+    "8-Port Rail Switch Chassis",
+    "Plane A Switch",
+    "Plane B Switch",
+    "Virtual Pod Alpha",
+    "Virtual Pod Beta",
+    "P0",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "P7"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 56,
+    "rowGap": 66,
+    "uniformCols": true,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "poda": { "slot": 1, "name": "Virtual Pod Alpha" },
+    "podb": { "slot": 2, "name": "Virtual Pod Beta" },
+    "swa": { "slot": 3, "name": "Plane A Switch (Rail A)" },
+    "swb": { "slot": 5, "name": "Plane B Switch (Rail B)" },
+    "chas": { "slot": "neutral", "name": "Switch Chassis", "legend": false }
+  },
+  "glossary": {
+    "Plane A Switch": "Primary forwarding plane carrying all Rail A uplinks (P0, P2, P4, P6)",
+    "Plane B Switch": "Redundant forwarding plane carrying all Rail B uplinks (P1, P3, P5, P7)",
+    "Virtual Pod Alpha": "Tenant Alpha isolation slice enclosing GPU 0, GPU 1, and ports P0..P3",
+    "Virtual Pod Beta": "Tenant Beta isolation slice enclosing GPU 2, GPU 3, and ports P4..P7"
+  },
+  "elements": [
+    { "id": "gpu0", "type": "node", "shape": "chip", "kind": "poda", "label": "GPU 0", "sub": "Rail A · Rail B", "row": 0, "col": 0 },
+    { "id": "gpu1", "type": "node", "shape": "chip", "kind": "poda", "label": "GPU 1", "sub": "Rail A · Rail B", "row": 0, "col": 1 },
+    { "id": "gpu2", "type": "node", "shape": "chip", "kind": "podb", "label": "GPU 2", "sub": "Rail A · Rail B", "row": 0, "col": 2 },
+    { "id": "gpu3", "type": "node", "shape": "chip", "kind": "podb", "label": "GPU 3", "sub": "Rail A · Rail B", "row": 0, "col": 3 },
+
+    { "id": "p0", "type": "node", "shape": "round", "kind": "swa", "label": "P0", "sub": "Rail A", "row": 1, "col": 0 },
+    { "id": "p2", "type": "node", "shape": "round", "kind": "swa", "label": "P2", "sub": "Rail A", "row": 1, "col": 1 },
+    { "id": "p4", "type": "node", "shape": "round", "kind": "swa", "label": "P4", "sub": "Rail A", "row": 1, "col": 2 },
+    { "id": "p6", "type": "node", "shape": "round", "kind": "swa", "label": "P6", "sub": "Rail A", "row": 1, "col": 3 },
+
+    { "id": "p1", "type": "node", "shape": "round", "kind": "swb", "label": "P1", "sub": "Rail B", "row": 2, "col": 0 },
+    { "id": "p3", "type": "node", "shape": "round", "kind": "swb", "label": "P3", "sub": "Rail B", "row": 2, "col": 1 },
+    { "id": "p5", "type": "node", "shape": "round", "kind": "swb", "label": "P5", "sub": "Rail B", "row": 2, "col": 2 },
+    { "id": "p7", "type": "node", "shape": "round", "kind": "swb", "label": "P7", "sub": "Rail B", "row": 2, "col": 3 },
+
+    { "id": "gSwA", "type": "group", "kind": "swa", "border": "solid", "fill": "tint", "label": "Plane A Switch", "labelPos": "top-left", "contains": ["p0", "p2", "p4", "p6"] },
+    { "id": "gSwB", "type": "group", "kind": "swb", "border": "solid", "fill": "tint", "label": "Plane B Switch", "labelPos": "bottom-left", "contains": ["p1", "p3", "p5", "p7"] },
+    { "id": "gChas", "type": "group", "kind": "chas", "border": "solid", "label": "8-Port Rail Switch Chassis", "labelPos": "bottom-outside", "contains": ["gSwA", "gSwB"] },
+
+    { "id": "gPodA", "type": "group", "kind": "poda", "overlay": true, "border": "dashed", "label": "Virtual Pod Alpha", "labelPos": "top-outside", "contains": ["gpu0", "gpu1", "p0", "p1", "p2", "p3"] },
+    { "id": "gPodB", "type": "group", "kind": "podb", "overlay": true, "border": "dashed", "label": "Virtual Pod Beta", "labelPos": "top-outside", "contains": ["gpu2", "gpu3", "p4", "p5", "p6", "p7"] },
+
+    { "id": "l0a", "type": "link", "kind": "swa", "from": "gpu0.bottom:0.35", "to": "p0.top:0.5", "arrow": "both", "label": "Rail A", "labelBg": true },
+    { "id": "l1a", "type": "link", "kind": "swa", "from": "gpu1.bottom:0.35", "to": "p2.top:0.5", "arrow": "both" },
+    { "id": "l2a", "type": "link", "kind": "swa", "from": "gpu2.bottom:0.35", "to": "p4.top:0.5", "arrow": "both" },
+    { "id": "l3a", "type": "link", "kind": "swa", "from": "gpu3.bottom:0.35", "to": "p6.top:0.5", "arrow": "both" },
+
+    { "id": "l0b", "type": "link", "kind": "swb", "from": "gpu0.bottom:0.72", "to": "p1.top:0.5", "arrow": "both", "dashed": true, "label": "Rail B", "labelBg": true },
+    { "id": "l1b", "type": "link", "kind": "swb", "from": "gpu1.bottom:0.72", "to": "p3.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "l2b", "type": "link", "kind": "swb", "from": "gpu2.bottom:0.72", "to": "p5.top:0.5", "arrow": "both", "dashed": true },
+    { "id": "l3b", "type": "link", "kind": "swb", "from": "gpu3.bottom:0.72", "to": "p7.top:0.5", "arrow": "both", "dashed": true },
+
+    { "id": "xf_a1", "type": "link", "kind": "swa", "from": "p0.right:0.5", "to": "p2.left:0.5", "arrow": "both" },
+    { "id": "xf_a2", "type": "link", "kind": "swa", "from": "p4.right:0.5", "to": "p6.left:0.5", "arrow": "both" },
+    { "id": "xf_b1", "type": "link", "kind": "swb", "from": "p1.right:0.5", "to": "p3.left:0.5", "arrow": "both", "dashed": true },
+    { "id": "xf_b2", "type": "link", "kind": "swb", "from": "p5.right:0.5", "to": "p7.left:0.5", "arrow": "both", "dashed": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: Dual-Plane × Pod Matrix",
+          "say": "Four GPUs dual-home into **Plane A / B** horizontally while `Pod Alpha / Beta` slice tenants."
+        },
+        {
+          "title": "1. Rail A & Rail B Redundancy",
+          "say": "**Plane A Switch** carries primary traffic while **Plane B Switch** provides instant failover.",
+          "focus": ["gSwA", "gSwB", "l0a", "l1a", "l2a", "l3a"],
+          "flow": ["l0a", "l1a", "l2a", "l3a"]
+        },
+        {
+          "title": "2. Pod Alpha Tenant Isolation",
+          "say": "**Virtual Pod Alpha** confines `GPU 0 ↔ GPU 1` ring traffic strictly inside `P0..P3`.",
+          "focus": ["gPodA", "l0a", "xf_a1", "l1a"],
+          "trace": ["l0a", "xf_a1", "l1a"],
+          "tokens": [
+            { "via": ["l0a", "xf_a1", "l1a"], "from": "gpu0", "text": "AllReduce", "tone": "ok", "once": true }
+          ],
+          "badges": [
+            { "at": "gpu0", "text": "1" },
+            { "at": "gpu1", "text": "2" }
+          ],
+          "notes": [
+            { "at": "gpu1", "text": "Tenant Isolated", "tone": "ok" }
+          ]
+        },
+        {
+          "title": "3. Pod Beta Rail-B Failover",
+          "say": "**Virtual Pod Beta** shifts `GPU 2 ↔ GPU 3` traffic onto **Plane B** (`P5 ↔ P7`) on link fault.",
+          "focus": ["gPodB", "l2b", "xf_b2", "l3b"],
+          "trace": ["l2b", "xf_b2", "l3b"],
+          "tokens": [
+            { "via": ["l2b", "xf_b2", "l3b"], "from": "gpu2", "text": "Failover", "tone": "accent", "once": true }
+          ]
+        }
+      ]
+    }
+  ]
+}

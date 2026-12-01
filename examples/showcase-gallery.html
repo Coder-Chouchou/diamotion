@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DiaMotion · Flagship Showcase Gallery (8 Hardware &amp; Protocol Archetypes)</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f17;--card:#121826;--border:#233047;--fg:#e5edf8;--muted:#94a3b8;--accent:#38bdf8;--emerald:#34d399}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 28px 64px;font:14px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--fg)}
+.top{max-width:1760px;margin:0 auto 28px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--border);padding-bottom:18px}
+.top h1{margin:0;font-size:24px;letter-spacing:.3px}
+.top p{margin:6px 0 0;color:var(--muted);max-width:1180px}
+.nav-links{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn-sec{color:var(--fg);background:#1a2436;border:1px solid #2d3e5a;text-decoration:none;font-weight:600;padding:7px 14px;border-radius:8px;font-size:13px}
+.btn-sec:hover{border-color:var(--accent)}
+.list{max-width:1760px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.card-hdr{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.card-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.card-title h2{margin:0;font-size:18px}
+.badge-num{background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.4);color:var(--accent);font-weight:700;padding:2px 9px;border-radius:6px;font-family:ui-monospace,monospace}
+.badge-eng,.badge-dim{background:#1a2436;border:1px solid #2d3e5a;color:#cbd5e1;padding:2px 9px;border-radius:6px;font-size:12px;font-family:ui-monospace,monospace}
+.badge-pass{background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.4);color:var(--emerald);padding:2px 9px;border-radius:6px;font-size:12px;font-weight:600}
+.btn-link{color:#0b0f17;background:var(--accent);text-decoration:none;font-weight:600;padding:6px 14px;border-radius:8px;font-size:13px}
+.btn-link:hover{opacity:.92}
+.desc{margin:10px 0 16px;color:#cbd5e1;font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1100px){.pair{grid-template-columns:1fr}}
+.pane{margin:0;border-radius:10px;padding:12px;border:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
+.pane-light{background:#f8fafc;color:#0f172a}
+.pane-dark{background:#090d16;color:#e2e8f0}
+.pane figcaption{font-size:12px;font-weight:600;opacity:.82}
+.pane img{width:100%;height:auto;display:block;border-radius:6px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>DiaMotion &middot; Flagship Showcase Gallery (01&ndash;08)</h1>
+    <p>Eight textbook-proportioned, zero-hand-coordinate diagrams spanning every DiaMotion layout engine and hardware protocol archetype &mdash; verified with <code>0 errors / 0 warnings</code> across both Paper and Midnight themes.</p>
+  </div>
+  <div class="nav-links">
+    <a class="btn-sec" href="./stress-gallery.html">Stress Suite (01&ndash;10) &rarr;</a>
+    <a class="btn-sec" href="./extreme-gallery.html">Extreme Suite (01&ndash;06) &rarr;</a>
+  </div>
+</header>
+<main class="list">
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #01</span>
+        <h2>PCIe / UALink Link Training &amp; Power FSM</h2>
+        <span class="badge-eng">engine: graphviz</span>
+        <span class="badge-dim">1092 &times; 566 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-01-link-training-fsm/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Smooth cubic-Bezier state machine with double-ring entry pill, clustered <code>Active &amp; Power Domain</code>, bidirectional <code>L0 &#8644; L0s</code> shuttle, and <code>Recovery</code> equalization self-loop.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-01-link-training-fsm/diagram.svg</code>)</figcaption>
+        <img src="./showcase-01-link-training-fsm/diagram.svg" alt="Showcase 01 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-01-link-training-fsm/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-01-link-training-fsm/diagram.midnight.svg" alt="Showcase 01 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #02</span>
+        <h2>SmartNIC Crypto &amp; Cut-Through Packet Pipeline</h2>
+        <span class="badge-eng">engine: elk</span>
+        <span class="badge-dim">1870 &times; 542 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-02-crypto-cutthrough-rtl/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Six distinct hardware shapes (<code>hexagon</code>, <code>diamond</code>, <code>round</code>, <code>cylinder</code>, <code>pill</code>, <code>mux</code>, <code>chip</code>) with a stepped 90&deg; rectilinear <code>Sub-300ns Cut-Through Path</code> arching cleanly over <code>Zero-Trust Crypto Zone</code>.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-02-crypto-cutthrough-rtl/diagram.svg</code>)</figcaption>
+        <img src="./showcase-02-crypto-cutthrough-rtl/diagram.svg" alt="Showcase 02 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-02-crypto-cutthrough-rtl/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-02-crypto-cutthrough-rtl/diagram.midnight.svg" alt="Showcase 02 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #03</span>
+        <h2>3&times;3 2D Mesh NoC &middot; L-Quarantine &amp; Adaptive Detour</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">760 &times; 478 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-03-mesh-noc-routing/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Symmetric 3&times;3 tile matrix with 24 opposite-direction full-duplex channels and a 90&deg; L-shaped <code>Thermal Quarantine Zone</code> isolating <code>R02/R11/R12</code> without touching <code>R01</code>.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-03-mesh-noc-routing/diagram.svg</code>)</figcaption>
+        <img src="./showcase-03-mesh-noc-routing/diagram.svg" alt="Showcase 03 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-03-mesh-noc-routing/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-03-mesh-noc-routing/diagram.midnight.svg" alt="Showcase 03 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #04</span>
+        <h2>128-bit UALink / CXL Flit Header Register Table</h2>
+        <span class="badge-eng">engine: grid (colGap: 0)</span>
+        <span class="badge-dim">1126 &times; 408 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-04-flit-header-register/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Zero-gap sharp-corner bit-field table across four 32-bit DWords with multi-byte <code>colSpan</code> cells and dual curly braces (<code>CRC-Protected Scope</code> &amp; <code>64B-Aligned Address</code>).</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-04-flit-header-register/diagram.svg</code>)</figcaption>
+        <img src="./showcase-04-flit-header-register/diagram.svg" alt="Showcase 04 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-04-flit-header-register/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-04-flit-header-register/diagram.midnight.svg" alt="Showcase 04 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #05</span>
+        <h2>AXI4 Burst Read Timing, Backpressure &amp; CRC Retry</h2>
+        <span class="badge-eng">engine: grid + wave</span>
+        <span class="badge-dim">1243 &times; 495 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-05-axi-burst-wavedrom/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Seven <code>t = 0</code> cycle-aligned WaveDrom tracks over 8 rising edges of <code>ACLK</code>, paired with smooth <code>@cycle</code> causal S-curves and translucent backpressure / retry windows.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-05-axi-burst-wavedrom/diagram.svg</code>)</figcaption>
+        <img src="./showcase-05-axi-burst-wavedrom/diagram.svg" alt="Showcase 05 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-05-axi-burst-wavedrom/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-05-axi-burst-wavedrom/diagram.midnight.svg" alt="Showcase 05 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #06</span>
+        <h2>AMBA CHI Direct Cache Transfer (DCT) Sequence</h2>
+        <span class="badge-eng">engine: sequence</span>
+        <span class="badge-dim">932 &times; 582 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-06-chi-coherency-seq/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Four heterogeneous actors (<code>round</code>, <code>hexagon</code>, <code>cylinder</code>) executing a snoop-hit Direct Cache Transfer with directory self-loop and cross-lifeline 64B data delivery.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-06-chi-coherency-seq/diagram.svg</code>)</figcaption>
+        <img src="./showcase-06-chi-coherency-seq/diagram.svg" alt="Showcase 06 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-06-chi-coherency-seq/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-06-chi-coherency-seq/diagram.midnight.svg" alt="Showcase 06 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #07</span>
+        <h2>Dual-Plane Rail Switch &amp; Virtual Pod Slicing</h2>
+        <span class="badge-eng">engine: grid</span>
+        <span class="badge-dim">1200 &times; 567 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-07-dual-pod-fabric/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Orthogonal cross-cutting topology: horizontal <code>Plane A / Plane B</code> redundant rail switches intersected by vertical <code>Virtual Pod Alpha / Beta</code> tenant isolation domains.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-07-dual-pod-fabric/diagram.svg</code>)</figcaption>
+        <img src="./showcase-07-dual-pod-fabric/diagram.svg" alt="Showcase 07 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-07-dual-pod-fabric/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-07-dual-pod-fabric/diagram.midnight.svg" alt="Showcase 07 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+
+  <section class="card">
+    <header class="card-hdr">
+      <div class="card-title">
+        <span class="badge-num">SHOWCASE #08</span>
+        <h2>Async Dual-Clock CDC FIFO &amp; Full-Flag Timing</h2>
+        <span class="badge-eng">engine: elk + wave</span>
+        <span class="badge-dim">1471 &times; 799 px</span>
+        <span class="badge-pass">PASS &middot; 0 err / 0 warn</span>
+      </div>
+      <a class="btn-link" href="./showcase-08-cdc-fifo-hybrid/index.html" target="_blank">Interactive Player &rarr;</a>
+    </header>
+    <p class="desc">Coupled hybrid canvas pairing an upper dual-clock Gray-code FIFO block diagram (with 2-FF <code>CDC Guard Band</code>) and lower 8-cycle <code>wfull</code> stall waveforms.</p>
+    <div class="pair">
+      <figure class="pane pane-light">
+        <figcaption>Paper Vector Export (<code>showcase-08-cdc-fifo-hybrid/diagram.svg</code>)</figcaption>
+        <img src="./showcase-08-cdc-fifo-hybrid/diagram.svg" alt="Showcase 08 Paper" loading="lazy">
+      </figure>
+      <figure class="pane pane-dark">
+        <figcaption>Midnight Vector Export (<code>showcase-08-cdc-fifo-hybrid/diagram.midnight.svg</code>)</figcaption>
+        <img src="./showcase-08-cdc-fifo-hybrid/diagram.midnight.svg" alt="Showcase 08 Midnight" loading="lazy">
+      </figure>
+    </div>
+  </section>
+</main>
+</body>
+</html>

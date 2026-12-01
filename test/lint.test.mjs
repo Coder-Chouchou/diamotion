@@ -747,13 +747,13 @@ test('architecture: modular rule registry, custom rules, formatLintReport, pure 
  * 10. All 5 real examples pass lintFile with 0 errors and 0 warnings
  * ========================================================================== */
 
-test('examples: all 25 real examples/* diagrams pass lintFile with 0 errors and 0 warnings', () => {
+test('examples: all 33 real examples/* diagrams pass lintFile with 0 errors and 0 warnings', () => {
   const examplesRoot = path.join(ROOT, 'examples');
   const dirs = fs.readdirSync(examplesRoot, { withFileTypes: true })
     .filter(d => d.isDirectory())
     .map(d => d.name)
     .sort();
-  assert.ok(dirs.length >= 25, `expected >= 25 example directories, found ${dirs.length}`);
+  assert.ok(dirs.length >= 33, `expected >= 33 example directories, found ${dirs.length}`);
 
   for (const name of dirs) {
     const dir = path.join(examplesRoot, name);

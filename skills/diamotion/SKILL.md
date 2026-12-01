@@ -14,7 +14,9 @@ description: >-
 
 > **Tool Home**: The root of your local `diamotion` clone (denoted `<diamotion>` below; run CLI commands from `<diamotion>` or set `$DIAMOTION_HOME`). Read `<diamotion>/README.md` (or `README.zh-CN.md`) for setup (`npm install`, Node ≥ 24, Edge/Chrome, optional Python + Pillow/PyMuPDF) and the `--dg-*` theme contract.
 > **Schema**: `<diamotion>/schema/diagram.schema.json`.
-> **Reference examples** (all passing `tools/check.mjs` with `0 errors / 0 warnings`):
+> **Reference examples** (all 33 passing `tools/check.mjs` with `0 errors / 0 warnings`):
+> - **Flagship Showcase Suite (neat textbook proportions — copy this style first! Gallery at `examples/showcase-gallery.html`)**:
+>   - `examples/showcase-01-link-training-fsm/` (`graphviz`) · `examples/showcase-02-crypto-cutthrough-rtl/` (`elk` + 90° contour) · `examples/showcase-03-mesh-noc-routing/` (`grid` 3×3 Mesh + L-contour) · `examples/showcase-04-flit-header-register/` (`grid colGap:0` 128b bit-fields) · `examples/showcase-05-axi-burst-wavedrom/` (`grid + wave` + `@cycle` S-curves) · `examples/showcase-06-chi-coherency-seq/` (`sequence` 4-actor DCT) · `examples/showcase-07-dual-pod-fabric/` (`grid` Dual-Plane × Pod) · `examples/showcase-08-cdc-fifo-hybrid/` (`elk + wave` CDC FIFO hybrid)
 > - **With original figure (`faithful`)**:
 >   - `examples/ualink-fig-1-2/` — Topology / Hierarchical Block Diagram
 >   - `examples/ualink-fig-1-3-stack/` — Layered Protocol Stack
@@ -22,14 +24,8 @@ description: >-
 >   - `examples/ualink-dl-fsm-route3/` — Decoupled `static.json` + `story-trace.json` (`trace` + `regions` + `badges` + `trail: "auto"`)
 >   - `examples/ualink-flit-flow/` — Flowchart / Decision Logic
 >   - `examples/ualink-chiplet-credits/` — Nested Pipeline & Credit Loops
-> - **Text-only / Prompt-only (no reference figure, dual `.svg` + `index.html` output)**:
->   - `examples/text-8port-pod-switch/` — Orthogonal horizontal plane × vertical tenant pod cross-cutting switch matrix (`grid`)
->   - `examples/text-mixed-sets-topology/` — Multi-shape hardware pipeline + crisp 90° rectilinear rounded `group.contour` (`elk`)
->   - `examples/text-axi-sequence/` — Multi-actor AXI4 + Snoop handshake sequence diagram with auto lifelines & self-call (`sequence`)
->   - `examples/stress-04-pcie-ltssm-fsm/` — PCIe Gen6 LTSSM cyclic state machine with smooth cubic-Bezier shuttle arcs & self-loops (`graphviz`)
->   - `examples/stress-06-axi-burst-backpressure-wave/` — 7-track AXI burst read timing with WaveDrom compact syntax (`wave` + `data`), true square-wave clock, vertical sampling grid, cycle ruler & cross-track `<waveId>@<cycle>` causal S-curves (`grid`)
->   - `examples/stress-10-cdc-fifo-hybrid/` — Hybrid upper dual-clock FIFO block diagram (`elk`) + bottom WaveDrom timing rails with causal full-flag arcs
->   - `examples/extreme-01-fsm-pcie6-pam4-ltssm/` .. `examples/extreme-06-seq-8actor-cxl-coherency/` — 6 ultra-dense single-archetype benchmarks (`graphviz` 20-state FSM, `elk` 28-module DPU + 4 overlays, `grid` 4×8 Clos + 16-wire Butterfly, 16-col 0-gap bitfield, 14-track WaveDrom CXL.mem, 8-actor 20-msg dual-scene sequence; gallery at `examples/extreme-gallery.html`)
+> - **Compiler Stress & High-Density Regression Suites**:
+>   - `examples/text-*`, `examples/stress-01..10` (`examples/stress-gallery.html`), and `examples/extreme-01..06` (`examples/extreme-gallery.html`)
 
 ## Two goals (nothing else matters)
 1. **The reader understands the figure fast.** One idea per step. Show cause and effect with motion. Keep text short and anchored on the diagram.

@@ -1,0 +1,133 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-03-mesh-noc-routing",
+  "title": "3×3 2D Mesh NoC · L-Quarantine & Adaptive Detour",
+  "source": "DiaMotion Showcase 03 · Symmetric 2D Matrix & 90° L-Contour (grid)",
+  "summary": "3×3 Mesh NoC routing around an L-shaped thermal quarantine zone.",
+  "prompt": "Construct a symmetric 3×3 2D Mesh Network-on-Chip of 9 router tiles (R00..R22) connected by dual opposite-direction East/West and North/South links. Ingress tile R00 (0,0) targets Egress tile R22 (2,2). An L-shaped Thermal Quarantine Zone encloses hotspot tiles R02, R11, and R12 while leaving R01 unenclosed. Under quarantine, R00 detours cleanly along the South-East perimeter R00 → R10 → R20 → R21 → R22.",
+  "sourceItems": [
+    "R00",
+    "R01",
+    "R02",
+    "R10",
+    "R11",
+    "R12",
+    "R20",
+    "R21",
+    "R22",
+    "Thermal Quarantine Zone"
+  ],
+  "layout": {
+    "engine": "grid",
+    "colGap": 82,
+    "rowGap": 72,
+    "uniformCols": true,
+    "pad": 28,
+    "groupPad": 18
+  },
+  "kinds": {
+    "ep": { "slot": 1, "name": "Source / Target Tile" },
+    "ok": { "slot": 3, "name": "Healthy Adaptive Path" },
+    "ew": { "slot": 5, "name": "Mesh East / West Links" },
+    "hot": { "slot": 6, "name": "Thermal Quarantine Zone" }
+  },
+  "glossary": {
+    "R00": "North-West DMA Ingress Tile (0,0) injecting coherent request Flits",
+    "R22": "South-East HBM3E Egress Tile (2,2) retiring burst transactions",
+    "Thermal Quarantine Zone": "90-degree L-shaped overlay isolating throttled tiles R02, R11, and R12"
+  },
+  "elements": [
+    { "id": "r00", "type": "node", "shape": "chip", "kind": "ep", "label": "R00", "sub": "Ingress (0,0)", "row": 0, "col": 0 },
+    { "id": "r01", "type": "node", "shape": "round", "kind": "ok", "label": "R01", "sub": "Tile (0,1)", "row": 0, "col": 1 },
+    { "id": "r02", "type": "node", "shape": "round", "kind": "hot", "label": "R02", "sub": "Throttled", "row": 0, "col": 2 },
+
+    { "id": "r10", "type": "node", "shape": "round", "kind": "ok", "label": "R10", "sub": "Tile (1,0)", "row": 1, "col": 0 },
+    { "id": "r11", "type": "node", "shape": "round", "kind": "hot", "label": "R11", "sub": "Hotspot", "row": 1, "col": 1 },
+    { "id": "r12", "type": "node", "shape": "round", "kind": "hot", "label": "R12", "sub": "Hotspot", "row": 1, "col": 2 },
+
+    { "id": "r20", "type": "node", "shape": "round", "kind": "ok", "label": "R20", "sub": "Tile (2,0)", "row": 2, "col": 0 },
+    { "id": "r21", "type": "node", "shape": "round", "kind": "ok", "label": "R21", "sub": "Tile (2,1)", "row": 2, "col": 1 },
+    { "id": "r22", "type": "node", "shape": "chip", "kind": "ep", "label": "R22", "sub": "Egress (2,2)", "row": 2, "col": 2 },
+
+    {
+      "id": "g_hot",
+      "type": "group",
+      "kind": "hot",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Thermal Quarantine Zone",
+      "labelPos": "top-outside",
+      "contains": ["r02", "r11", "r12"]
+    },
+
+    { "id": "e00_01", "type": "link", "kind": "ew", "from": "r00.right:0.35", "to": "r01.left:0.35" },
+    { "id": "e01_00", "type": "link", "kind": "ew", "from": "r01.left:0.68", "to": "r00.right:0.68", "dashed": true },
+    { "id": "e01_02", "type": "link", "kind": "hot", "from": "r01.right:0.35", "to": "r02.left:0.35" },
+    { "id": "e02_01", "type": "link", "kind": "ew", "from": "r02.left:0.68", "to": "r01.right:0.68", "dashed": true },
+
+    { "id": "e10_11", "type": "link", "kind": "hot", "from": "r10.right:0.35", "to": "r11.left:0.35" },
+    { "id": "e11_10", "type": "link", "kind": "ew", "from": "r11.left:0.68", "to": "r10.right:0.68", "dashed": true },
+    { "id": "e11_12", "type": "link", "kind": "hot", "from": "r11.right:0.35", "to": "r12.left:0.35" },
+    { "id": "e12_11", "type": "link", "kind": "hot", "from": "r12.left:0.68", "to": "r11.right:0.68", "dashed": true },
+
+    { "id": "e20_21", "type": "link", "kind": "ok", "from": "r20.right:0.35", "to": "r21.left:0.35" },
+    { "id": "e21_20", "type": "link", "kind": "ew", "from": "r21.left:0.68", "to": "r20.right:0.68", "dashed": true },
+    { "id": "e21_22", "type": "link", "kind": "ok", "from": "r21.right:0.35", "to": "r22.left:0.35" },
+    { "id": "e22_21", "type": "link", "kind": "ew", "from": "r22.left:0.68", "to": "r21.right:0.68", "dashed": true },
+
+    { "id": "s00_10", "type": "link", "kind": "ok", "from": "r00.bottom:0.35", "to": "r10.top:0.35" },
+    { "id": "n10_00", "type": "link", "kind": "ok", "from": "r10.top:0.68", "to": "r00.bottom:0.68", "dashed": true },
+    { "id": "s10_20", "type": "link", "kind": "ok", "from": "r10.bottom:0.35", "to": "r20.top:0.35" },
+    { "id": "n20_10", "type": "link", "kind": "ok", "from": "r20.top:0.68", "to": "r10.bottom:0.68", "dashed": true },
+
+    { "id": "s01_11", "type": "link", "kind": "hot", "from": "r01.bottom:0.35", "to": "r11.top:0.35" },
+    { "id": "n11_01", "type": "link", "kind": "ew", "from": "r11.top:0.68", "to": "r01.bottom:0.68", "dashed": true },
+    { "id": "s11_21", "type": "link", "kind": "ew", "from": "r11.bottom:0.35", "to": "r21.top:0.35" },
+    { "id": "n21_11", "type": "link", "kind": "hot", "from": "r21.top:0.68", "to": "r11.bottom:0.68", "dashed": true },
+
+    { "id": "s02_12", "type": "link", "kind": "hot", "from": "r02.bottom:0.35", "to": "r12.top:0.35" },
+    { "id": "n12_02", "type": "link", "kind": "hot", "from": "r12.top:0.68", "to": "r02.bottom:0.68", "dashed": true },
+    { "id": "s12_22", "type": "link", "kind": "ew", "from": "r12.bottom:0.35", "to": "r22.top:0.35" },
+    { "id": "n22_12", "type": "link", "kind": "hot", "from": "r22.top:0.68", "to": "r12.bottom:0.68", "dashed": true }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: 3×3 Mesh & L-Quarantine",
+          "say": "Nine symmetric tiles connect via dual full-duplex channels with an L-shaped **Quarantine Zone**."
+        },
+        {
+          "title": "1. L-Shaped Hotspot Isolation",
+          "say": "**Thermal Quarantine Zone** isolates `R02`, `R11`, and `R12` while keeping `R01` healthy.",
+          "focus": ["g_hot", "r01"],
+          "mark": { "r02": "danger", "r11": "danger", "r12": "danger" },
+          "notes": [
+            { "at": "r01", "text": "Unthrottled", "tone": "ok" }
+          ]
+        },
+        {
+          "title": "2. Adaptive South-East Detour",
+          "say": "Adaptive routing detours **R00 → R20 → R22** around the L-contour with zero packet loss.",
+          "focus": ["r00", "r10", "r20", "r21", "r22", "g_hot"],
+          "trace": ["s00_10", "s10_20", "e20_21", "e21_22"],
+          "mark": { "r00": "ok", "r22": "ok", "r02": "danger", "r11": "danger", "r12": "danger" },
+          "tokens": [
+            { "via": ["s00_10", "s10_20", "e20_21", "e21_22"], "text": "Flit", "tone": "ok", "once": true }
+          ],
+          "badges": [
+            { "at": "r00", "text": "1" },
+            { "at": "r20", "text": "2" },
+            { "at": "r22", "text": "3" }
+          ],
+          "notes": [
+            { "at": "r21", "text": "Clean Bypass", "tone": "ok" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-06-chi-coherency-seq",
+  "title": "AMBA CHI Direct Cache Transfer (DCT) Sequence",
+  "source": "DiaMotion Showcase 06 · Multi-Actor Coherency Protocol Sequence",
+  "summary": "4 actors execute a snoop-hit Direct Cache Transfer bypassing DRAM.",
+  "prompt": "Illustrate a 4-actor AMBA CHI cache-coherency handshake across Core_RN0 (Requester), Home_HN (Snoop Filter), Peer_RN1 (Dirty Cache), and DDR5_SN (Memory Ctrl): (1) Core_RN0 sends ReadUnique (0x4A00) to Home_HN; (2) Home_HN runs self-check Dir Hit: RN1=Dirty; (3) Home_HN sends SnpUniqueFwd (DCT) to Peer_RN1; (4) Peer_RN1 transfers CompData_UD (64B Direct) straight across lifelines to Core_RN0; (5) Peer_RN1 returns SnpResp_I (Invalidated) to Home_HN; (6) Core_RN0 closes the transaction with CompAck (Exclusive) to Home_HN.",
+  "sourceItems": [
+    "Core_RN0",
+    "Requester",
+    "Home_HN",
+    "Snoop Filter",
+    "Peer_RN1",
+    "Dirty Cache",
+    "DDR5_SN",
+    "Memory Ctrl",
+    "ReadUnique (0x4A00)",
+    "Dir Hit: RN1=Dirty",
+    "SnpUniqueFwd (DCT)",
+    "CompData_UD (64B Direct)",
+    "SnpResp_I (Invalidated)",
+    "CompAck (Exclusive)"
+  ],
+  "layout": {
+    "engine": "sequence",
+    "actorGap": 88,
+    "stepGap": 58,
+    "pad": 28
+  },
+  "kinds": {
+    "req": { "slot": 1, "name": "Request Node (RN-F)" },
+    "home": { "slot": 2, "name": "Home Node Directory (HN-F)" },
+    "snp": { "slot": 5, "name": "Snoop Forward (SNP)" },
+    "dat": { "slot": 3, "name": "Direct Cache Data (DAT)" },
+    "mem": { "slot": "neutral", "name": "Bypassed DRAM (SN-F)" }
+  },
+  "glossary": {
+    "ReadUnique (0x4A00)": "Requesting store permission and exclusive ownership of cache line 0x4A00",
+    "SnpUniqueFwd (DCT)": "Directed snoop instructing Peer_RN1 to forward dirty data straight to Core_RN0",
+    "CompData_UD (64B Direct)": "Peer-to-peer 64B dirty cache line bypassing Home_HN and DRAM",
+    "CompAck (Exclusive)": "Final completion handshake serializing directory state at Home_HN"
+  },
+  "elements": [
+    { "id": "rn0", "type": "node", "shape": "round", "kind": "req", "label": "Core_RN0", "sub": "Requester", "col": 0 },
+    { "id": "hn", "type": "node", "shape": "hexagon", "kind": "home", "label": "Home_HN", "sub": "Snoop Filter", "col": 1 },
+    { "id": "rn1", "type": "node", "shape": "round", "kind": "snp", "label": "Peer_RN1", "sub": "Dirty Cache", "col": 2 },
+    { "id": "sn", "type": "node", "shape": "cylinder", "kind": "mem", "label": "DDR5_SN", "sub": "Memory Ctrl", "col": 3 },
+
+    { "id": "m_req", "type": "link", "kind": "req", "from": "rn0", "to": "hn", "label": "ReadUnique (0x4A00)" },
+    { "id": "m_hit", "type": "link", "kind": "home", "from": "hn", "to": "hn", "dashed": true, "label": "Dir Hit: RN1=Dirty" },
+    { "id": "m_snp", "type": "link", "kind": "snp", "from": "hn", "to": "rn1", "label": "SnpUniqueFwd (DCT)" },
+    { "id": "m_dct", "type": "link", "kind": "dat", "from": "rn1", "to": "rn0", "label": "CompData_UD (64B Direct)" },
+    { "id": "m_resp", "type": "link", "kind": "snp", "from": "rn1", "to": "hn", "dashed": true, "label": "SnpResp_I (Invalidated)" },
+    { "id": "m_ack", "type": "link", "kind": "req", "from": "rn0", "to": "hn", "label": "CompAck (Exclusive)" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: 4-Actor CHI Handshake",
+          "say": "Four actors coordinate a peer-to-peer cache line transfer while **DDR5_SN** stays idle."
+        },
+        {
+          "title": "1. ReadUnique & Directory Hit",
+          "say": "**Core_RN0** issues `ReadUnique`; **Home_HN** hits in directory (`RN1=Dirty`).",
+          "focus": ["rn0", "hn", "m_req", "m_hit"],
+          "trace": ["m_req", "m_hit"],
+          "badges": [
+            { "at": "rn0", "text": "1" },
+            { "at": "hn", "text": "2" }
+          ]
+        },
+        {
+          "title": "2. Snoop Forward & 64B DCT",
+          "say": "**Home_HN** sends `SnpUniqueFwd`, and **Peer_RN1** streams `CompData_UD` to `Core_RN0`.",
+          "focus": ["hn", "rn1", "rn0", "m_snp", "m_dct"],
+          "trace": ["m_snp", "m_dct"],
+          "tokens": [
+            { "via": ["m_dct"], "text": "64B UD", "tone": "ok", "once": true }
+          ],
+          "notes": [
+            { "at": "sn", "text": "0 DRAM Reads", "tone": "ok" }
+          ]
+        },
+        {
+          "title": "3. Invalidation & CompAck Close",
+          "say": "**Peer_RN1** returns `SnpResp_I` and **Core_RN0** sends `CompAck` to finalize ownership.",
+          "focus": ["rn1", "hn", "rn0", "m_resp", "m_ack"],
+          "trace": ["m_resp", "m_ack"],
+          "mark": { "rn0": "ok" }
+        }
+      ]
+    }
+  ]
+}

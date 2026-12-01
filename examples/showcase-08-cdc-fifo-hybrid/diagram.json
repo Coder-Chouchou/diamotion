@@ -1,0 +1,136 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-08-cdc-fifo-hybrid",
+  "title": "Async Dual-Clock CDC FIFO & Full-Flag Timing",
+  "source": "DiaMotion Showcase 08 · Hybrid ELK Hardware Block Diagram + WaveDrom Timing",
+  "summary": "Gray-code dual-clock FIFO coupled with live wfull stall waveforms.",
+  "prompt": "Combine an upper asynchronous dual-clock FIFO hardware diagram and a lower 4-track timing diagram on one canvas. Upper block diagram: Write Domain (clk_wr) containing WrPtr_Gray and Full_Cmp; central DualPort_SRAM plus 2-FF synchronizers Sync_W2R and Sync_R2W enclosed by CDC Guard Band; Read Domain (clk_rd) containing RdPtr_Gray and Empty_Cmp. Lower WaveDrom timing: clk_wr, wr_en, wptr_gray (G0..G7), and wfull with causal S-curve Full Stall.",
+  "sourceItems": [
+    "Write Domain (clk_wr)",
+    "WrPtr_Gray",
+    "Full_Cmp",
+    "DualPort_SRAM",
+    "Sync_W2R",
+    "Sync_R2W",
+    "CDC Guard Band",
+    "Read Domain (clk_rd)",
+    "RdPtr_Gray",
+    "Empty_Cmp",
+    "clk_wr",
+    "wr_en",
+    "wptr_gray",
+    "wfull",
+    "Full Stall"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 42,
+    "layerGap": 68,
+    "pad": 26,
+    "groupPad": 20
+  },
+  "kinds": {
+    "wr": { "slot": 1, "name": "Write Domain (clk_wr)" },
+    "mem": { "slot": 3, "name": "Shared DualPort_SRAM" },
+    "cdc": { "slot": 5, "name": "2-FF CDC Guard Band" },
+    "rd": { "slot": 2, "name": "Read Domain (clk_rd)" },
+    "flag": { "slot": 6, "name": "Full Flag Control (wfull)" }
+  },
+  "glossary": {
+    "WrPtr_Gray": "Binary-to-Gray write pointer ensuring single-bit transitions across CDC boundary",
+    "DualPort_SRAM": "Dual-port asynchronous memory array with independent write and read clocks",
+    "CDC Guard Band": "Metastability-hardened 2-FF synchronizer boundary with set_max_delay constraints",
+    "wfull": "Write-full flag asserted when Gray write pointer catches synchronized read pointer"
+  },
+  "elements": [
+    { "id": "wr_ptr", "type": "node", "shape": "round", "kind": "wr", "label": "WrPtr_Gray", "sub": "Bin → Gray Ptr", "partition": 0, "order": 0 },
+    { "id": "full_cmp", "type": "node", "shape": "hexagon", "kind": "flag", "label": "Full_Cmp", "sub": "MSB≠ · Rem==", "partition": 0, "order": 1 },
+
+    { "id": "sram", "type": "node", "shape": "cylinder", "kind": "mem", "label": "DualPort_SRAM", "sub": "Async FIFO Array", "partition": 1, "order": 0 },
+    { "id": "sync_w2r", "type": "node", "shape": "box", "double": true, "kind": "cdc", "label": "Sync_W2R", "sub": "2-FF Wr→Rd", "partition": 1, "order": 1 },
+    { "id": "sync_r2w", "type": "node", "shape": "box", "double": true, "kind": "cdc", "label": "Sync_R2W", "sub": "2-FF Rd→Wr", "partition": 1, "order": 2 },
+
+    { "id": "rd_ptr", "type": "node", "shape": "round", "kind": "rd", "label": "RdPtr_Gray", "sub": "Bin → Gray Ptr", "partition": 2, "order": 0 },
+    { "id": "empty_cmp", "type": "node", "shape": "hexagon", "kind": "rd", "label": "Empty_Cmp", "sub": "Ptr == SyncWr", "partition": 2, "order": 1 },
+
+    { "id": "g_wr", "type": "group", "kind": "wr", "border": "solid", "fill": "tint", "label": "Write Domain (clk_wr)", "contains": ["wr_ptr", "full_cmp"] },
+    { "id": "g_rd", "type": "group", "kind": "rd", "border": "solid", "fill": "tint", "label": "Read Domain (clk_rd)", "contains": ["rd_ptr", "empty_cmp"] },
+    { "id": "g_cdc", "type": "group", "kind": "cdc", "overlay": true, "border": "dashed", "label": "CDC Guard Band", "contains": ["sync_w2r", "sync_r2w"] },
+
+    { "id": "e_wr_ram", "type": "link", "kind": "mem", "from": "wr_ptr", "to": "sram", "arrow": "end", "label": "waddr" },
+    { "id": "e_rd_ram", "type": "link", "kind": "mem", "from": "rd_ptr", "to": "sram", "arrow": "end", "constraint": false, "label": "raddr" },
+    { "id": "e_w2r_1", "type": "link", "kind": "cdc", "from": "wr_ptr", "to": "sync_w2r", "arrow": "end" },
+    { "id": "e_w2r_2", "type": "link", "kind": "cdc", "from": "sync_w2r", "to": "empty_cmp", "arrow": "end" },
+    { "id": "e_r2w_1", "type": "link", "kind": "cdc", "from": "rd_ptr", "to": "sync_r2w", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_r2w_2", "type": "link", "kind": "cdc", "from": "sync_r2w", "to": "full_cmp", "arrow": "end", "dashed": true, "constraint": false },
+    { "id": "e_wptr_cmp", "type": "link", "kind": "flag", "from": "wr_ptr.bottom", "to": "full_cmp.top", "arrow": "end", "constraint": false },
+
+    { "id": "w_clk", "type": "wave", "kind": "wr", "label": "clk_wr", "row": 0, "wave": "P.......", "ticks": true, "tickStart": 1 },
+    { "id": "w_en", "type": "wave", "kind": "wr", "label": "wr_en", "row": 1, "wave": "1..0.1.0" },
+    {
+      "id": "w_ptr",
+      "type": "wave",
+      "kind": "wr",
+      "label": "wptr_gray",
+      "row": 2,
+      "wave": "===4.=3.",
+      "data": ["G0", "G1", "G3", "G2 (Hold)", "G6", "G7"]
+    },
+    { "id": "w_full", "type": "wave", "kind": "flag", "label": "wfull", "row": 3, "wave": "0..1.0.." },
+    {
+      "id": "e_full_stall",
+      "type": "link",
+      "kind": "flag",
+      "from": "w_full@3.35",
+      "to": "w_ptr@4.25",
+      "label": "Full Stall"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: CDC Circuit & Timing",
+          "say": "Upper RTL shows dual-clock Gray synchronization while lower tracks capture `wfull` gating."
+        },
+        {
+          "title": "1. Gray-Code Burst Writes",
+          "say": "**WrPtr_Gray** writes **DualPort_SRAM** (`G0→G3`) and crosses `Sync_W2R` safely.",
+          "focus": ["g_wr", "sram", "sync_w2r", "w_clk", "w_en", "w_ptr"],
+          "trace": ["e_wr_ram", "e_w2r_1"],
+          "regions": [
+            { "of": ["w_clk", "w_ptr"], "t0": 0.0, "t1": 0.375, "tone": "accent", "pad": 5 }
+          ]
+        },
+        {
+          "title": "2. Full_Cmp & wfull Stall",
+          "say": "**Full_Cmp** matches **Sync_R2W**, asserting `wfull=1` at C4 to freeze `G2 (Hold)`.",
+          "focus": ["full_cmp", "g_cdc", "w_clk", "w_en", "w_ptr", "w_full"],
+          "trace": ["e_r2w_2", "e_wptr_cmp", "e_full_stall"],
+          "regions": [
+            { "of": ["w_clk", "w_full"], "t0": 0.375, "t1": 0.625, "tone": "danger", "pad": 5, "dashed": true }
+          ],
+          "badges": [
+            { "at": "sync_r2w", "text": "1" },
+            { "at": "full_cmp", "text": "2" }
+          ]
+        },
+        {
+          "title": "3. Read Drain & Write Resume",
+          "say": "**RdPtr_Gray** drains entries in `clk_rd`, clearing `wfull=0` at C6 to resume `G6→G7`.",
+          "focus": ["g_rd", "sync_r2w", "full_cmp", "w_clk", "w_ptr", "w_full"],
+          "trace": ["e_rd_ram", "e_r2w_1"],
+          "regions": [
+            { "of": ["w_clk", "w_full"], "t0": 0.625, "t1": 1.0, "tone": "ok", "pad": 5 }
+          ]
+        }
+      ]
+    }
+  ]
+}

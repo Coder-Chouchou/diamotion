@@ -1,0 +1,127 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "showcase-02-crypto-cutthrough-rtl",
+  "title": "SmartNIC Crypto & Cut-Through Packet Pipeline",
+  "source": "DiaMotion Showcase 02 · Multi-Shape RTL & 90° Intersecting Contours (elk)",
+  "summary": "Dual-lane SmartNIC pipeline with AES-GCM zone and 90° cut-through contour.",
+  "prompt": "Architect a 7-block SmartNIC datapath across 5 compact stages: MAC_Parser (200G L2–L4 Parse, hexagon) feeds ACL_Route (Policy Lookup, diamond), splitting traffic into two paths: (1) Zero-Trust Crypto Zone enclosing AES_GCM (Inline Decrypt, round) and Auth_SRAM (Replay Window, cylinder) connected via Tag Check and Credit Grant backpressure; (2) Sub-300ns Cut-Through Path, a cross-cutting 90-degree overlay contour enclosing MAC_Parser, ACL_Route, Bypass_CRC (Express Lane, pill), and QoS_MUX (2:1 Egress MUX, mux) while excluding the crypto zone. QoS_MUX arbitrates both paths into Host_DMA (PCIe Gen6 Ring, chip).",
+  "sourceItems": [
+    "MAC_Parser",
+    "200G L2–L4 Parse",
+    "ACL_Route",
+    "Policy Lookup",
+    "Zero-Trust Crypto Zone",
+    "AES_GCM",
+    "Inline Decrypt",
+    "Auth_SRAM",
+    "Replay Window",
+    "Sub-300ns Cut-Through Path",
+    "Bypass_CRC",
+    "Express Lane",
+    "QoS_MUX",
+    "2:1 Egress MUX",
+    "Host_DMA",
+    "PCIe Gen6 Ring",
+    "Tag Check",
+    "Credit Grant"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 44,
+    "layerGap": 64,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "io": { "slot": 1, "name": "MAC & Host DMA" },
+    "ctrl": { "slot": 5, "name": "Parse & ACL Dispatch" },
+    "sec": { "slot": 3, "name": "Zero-Trust Crypto Zone" },
+    "fast": { "slot": 2, "name": "Cut-Through Bypass" }
+  },
+  "glossary": {
+    "ACL_Route": "TCAM classifier steering encrypted flows to AES-GCM and RDMA traffic to cut-through",
+    "AES_GCM": "Line-rate AES-256-GCM authenticated decryption engine",
+    "Auth_SRAM": "Anti-replay sequence window and packet staging SRAM",
+    "QoS_MUX": "Strict-priority 2:1 egress multiplexer arbitrating express vs decrypted frames"
+  },
+  "elements": [
+    { "id": "parser", "type": "node", "shape": "hexagon", "kind": "ctrl", "label": "MAC_Parser", "sub": "200G L2–L4 Parse", "partition": 0, "order": 0 },
+    { "id": "acl", "type": "node", "shape": "diamond", "kind": "ctrl", "label": "ACL_Route", "sub": "Policy Lookup", "partition": 1, "order": 0 },
+
+    { "id": "aes", "type": "node", "shape": "round", "kind": "sec", "label": "AES_GCM", "sub": "Inline Decrypt", "partition": 2, "order": 0 },
+    { "id": "sram", "type": "node", "shape": "cylinder", "kind": "sec", "label": "Auth_SRAM", "sub": "Replay Window", "partition": 2, "order": 1 },
+    { "id": "bypass", "type": "node", "shape": "pill", "kind": "fast", "label": "Bypass_CRC", "sub": "Express Lane", "partition": 2, "order": 2 },
+
+    { "id": "mux", "type": "node", "shape": "mux", "orient": "right", "kind": "ctrl", "label": "QoS_MUX", "sub": "2:1 Egress MUX", "partition": 3, "order": 0 },
+    { "id": "dma", "type": "node", "shape": "chip", "kind": "io", "label": "Host_DMA", "sub": "PCIe Gen6 Ring", "partition": 4, "order": 0 },
+
+    {
+      "id": "g_sec",
+      "type": "group",
+      "kind": "sec",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Zero-Trust Crypto Zone",
+      "labelPos": "top-left",
+      "contains": ["aes", "sram"]
+    },
+    {
+      "id": "g_fast",
+      "type": "group",
+      "kind": "fast",
+      "overlay": true,
+      "border": "dashed",
+      "label": "Sub-300ns Cut-Through Path",
+      "labelPos": "bottom-right",
+      "contains": ["parser", "acl", "bypass", "mux"]
+    },
+
+    { "id": "e_par_acl", "type": "link", "kind": "ctrl", "from": "parser", "to": "acl" },
+    { "id": "e_acl_aes", "type": "link", "kind": "sec", "from": "acl", "to": "aes", "label": "IPsec" },
+    { "id": "e_aes_sram", "type": "link", "kind": "sec", "from": "aes.bottom", "to": "sram.top", "constraint": false, "label": "Tag Check" },
+    { "id": "e_aes_mux", "type": "link", "kind": "sec", "from": "aes", "to": "mux.left:0.3" },
+    { "id": "e_acl_byp", "type": "link", "kind": "fast", "from": "acl", "to": "bypass", "label": "Express" },
+    { "id": "e_byp_mux", "type": "link", "kind": "fast", "from": "bypass", "to": "mux.left:0.75" },
+    { "id": "e_mux_dma", "type": "link", "kind": "io", "from": "mux", "to": "dma", "double": true },
+    { "id": "e_credit", "type": "link", "kind": "sec", "from": "sram", "to": "parser", "dashed": true, "constraint": false, "label": "Credit Grant" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "steps": [
+        {
+          "title": "Overview: Multi-Shape SmartNIC RTL",
+          "say": "Six hardware shapes and orthogonal contours separate **Zero-Trust Crypto** from cut-through."
+        },
+        {
+          "title": "1. 90° Cut-Through Express Path",
+          "say": "Trusted RDMA skips crypto along **Sub-300ns Cut-Through Path** straight into **Host_DMA**.",
+          "focus": ["g_fast", "bypass", "dma", "e_acl_byp", "e_byp_mux", "e_mux_dma"],
+          "trace": ["e_par_acl", "e_acl_byp", "e_byp_mux", "e_mux_dma"],
+          "tokens": [
+            { "via": ["e_par_acl", "e_acl_byp", "e_byp_mux", "e_mux_dma"], "text": "RDMA", "tone": "accent", "once": true }
+          ],
+          "badges": [
+            { "at": "parser", "text": "1" },
+            { "at": "bypass", "text": "2" },
+            { "at": "dma", "text": "3" }
+          ]
+        },
+        {
+          "title": "2. Inline AES-GCM & Replay Window",
+          "say": "Encrypted packets traverse **AES_GCM** and **Auth_SRAM** with `Credit Grant` pacing.",
+          "focus": ["g_sec", "acl", "mux", "e_acl_aes", "e_aes_sram", "e_credit"],
+          "trace": ["e_acl_aes", "e_aes_sram", "e_aes_mux"],
+          "notes": [
+            { "at": "aes", "text": "Line-Rate Auth", "tone": "ok" }
+          ]
+        }
+      ]
+    }
+  ]
+}

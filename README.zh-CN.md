@@ -78,45 +78,49 @@
 
 ## 效果示例画廊
 
-仓库内置全部 **25 组示例**均由纯语义 JSON 驱动（100% 通过 `tools/check.mjs` **0 Error / 0 Warning**），共用同一个 `<dg-player>` 组件渲染。
+仓库内置全部 **33 组示例**均由纯语义 JSON 驱动（100% 通过 `tools/check.mjs` **0 Error / 0 Warning**），共用同一个 `<dg-player>` 组件渲染。
 
-### 1. 零坐标确定性自动布局与 WaveDrom 时序套件（v3.8 独立 `.svg` 矢量直出）
+### 1. 八大硬件与协议图种旗舰精修示例（[打开交互画廊](examples/showcase-gallery.html)）
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="examples/extreme-01-fsm-pcie6-pam4-ltssm/diagram.svg" alt="PCIe Gen6 PAM4 20态联合状态机" />
-      <br /><sub><b>光滑三次贝塞尔状态机（<code>graphviz</code>）</b> — <a href="examples/extreme-01-fsm-pcie6-pam4-ltssm/"><code>extreme-01-fsm-pcie6-pam4-ltssm</code></a><br />20 状态、3 状态簇与 45 条曲线边（双向梭形弧、自环与跨图长复位弧）</sub>
+      <img src="docs/assets/showcase-01-fsm-paper.png" alt="PCIe / UALink 链路训练与低功耗状态机" />
+      <br /><sub><b>光滑三次贝塞尔状态机（<code>graphviz</code>）</b> — <a href="examples/showcase-01-link-training-fsm/"><code>showcase-01-link-training-fsm</code></a> · <a href="examples/showcase-01-link-training-fsm/diagram.svg">SVG</a><br />6 态均衡排布、<code>Active &amp; Power</code> 簇、<code>L0 ⇄ L0s</code> 双向快切与 <code>Recovery</code> 重均衡环</sub>
     </td>
     <td align="center" width="50%">
-      <img src="examples/extreme-02-elk-rdma-crypto-dpu/diagram.midnight.svg" alt="400G DPU 异构卸载与四重交集安全域" />
-      <br /><sub><b>全形状异构电路 + 90° 交并集轮廓（<code>elk</code>）</b> — <a href="examples/extreme-02-elk-rdma-crypto-dpu/"><code>extreme-02-elk-rdma-crypto-dpu</code></a><br />28 个异构硬件单元 + 4 个非套娃跨界圆角正交包络域 <code>group.contour</code></sub>
+      <img src="docs/assets/showcase-02-rtl-midnight.png" alt="SmartNIC 线速加解密与直通旁路流水线" />
+      <br /><sub><b>多形状 RTL 流水线 + 90° 正交包络（<code>elk</code>）</b> — <a href="examples/showcase-02-crypto-cutthrough-rtl/"><code>showcase-02-crypto-cutthrough-rtl</code></a> · <a href="examples/showcase-02-crypto-cutthrough-rtl/diagram.midnight.svg">SVG</a><br />六边形 / 菱形 / 圆柱 / 选通器 / 芯片异构混排 + 90° 阶梯式 <code>Cut-Through</code> 跨层包络</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="examples/extreme-05-wave-cxl-14track-timing/diagram.svg" alt="CXL.mem 14轨双倍频时序波形图" />
-      <br /><sub><b>14 轨 WaveDrom 数字时序（<code>grid + wave</code>）</b> — <a href="examples/extreme-05-wave-cxl-14track-timing/"><code>extreme-05-wave-cxl-14track-timing</code></a><br />2GHz/1GHz 分频方波时钟、周期标尺、反压冻结与 <code>&lt;waveId&gt;@&lt;cycle&gt;</code> 因果弧线</sub>
+      <img src="docs/assets/showcase-03-noc-paper.png" alt="3x3 2D Mesh NoC 与 L 形热隔离绕障" />
+      <br /><sub><b>对称 2D Mesh 路由 + L 形隔离域（<code>grid</code>）</b> — <a href="examples/showcase-03-mesh-noc-routing/"><code>showcase-03-mesh-noc-routing</code></a> · <a href="examples/showcase-03-mesh-noc-routing/diagram.svg">SVG</a><br />3×3 全双工对称阵列与 90° L 形热点隔离框，展示自适应东南向无损绕行</sub>
     </td>
     <td align="center" width="50%">
-      <img src="examples/stress-10-cdc-fifo-hybrid/diagram.midnight.svg" alt="异步双时钟域 FIFO 框图与波形混合图" />
-      <br /><sub><b>RTL 电路框图 + 时序波形混合（<code>elk + wave</code>）</b> — <a href="examples/stress-10-cdc-fifo-hybrid/"><code>stress-10-cdc-fifo-hybrid</code></a><br />上半部格雷码跨钟域 FIFO 架构与下半部等宽对齐信号轨因果联动</sub>
+      <img src="docs/assets/showcase-04-bitfield-midnight.png" alt="128-bit UALink / CXL 控制头寄存器位域表" />
+      <br /><sub><b>零间距 128-bit 寄存器位域表（<code>grid, colGap: 0</code>）</b> — <a href="examples/showcase-04-flit-header-register/"><code>showcase-04-flit-header-register</code></a> · <a href="examples/showcase-04-flit-header-register/diagram.midnight.svg">SVG</a><br />4 双字 × 4 字节通道等宽无缝拼接、跨列字段与右侧/底部双向花括号保护域</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="examples/extreme-03-grid-rail-clos-cluster/diagram.svg" alt="8卡轨优化双平面 Clos 集群" />
-      <br /><sub><b>横纵交叉双平面 Clos 矩阵（<code>grid</code>）</b> — <a href="examples/extreme-03-grid-rail-clos-cluster/"><code>extreme-03-grid-rail-clos-cluster</code></a><br />4×8 矩阵、16 线奇偶蝶形交叉主干与非连续多租户纵向隔离包络</sub>
+      <img src="docs/assets/showcase-05-wave-paper.png" alt="AXI4 突发读时序、反压冻结与快重传波形" />
+      <br /><sub><b>WaveDrom 数字时序波形（<code>grid + wave</code>）</b> — <a href="examples/showcase-05-axi-burst-wavedrom/"><code>showcase-05-axi-burst-wavedrom</code></a> · <a href="examples/showcase-05-axi-burst-wavedrom/diagram.svg">SVG</a><br />7 轨周期严格对齐方波与总线、<code>@cycle</code> 跨轨因果弧线及反压驻留时间窗</sub>
     </td>
     <td align="center" width="50%">
-      <img src="examples/extreme-06-seq-8actor-cxl-coherency/diagram.midnight.svg" alt="8角色 CXL 3.0 跨机架缓存一致性序列图" />
-      <br /><sub><b>多角色协议握手序列图（<code>sequence</code>）</b> — <a href="examples/extreme-06-seq-8actor-cxl-coherency/"><code>extreme-06-seq-8actor-cxl-coherency</code></a><br />8 条垂直虚线生命线、20 步消息、同行并发双广播与双场景熔断分支</sub>
+      <img src="docs/assets/showcase-06-seq-midnight.png" alt="AMBA CHI 缓存脏行直传握手序列图" />
+      <br /><sub><b>多角色协议握手序列（<code>sequence</code>）</b> — <a href="examples/showcase-06-chi-coherency-seq/"><code>showcase-06-chi-coherency-seq</code></a> · <a href="examples/showcase-06-chi-coherency-seq/diagram.midnight.svg">SVG</a><br />4 类异构参与方生命线、目录命中自环与跨生命线 64B 脏行直传（0 次访存）</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
-      <img src="examples/extreme-04-bitfield-128b-sec-flit/diagram.svg" alt="128-bit 加密交换网协议头位域图" />
-      <br /><sub><b>零间距 128-bit 协议包头位域表（<code>grid, colGap: 0</code>）</b> — <a href="examples/extreme-04-bitfield-128b-sec-flit/"><code>extreme-04-bitfield-128b-sec-flit</code></a><br />16 等宽列（2-bit/列）× 4 行双字无缝拼接，外挂位号标尺、字节偏移与三向花括号保护区</sub>
+    <td align="center" width="50%">
+      <img src="docs/assets/showcase-07-fabric-paper.png" alt="双平面轨交换与多租户虚拟 Pod 正交切分" />
+      <br /><sub><b>横纵正交双平面 × 租户 Pod 矩阵（<code>grid</code>）</b> — <a href="examples/showcase-07-dual-pod-fabric/"><code>showcase-07-dual-pod-fabric</code></a> · <a href="examples/showcase-07-dual-pod-fabric/diagram.svg">SVG</a><br />横向 <code>Plane A / Plane B</code> 冗余交换平面与纵向 <code>Virtual Pod</code> 租户域十字正交切分</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/showcase-08-cdc-midnight.png" alt="异步双时钟域 CDC FIFO 电路与满标志波形混合图" />
+      <br /><sub><b>RTL 电路框图 + 时序波形联动（<code>elk + wave</code>）</b> — <a href="examples/showcase-08-cdc-fifo-hybrid/"><code>showcase-08-cdc-fifo-hybrid</code></a> · <a href="examples/showcase-08-cdc-fifo-hybrid/diagram.midnight.svg">SVG</a><br />上半部格雷码双时钟域 FIFO + 两级同步防护带与下半部 <code>wfull</code> 满标志波形同步高亮</sub>
     </td>
   </tr>
 </table>
@@ -266,11 +270,24 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 
 ---
 
-## 内置参考示例总览（共 25 组）
+## 内置参考示例总览（共 33 组）
 
 以下全部目录均通过 `node tools/check.mjs`（**0 Error / 0 Warning**），并预置浅色 `diagram.svg` 与深色 `diagram.midnight.svg` 独立矢量图。
 
-### A. 规范原图保真复刻与静动解耦（`examples/ualink-*`）
+### A. 八大图种旗舰精修示例（`examples/showcase-01..08` · [查看画廊](examples/showcase-gallery.html)）
+
+| 目录 | 布局引擎 | 展示特性 |
+|---|---|---|
+| [`examples/showcase-01-link-training-fsm/`](examples/showcase-01-link-training-fsm/) | `graphviz` | 6 态 PCIe/UALink 链路训练状态机、`Active & Power` 簇、`L0 ⇄ L0s` 双向快切与 `Recovery` 自环 |
+| [`examples/showcase-02-crypto-cutthrough-rtl/`](examples/showcase-02-crypto-cutthrough-rtl/) | `elk` | 多形状异构 SmartNIC 流水线（`hexagon`/`diamond`/`cylinder`/`mux`/`chip`）+ 90° 阶梯式 `Cut-Through` 包络 |
+| [`examples/showcase-03-mesh-noc-routing/`](examples/showcase-03-mesh-noc-routing/) | `grid` | 对称 3×3 全双工 2D Mesh NoC、90° L 形 `Thermal Quarantine Zone` 热点隔离与东南向绕障 |
+| [`examples/showcase-04-flit-header-register/`](examples/showcase-04-flit-header-register/) | `grid`（`colGap: 0`） | 128-bit 4 双字 UALink/CXL 控制头等宽无缝位域表、跨列字段与右侧/底部双向花括号保护域 |
+| [`examples/showcase-05-axi-burst-wavedrom/`](examples/showcase-05-axi-burst-wavedrom/) | `grid` + `wave` | 7 轨严格周期对齐 AXI4 突发读时序、`RREADY=0` 反压驻留、单拍快重传与 `@cycle` 因果弧线 |
+| [`examples/showcase-06-chi-coherency-seq/`](examples/showcase-06-chi-coherency-seq/) | `sequence` | 4 类异构参与方生命线、AMBA CHI `ReadUnique` 目录命中自环与跨生命线 64B 脏行直传 |
+| [`examples/showcase-07-dual-pod-fabric/`](examples/showcase-07-dual-pod-fabric/) | `grid` | 横向 `Plane A / Plane B` 双轨交换面 × 纵向 `Virtual Pod Alpha / Beta` 租户域十字正交切分 |
+| [`examples/showcase-08-cdc-fifo-hybrid/`](examples/showcase-08-cdc-fifo-hybrid/) | `elk` + `wave` | 上半部双时钟域格雷码异步 FIFO + 两级同步防护带与下半部 8 周期 `wfull` 满标志波形同步高亮 |
+
+### B. 规范原图保真复刻与静动解耦（`examples/ualink-*`）
 
 | 目录 | 布局引擎 | 展示特性 |
 |---|---|---|
@@ -281,7 +298,12 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 | [`examples/ualink-flit-flow/`](examples/ualink-flit-flow/) | `faithful` | `diamond` 菱形分支判断、正交回退总线、`set` 动态状态更新 |
 | [`examples/ualink-chiplet-credits/`](examples/ualink-chiplet-credits/) | `faithful` | `vertical: true` 竖排流水条、多层 Die 嵌套、5 条流控环、200% 矢量缩放展示 |
 
-### B. 纯文本 / 一句话生成基线示例（`examples/text-*`）
+<details>
+<summary><b>C. 编译器压力与高密度回归基准集（共 19 组：<code>text-*</code>、<code>stress-01..10</code>、<code>extreme-01..06</code>）</b></summary>
+
+<br />
+
+#### 纯文本基线示例（`examples/text-*`）
 
 | 目录 | 布局引擎 | 展示特性 |
 |---|---|---|
@@ -289,7 +311,7 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 | [`examples/text-mixed-sets-topology/`](examples/text-mixed-sets-topology/) | `elk` | 7 种硬件形状混排 + 90° 圆角正交折线包络 `group.contour` 自动绕开外部节点 |
 | [`examples/text-axi-sequence/`](examples/text-axi-sequence/) | `sequence` | 自动垂直虚线生命线、本地自检回环、跨生命线消隐胶囊、`tokens` + `trace` |
 
-### C. 协议与微架构综合压测集（`examples/stress-01..10` · [查看画廊](examples/stress-gallery.html)）
+#### 协议与微架构综合压测集（`examples/stress-01..10` · [查看画廊](examples/stress-gallery.html)）
 
 | 目录 | 布局引擎 | 展示特性 |
 |---|---|---|
@@ -304,7 +326,7 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 | [`examples/stress-09-crossbar-dma-fanout/`](examples/stress-09-crossbar-dma-fanout/) | `elk` | 4×4 高扇入扇出 QoS Crossbar、顶部仲裁器、多存储体与底部乱序响应重排回环 |
 | [`examples/stress-10-cdc-fifo-hybrid/`](examples/stress-10-cdc-fifo-hybrid/) | `elk` + `wave` | 上半部双时钟域异步 FIFO + 两级同步器框图与下半部 5 轨满标志时序联动 |
 
-### D. 高密度单原型极限基准集（`examples/extreme-01..06` · [查看画廊](examples/extreme-gallery.html)）
+#### 高密度单原型编译器极限压测集（`examples/extreme-01..06` · [查看画廊](examples/extreme-gallery.html)）
 
 | 目录 | 布局引擎 | 展示特性 |
 |---|---|---|
@@ -314,6 +336,8 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 | [`examples/extreme-04-bitfield-128b-sec-flit/`](examples/extreme-04-bitfield-128b-sec-flit/) | `grid`（`colGap: 0`） | 128-bit 加密认证交换头（16 等宽列 × 4 行双字、24 位域、十六进制偏移与三向花括号） |
 | [`examples/extreme-05-wave-cxl-14track-timing/`](examples/extreme-05-wave-cxl-14track-timing/) | `grid` + `wave` | CXL.mem 14 轨双倍频时序（`C1..C14`、`Δt = 3 clk` 延时尺、Poison 毒化与 8 条跨轨弧） |
 | [`examples/extreme-06-seq-8actor-cxl-coherency/`](examples/extreme-06-seq-8actor-cxl-coherency/) | `sequence` | 8 角色 CXL 3.0 跨机架一致性（20 条消息、同行左右并发双广播与 ACL 熔断双分支场景） |
+
+</details>
 
 ---
 

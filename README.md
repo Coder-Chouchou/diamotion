@@ -78,45 +78,49 @@ Dense protocol specifications, hardware architectures, state machines, timing wa
 
 ## Showcase Gallery
 
-All 25 built-in examples are generated from pure semantic JSON (`0 errors / 0 warnings` in `tools/check.mjs`) and rendered by the shared `<dg-player>` Web Component.
+All 33 built-in examples are generated from pure semantic JSON (`0 errors / 0 warnings` in `tools/check.mjs`) and rendered by the shared `<dg-player>` Web Component.
 
-### 1. Coordinate-Free Auto-Layout & WaveDrom Suite (v3.8 Standalone `.svg` Exports)
+### 1. Flagship Hardware & Protocol Archetypes ([Interactive Showcase Gallery](examples/showcase-gallery.html))
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="examples/extreme-01-fsm-pcie6-pam4-ltssm/diagram.svg" alt="PCIe Gen6 PAM4 LTSSM State Machine" />
-      <br /><sub><b>Smooth Cubic-Bezier FSM (<code>graphviz</code>)</b> — <a href="examples/extreme-01-fsm-pcie6-pam4-ltssm/"><code>extreme-01-fsm-pcie6-pam4-ltssm</code></a><br />20 states, 3 clusters &amp; 45 splines with bidirectional shuttle lenses &amp; self-loops</sub>
+      <img src="docs/assets/showcase-01-fsm-paper.png" alt="PCIe / UALink Link Training & Power FSM" />
+      <br /><sub><b>Smooth Cubic-Bezier FSM (<code>graphviz</code>)</b> — <a href="examples/showcase-01-link-training-fsm/"><code>showcase-01-link-training-fsm</code></a> · <a href="examples/showcase-01-link-training-fsm/diagram.svg">SVG</a><br />6-state bring-up, clustered <code>Active &amp; Power Domain</code>, <code>L0 ⇄ L0s</code> shuttle &amp; <code>Recovery</code> loop</sub>
     </td>
     <td align="center" width="50%">
-      <img src="examples/extreme-02-elk-rdma-crypto-dpu/diagram.midnight.svg" alt="400G RDMA Crypto DPU with Intersecting Contours" />
-      <br /><sub><b>Multi-Shape RTL + 90° Contours (<code>elk</code>)</b> — <a href="examples/extreme-02-elk-rdma-crypto-dpu/"><code>extreme-02-elk-rdma-crypto-dpu</code></a><br />28 heterogeneous modules + 4 non-nested cross-cutting <code>group.contour</code> domains</sub>
+      <img src="docs/assets/showcase-02-rtl-midnight.png" alt="SmartNIC Crypto & Cut-Through Packet Pipeline" />
+      <br /><sub><b>Multi-Shape RTL + 90° Contour (<code>elk</code>)</b> — <a href="examples/showcase-02-crypto-cutthrough-rtl/"><code>showcase-02-crypto-cutthrough-rtl</code></a> · <a href="examples/showcase-02-crypto-cutthrough-rtl/diagram.midnight.svg">SVG</a><br />Hexagon / diamond / cylinder / mux / chip datapath + stepped 90° <code>Cut-Through</code> contour</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="examples/extreme-05-wave-cxl-14track-timing/diagram.svg" alt="CXL.mem 14-Track WaveDrom Timing" />
-      <br /><sub><b>14-Track WaveDrom Timing (<code>grid + wave</code>)</b> — <a href="examples/extreme-05-wave-cxl-14track-timing/"><code>extreme-05-wave-cxl-14track-timing</code></a><br />2GHz/1GHz square clocks, cycle ruler, backpressure &amp; <code>&lt;waveId&gt;@&lt;cycle&gt;</code> causal S-curves</sub>
+      <img src="docs/assets/showcase-03-noc-paper.png" alt="3x3 2D Mesh NoC with L-Quarantine" />
+      <br /><sub><b>2D Mesh NoC + L-Quarantine (<code>grid</code>)</b> — <a href="examples/showcase-03-mesh-noc-routing/"><code>showcase-03-mesh-noc-routing</code></a> · <a href="examples/showcase-03-mesh-noc-routing/diagram.svg">SVG</a><br />Symmetric 3×3 full-duplex router matrix detouring around a 90° L-shaped hotspot zone</sub>
     </td>
     <td align="center" width="50%">
-      <img src="examples/stress-10-cdc-fifo-hybrid/diagram.midnight.svg" alt="Async Dual-Clock FIFO Hybrid" />
-      <br /><sub><b>RTL Block + Waveform Hybrid (<code>elk + wave</code>)</b> — <a href="examples/stress-10-cdc-fifo-hybrid/"><code>stress-10-cdc-fifo-hybrid</code></a><br />Dual-clock Gray-pointer CDC architecture harmonized with aligned bottom timing rails</sub>
+      <img src="docs/assets/showcase-04-bitfield-midnight.png" alt="128-bit UALink / CXL Flit Header Register Table" />
+      <br /><sub><b>Zero-Gap 128-bit Header Table (<code>grid, colGap: 0</code>)</b> — <a href="examples/showcase-04-flit-header-register/"><code>showcase-04-flit-header-register</code></a> · <a href="examples/showcase-04-flit-header-register/diagram.midnight.svg">SVG</a><br />Four 32-bit DWords across 4 byte lanes with multi-span cells &amp; dual <code>CRC / Address</code> braces</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="examples/extreme-03-grid-rail-clos-cluster/diagram.svg" alt="Rail-Optimized Dual-Plane Clos Cluster" />
-      <br /><sub><b>Cross-Plane × Tenant Pod Clos (<code>grid</code>)</b> — <a href="examples/extreme-03-grid-rail-clos-cluster/"><code>extreme-03-grid-rail-clos-cluster</code></a><br />4×8 matrix, 16-wire odd/even butterfly trunks &amp; non-contiguous tenant contours</sub>
+      <img src="docs/assets/showcase-05-wave-paper.png" alt="AXI4 Burst Read Timing & Backpressure Waveforms" />
+      <br /><sub><b>WaveDrom Digital Timing (<code>grid + wave</code>)</b> — <a href="examples/showcase-05-axi-burst-wavedrom/"><code>showcase-05-axi-burst-wavedrom</code></a> · <a href="examples/showcase-05-axi-burst-wavedrom/diagram.svg">SVG</a><br />7 cycle-aligned square-wave &amp; bus tracks with <code>@cycle</code> causal S-curves &amp; stall window</sub>
     </td>
     <td align="center" width="50%">
-      <img src="examples/extreme-06-seq-8actor-cxl-coherency/diagram.midnight.svg" alt="8-Actor CXL 3.0 Cache Coherency Sequence" />
-      <br /><sub><b>Multi-Actor Protocol Sequence (<code>sequence</code>)</b> — <a href="examples/extreme-06-seq-8actor-cxl-coherency/"><code>extreme-06-seq-8actor-cxl-coherency</code></a><br />8 lifelines, 20 messages, concurrent dual-broadcasts, self-calls &amp; dual scenes</sub>
+      <img src="docs/assets/showcase-06-seq-midnight.png" alt="AMBA CHI Direct Cache Transfer Sequence" />
+      <br /><sub><b>Protocol Coherency Sequence (<code>sequence</code>)</b> — <a href="examples/showcase-06-chi-coherency-seq/"><code>showcase-06-chi-coherency-seq</code></a> · <a href="examples/showcase-06-chi-coherency-seq/diagram.midnight.svg">SVG</a><br />4 heterogeneous lifelines, directory hit self-loop &amp; cross-lifeline 64B Direct Cache Transfer</sub>
     </td>
   </tr>
   <tr>
-    <td align="center" colspan="2">
-      <img src="examples/extreme-04-bitfield-128b-sec-flit/diagram.svg" alt="128-bit Security Flit Header Bit-Fields" />
-      <br /><sub><b>Zero-Gap 128-bit Header Bit-Field Table (<code>grid, colGap: 0</code>)</b> — <a href="examples/extreme-04-bitfield-128b-sec-flit/"><code>extreme-04-bitfield-128b-sec-flit</code></a><br />16 uniform 2-bit columns × 4 DWords, edge-to-edge <code>sharp: true</code> cells, byte offsets &amp; outer protection braces</sub>
+    <td align="center" width="50%">
+      <img src="docs/assets/showcase-07-fabric-paper.png" alt="Dual-Plane Rail Switch & Virtual Pod Slicing" />
+      <br /><sub><b>Orthogonal Dual-Plane × Pod Matrix (<code>grid</code>)</b> — <a href="examples/showcase-07-dual-pod-fabric/"><code>showcase-07-dual-pod-fabric</code></a> · <a href="examples/showcase-07-dual-pod-fabric/diagram.svg">SVG</a><br />Horizontal <code>Plane A / Plane B</code> rail switches intersected by vertical tenant <code>Virtual Pods</code></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/showcase-08-cdc-midnight.png" alt="Async Dual-Clock CDC FIFO Hybrid" />
+      <br /><sub><b>Coupled RTL + Waveform Hybrid (<code>elk + wave</code>)</b> — <a href="examples/showcase-08-cdc-fifo-hybrid/"><code>showcase-08-cdc-fifo-hybrid</code></a> · <a href="examples/showcase-08-cdc-fifo-hybrid/diagram.midnight.svg">SVG</a><br />Dual-clock Gray-pointer FIFO + 2-FF guard band synchronized with live <code>wfull</code> waveforms</sub>
     </td>
   </tr>
 </table>
@@ -265,11 +269,24 @@ DiaMotion ships a ready-to-use Agent Skill at [`skills/diamotion/SKILL.md`](skil
 
 ---
 
-## Reference Examples (25 Verified Diagrams)
+## Reference Examples (33 Verified Diagrams)
 
 Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`** and includes pre-exported `diagram.svg` (Paper) and `diagram.midnight.svg` (Midnight) vector files.
 
-### A. Original-Faithful & Route 3 Decoupled (`examples/ualink-*`)
+### A. Flagship Showcase Suite (`examples/showcase-01..08` · [Gallery](examples/showcase-gallery.html))
+
+| Folder | Engine | Key Features Shown |
+|---|---|---|
+| [`examples/showcase-01-link-training-fsm/`](examples/showcase-01-link-training-fsm/) | `graphviz` | 6-state PCIe/UALink link training FSM, clustered `Active & Power Domain`, `L0 ⇄ L0s` shuttle & `Recovery` loop |
+| [`examples/showcase-02-crypto-cutthrough-rtl/`](examples/showcase-02-crypto-cutthrough-rtl/) | `elk` | Multi-shape SmartNIC datapath (`hexagon`/`diamond`/`cylinder`/`mux`/`chip`) + 90° stepped `Cut-Through` contour |
+| [`examples/showcase-03-mesh-noc-routing/`](examples/showcase-03-mesh-noc-routing/) | `grid` | Symmetric 3×3 full-duplex 2D Mesh NoC with 90° L-shaped `Thermal Quarantine Zone` & South-East detour |
+| [`examples/showcase-04-flit-header-register/`](examples/showcase-04-flit-header-register/) | `grid` (`colGap: 0`) | 128-bit 4-DWord UALink/CXL Flit header across 4 byte lanes with multi-span cells & dual `CRC / Address` braces |
+| [`examples/showcase-05-axi-burst-wavedrom/`](examples/showcase-05-axi-burst-wavedrom/) | `grid` + `wave` | 7 cycle-aligned AXI4 burst read tracks, `RREADY=0` stall window, single-cycle CRC retry & `@cycle` S-curves |
+| [`examples/showcase-06-chi-coherency-seq/`](examples/showcase-06-chi-coherency-seq/) | `sequence` | 4 heterogeneous lifelines executing AMBA CHI `ReadUnique` + Direct Cache Transfer (`0 DRAM Reads`) |
+| [`examples/showcase-07-dual-pod-fabric/`](examples/showcase-07-dual-pod-fabric/) | `grid` | Orthogonal horizontal `Plane A / Plane B` rail switches × vertical `Virtual Pod Alpha / Beta` tenant slices |
+| [`examples/showcase-08-cdc-fifo-hybrid/`](examples/showcase-08-cdc-fifo-hybrid/) | `elk` + `wave` | Coupled dual-clock Gray-pointer async FIFO + 2-FF guard band synchronized with 8-cycle `wfull` waveforms |
+
+### B. Original-Faithful & Route 3 Decoupled (`examples/ualink-*`)
 
 | Folder | Engine | Key Features Shown |
 |---|---|---|
@@ -280,7 +297,12 @@ Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`*
 | [`examples/ualink-flit-flow/`](examples/ualink-flit-flow/) | `faithful` | `diamond` decision logic, orthogonal feedback channels, `set` live state updates |
 | [`examples/ualink-chiplet-credits/`](examples/ualink-chiplet-credits/) | `faithful` | `vertical: true` pipeline strips, nested die groups, 5 credit loops, 200% zoom showcase |
 
-### B. Text-Only / Prompt-to-Diagram Baselines (`examples/text-*`)
+<details>
+<summary><b>C. Compiler Stress &amp; High-Density Regression Suites (19 benchmarks: <code>text-*</code>, <code>stress-01..10</code>, <code>extreme-01..06</code>)</b></summary>
+
+<br />
+
+#### Text-Only Baselines (`examples/text-*`)
 
 | Folder | Engine | Key Features Shown |
 |---|---|---|
@@ -288,7 +310,7 @@ Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`*
 | [`examples/text-mixed-sets-topology/`](examples/text-mixed-sets-topology/) | `elk` | 7 hardware shapes + crisp 90° rectilinear rounded `group.contour` detouring foreign nodes |
 | [`examples/text-axi-sequence/`](examples/text-axi-sequence/) | `sequence` | Auto vertical dashed lifelines, self-call loop, span `labelBg`, `tokens` + `trace` |
 
-### C. Protocol & Microarchitecture Stress Suite (`examples/stress-01..10` · [Gallery](examples/stress-gallery.html))
+#### Protocol & Microarchitecture Stress Suite (`examples/stress-01..10` · [Gallery](examples/stress-gallery.html))
 
 | Folder | Engine | Key Features Shown |
 |---|---|---|
@@ -303,7 +325,7 @@ Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`*
 | [`examples/stress-09-crossbar-dma-fanout/`](examples/stress-09-crossbar-dma-fanout/) | `elk` | 4×4 high-fan-in/out QoS Crossbar, top `Arbiter`, HBM/SRAM banks & bottom `RespReorder` return |
 | [`examples/stress-10-cdc-fifo-hybrid/`](examples/stress-10-cdc-fifo-hybrid/) | `elk` + `wave` | Upper dual-clock async FIFO + 2-FF synchronizer diagram paired with 5 aligned bottom waveforms |
 
-### D. Extreme High-Density Benchmarks (`examples/extreme-01..06` · [Gallery](examples/extreme-gallery.html))
+#### Extreme High-Density Compiler Torture Benchmarks (`examples/extreme-01..06` · [Gallery](examples/extreme-gallery.html))
 
 | Folder | Engine | Key Features Shown |
 |---|---|---|
@@ -313,6 +335,8 @@ Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`*
 | [`examples/extreme-04-bitfield-128b-sec-flit/`](examples/extreme-04-bitfield-128b-sec-flit/) | `grid` (`colGap: 0`) | 128-bit encrypted fabric header (16 uniform 2-bit cols × 4 DWords, 24 fields, hex offsets & 3 braces) |
 | [`examples/extreme-05-wave-cxl-14track-timing/`](examples/extreme-05-wave-cxl-14track-timing/) | `grid` + `wave` | 14-track CXL.mem timing (`C1..C14`), 2GHz/1GHz clocks, `Δt = 3 clk` span, poison alert & 8 `@cycle` arcs |
 | [`examples/extreme-06-seq-8actor-cxl-coherency/`](examples/extreme-06-seq-8actor-cxl-coherency/) | `sequence` | 8-actor CXL 3.0 cross-rack coherency, 20 messages, same-row dual-broadcast & dual-scene ACL viral isolation |
+
+</details>
 
 ---
 
