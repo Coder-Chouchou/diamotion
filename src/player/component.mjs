@@ -14,6 +14,7 @@ import {
 import { renderStepNotes } from './notes.mjs';
 import { renderStepBadges, renderStepRegions } from './overlays.mjs';
 import { createTokenController } from './tokens.mjs';
+import { computeCameraTarget, createCameraController } from './camera.mjs';
 
 export function defineDgPlayer(win) {
   if (!win || !win.customElements || typeof win.customElements.get !== 'function') return null;
@@ -31,7 +32,10 @@ export function defineDgPlayer(win) {
       this._step = 0;
       this._timer = 0;
       this._tokens = createTokenController();
+      this._camera = createCameraController();
       this._tokenBoxes = [];
+      this._regionBoxes = [];
+      this._noteBoxes = [];
       this._playing = false;
       this._ready = false;
       this._origOpen = false;
@@ -61,6 +65,7 @@ export function defineDgPlayer(win) {
     disconnectedCallback() {
       this.pause();
       this._tokens.stop();
+      if (this._camera) this._camera.cancel();
       document.removeEventListener('keydown', this._onKey);
       this.removeEventListener('keydown', this._onKey);
     }
@@ -190,6 +195,7 @@ export function defineDgPlayer(win) {
 
       svg.addEventListener('pointerdown', ev => {
         if (!this._ready || this._origOpen || this._zoom <= 1.01 || ev.button !== 0) return;
+        if (this._camera) this._camera.cancel();
         const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
         if (!r || !(r.width > 0) || !(r.height > 0)) return;
         this._drag = {
@@ -236,8 +242,37 @@ export function defineDgPlayer(win) {
 
     get zoom() { return this._zoom; }
 
+    get fullViewBox() {
+      if (!this._vb) return null;
+      return {
+        x: this._vb.x || 0,
+        y: this._vb.y || 0,
+        w: this._vb.w,
+        h: this._vb.h,
+      };
+    }
+
+    get currentViewBox() {
+      if (!this._vb) return null;
+      if (this._zoom <= 1) {
+        return {
+          x: this._vb.x || 0,
+          y: this._vb.y || 0,
+          w: this._vb.w,
+          h: this._vb.h,
+        };
+      }
+      return {
+        x: round1(this._vb.x + this._panX) || 0,
+        y: round1(this._vb.y + this._panY) || 0,
+        w: round1(this._vb.w / this._zoom),
+        h: round1(this._vb.h / this._zoom),
+      };
+    }
+
     setZoom(level, fx = 0.5, fy = 0.5) {
       if (!this._vb) return;
+      if (this._camera) this._camera.cancel();
       const next = clamp(Math.round(level * 100) / 100, 1, 4);
       const oldW = this._vb.w / this._zoom;
       const oldH = this._vb.h / this._zoom;
@@ -269,6 +304,7 @@ export function defineDgPlayer(win) {
     }
 
     resetZoom() {
+      if (this._camera) this._camera.cancel();
       this._zoom = 1;
       this._panX = 0;
       this._panY = 0;
@@ -539,6 +575,7 @@ export function defineDgPlayer(win) {
 
     /* ---------- per-step state (stateless: every step fully describes itself) ---------- */
     _apply() {
+      if (this._camera) this._camera.cancel();
       const sc = this._scene();
       const steps = sc.steps;
       const st = steps[this._step] || {};
@@ -546,6 +583,7 @@ export function defineDgPlayer(win) {
       const hide = new Set(arr(st.hide));
       const focus = new Set(arr(st.focus));
       const ctx = new Set(arr(st.context));
+      const pulse = new Set(arr(st.pulse));
       const flow = new Set();
       const flowRev = new Set();
       for (const raw of arr(st.flow)) {
@@ -597,6 +635,7 @@ export function defineDgPlayer(win) {
       arr(st.notes).forEach(n => ctx.add(n.at));
       arr(st.regions).forEach(reg => arr(reg && reg.of).forEach(id => { ctx.add(id); expandGroupTo(ctx, id); }));
       arr(st.badges).forEach(b => { if (b && b.at) ctx.add(b.at); });
+      pulse.forEach(id => { ctx.add(id); addLinkEndsTo(ctx, id); expandGroupTo(ctx, id); });
       Object.keys(set).forEach(id => ctx.add(id));
 
       // 3-tier visual memory: stateless fold of prior focused steps (when scene.trail === 'auto') + step.visited
@@ -677,6 +716,14 @@ export function defineDgPlayer(win) {
         } else {
           g.classList.remove('is-trace', 'is-trace-rev');
         }
+        const hasPulse = pulse.has(e.id) && !hidden;
+        g.classList.remove('is-pulse');
+        if (hasPulse) {
+          if (!this.hasAttribute('still')) {
+            try { if (typeof g.getBoundingClientRect === 'function') g.getBoundingClientRect(); } catch (_) { /* force restart */ }
+          }
+          g.classList.add('is-pulse');
+        }
         let m = marks[e.id] || null;
         if (!m) {
           for (const anc of chain) {
@@ -728,7 +775,7 @@ export function defineDgPlayer(win) {
         vb: this._vb,
         base: this._base,
       };
-      renderStepRegions(
+      this._regionBoxes = renderStepRegions(
         { ...stepCtx, layer: this._L.regions },
         arr(st.regions)
       );
@@ -740,10 +787,15 @@ export function defineDgPlayer(win) {
         { ...stepCtx, layer: this._L.badges, tokenBoxes: this._tokenBoxes },
         arr(st.badges)
       );
-      renderStepNotes(
+      this._noteBoxes = renderStepNotes(
         { ...stepCtx, layer: this._L.notes, tokenBoxes: [...this._tokenBoxes, ...this._badgeBoxes] },
         arr(st.notes)
       );
+
+      const sceneHasCamera = sc.camera != null || steps.some(s => s && s.camera != null);
+      if (sceneHasCamera) {
+        this._applyCamera(sc, st);
+      }
 
       // caption
       const n = steps.length;
@@ -769,6 +821,37 @@ export function defineDgPlayer(win) {
         composed: true,
         detail: { scene: sc.id, step: this._step, total: n, data: st },
       }));
+    }
+
+    _applyCamera(sc, st) {
+      if (!this._vb || !this._camera) return;
+      const target = computeCameraTarget({
+        svg: this.$.svg,
+        idx: this._idx,
+        gMap: this._g,
+        vb: this._vb,
+        noteBoxes: this._noteBoxes,
+        regionBoxes: this._regionBoxes,
+        badgeBoxes: this._badgeBoxes,
+      }, sc, st);
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const instant = this.hasAttribute('still') || reducedMotion || target.dur === 0;
+      this._camera.animateTo({
+        vb: this._vb,
+        from: { zoom: this._zoom, panX: this._panX, panY: this._panY },
+        to: target,
+        dur: target.dur,
+        instant,
+        onFrame: (z, px, py) => {
+          this._zoom = z;
+          this._panX = px;
+          this._panY = py;
+          this._applyViewBox();
+        },
+      });
     }
   }
 

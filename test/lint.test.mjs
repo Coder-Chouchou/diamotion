@@ -360,7 +360,7 @@ test('ADHD budgets: enforces step count, title, summary, say, bold, focus, notes
   assert.equal(strictRes.fatalErrors.length, 0, 'budget violations are policy errors, not fatal');
   assert.ok(strictRes.errors.some(e => e.includes('title is required')));
   assert.ok(strictRes.errors.some(e => e.includes('summary too long')));
-  assert.ok(strictRes.errors.some(e => e.includes('2 steps (must be 3–10)')));
+  assert.ok(strictRes.errors.some(e => e.includes('2 steps (must be 3–24)')));
   assert.ok(strictRes.errors.some(e => e.includes('title too long')));
   assert.ok(strictRes.errors.some(e => e.includes('say too long')));
   assert.ok(strictRes.errors.some(e => e.includes('more than 2 bold highlights')));
@@ -376,16 +376,27 @@ test('ADHD budgets: enforces step count, title, summary, say, bold, focus, notes
   assert.equal(looseRes.errors.length, 0);
   assert.ok(looseRes.warnings.length >= strictRes.errors.length + strictRes.warnings.length);
 
-  // >10 steps and zero focused steps check
-  const manySteps = Array.from({ length: 11 }, (_, idx) => ({
+  // 24 steps passes step count budget; >24 steps (25) fails and zero focused steps check still holds
+  const steps24 = Array.from({ length: 24 }, (_, idx) => ({
+    title: `Step ${idx + 1}`,
+    say: 'Tutorial step.',
+    focus: idx === 0 ? undefined : ['n1'],
+    flow: idx === 0 ? undefined : ['e1'],
+    quote: idx === 0 ? undefined : 'high-speed interconnect fabric',
+  }));
+  const d24 = makeValidDiagram({ scenes: [{ id: 'main', steps: steps24 }] });
+  const r24 = lint(d24, { sourceText: DEFAULT_SOURCE });
+  assert.deepEqual(r24.errors, []);
+
+  const manySteps = Array.from({ length: 25 }, (_, idx) => ({
     title: `Step ${idx + 1}`,
     say: 'No focus here.',
     quote: idx === 0 ? undefined : 'high-speed interconnect fabric',
   }));
-  const d11 = makeValidDiagram({ scenes: [{ id: 'main', steps: manySteps }] });
-  const r11 = lint(d11, { sourceText: DEFAULT_SOURCE });
-  assert.ok(r11.errors.some(e => e.includes('11 steps (must be 3–10)')));
-  assert.ok(r11.errors.some(e => e.includes('must have at least 1 focused step')));
+  const d25 = makeValidDiagram({ scenes: [{ id: 'main', steps: manySteps }] });
+  const r25 = lint(d25, { sourceText: DEFAULT_SOURCE });
+  assert.ok(r25.errors.some(e => e.includes('25 steps (must be 3–24)')));
+  assert.ok(r25.errors.some(e => e.includes('must have at least 1 focused step')));
 });
 
 /* ============================================================================
@@ -1412,4 +1423,54 @@ test('WaveDrom compact wave syntax, data sourceItems matching, and <waveId>@<cyc
   assert.ok(badRes.fatalErrors.some(e => e.includes('e_trig.from: wave endpoint "w_rdy" requires @<cycle> anchor')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('e_trig.to: invalid wave cycle/node anchor "w_vld@q"')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('e_span.from: bad wave side "left"')));
+});
+
+test('v3.9 lint: validates scene.camera, step.camera, step.pulse, forbidden keys, and motion detection', () => {
+  const ok = makeValidDiagram({
+    prompt: 'Host sends packet to Switch A then Target.',
+    sourceItems: ['Host', 'Switch A', 'Target'],
+    scenes: [
+      {
+        id: 'main',
+        camera: 'focus',
+        steps: [
+          { title: 'Overview', say: 'Full system overview.', camera: 'fit' },
+          { title: 'Pulse Step', say: 'Highlight Host.', focus: ['n1'], pulse: ['n1', 'e1'] },
+          {
+            title: 'Director Cam',
+            say: 'Frame Switch and Target.',
+            focus: ['n2', 'n3'],
+            camera: { target: ['n2', 'e2', 'n3'], pad: 40, maxZoom: 2.5, zoom: null, dur: 500 },
+          },
+          {
+            title: 'Explicit Zoom',
+            say: 'Fixed zoom on Target.',
+            focus: ['n3'],
+            camera: { target: 'n3', zoom: 2.2, dur: 0 },
+          },
+        ],
+      },
+    ],
+  });
+  const okRes = lint(ok, { sourceText: null });
+  assert.deepEqual(okRes.errors, []);
+  assert.deepEqual(okRes.warnings, []);
+
+  const bad = structuredClone(ok);
+  bad.scenes[0].camera = 'orbit';
+  bad.scenes[0].steps[0].camera = 42;
+  bad.scenes[0].steps[1].pulse = ['ghost'];
+  bad.scenes[0].steps[2].camera = { target: ['missing'], pad: -5, maxZoom: 5, zoom: 0.8, dur: 2500, color: '#fff' };
+  bad.scenes[0].steps[3].camera = { target: [] };
+  const badRes = lint(bad, { sourceText: null });
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera "orbit" must be "fit" or "focus"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera must be "fit", "focus", or an options object')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('pulse → unknown id "ghost"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera.target → unknown id "missing"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera.pad must be a positive number')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera.maxZoom must be a number in 1..4')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera.zoom must be a number in 1..4')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera.dur must be a number in 0..2000')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('camera.target must not be an empty array')));
+  assert.ok(badRes.errors.some(e => e.includes('forbidden raw styling key "color"')));
 });

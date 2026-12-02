@@ -90,7 +90,7 @@ const SIDE_ORDERS = {
 export function renderStepNotes(ctx, list) {
   const { layer, data, idx, gMap, wireMap, vb, base } = ctx;
   layer.textContent = '';
-  if (!list.length) return;
+  if (!list.length) return [];
   const placed = [];
   const M = 6;
   const obs = collectNoteObstacles(ctx, true);
@@ -271,4 +271,5 @@ export function renderStepNotes(ctx, list) {
       line.remove();
     }
   }
+  return placed;
 }

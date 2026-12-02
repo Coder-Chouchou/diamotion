@@ -1,0 +1,224 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "cinema-camera-demo",
+  "title": "Cinema Camera & 12-Step Tutorial Pipeline",
+  "source": "DiaMotion v3.9 Demo · Declarative Camera, Pulse & 12-Step Trail",
+  "summary": "12 步电影级运镜演绎 8 级切通流水线与信用流控。",
+  "prompt": "Architect an 8-block horizontal UALink/RDMA cut-through pipeline across 8 stages: Host_CPU (PCIe Gen6 RC) sends Write Req to Req_Queue (8-Entry FIFO), which issues Pop to Credit_Gate (Token Check), then Grant to Flit_Pack (256B UALink) inside group Ingress_TX. Flit_Pack sends Flit through Crossbar_Core (Cut-Through) and Route into group Egress_RX containing CRC_Check (CRC-32 Verify) and Clean to Reorder_Buf (Replay Buffer), which sends Commit to HBM_Ctrl (DRAM Channel) and Credit Return backpressure back to Credit_Gate.",
+  "sourceItems": [
+    "Host_CPU",
+    "PCIe Gen6 RC",
+    "Req_Queue",
+    "8-Entry FIFO",
+    "Credit_Gate",
+    "Token Check",
+    "Flit_Pack",
+    "256B UALink",
+    "Ingress_TX",
+    "Crossbar_Core",
+    "Cut-Through",
+    "Egress_RX",
+    "CRC_Check",
+    "CRC-32 Verify",
+    "Reorder_Buf",
+    "Replay Buffer",
+    "HBM_Ctrl",
+    "DRAM Channel",
+    "Write Req",
+    "Pop",
+    "Grant",
+    "Flit",
+    "Route",
+    "Clean",
+    "Commit",
+    "Credit Return"
+  ],
+  "layout": {
+    "engine": "elk",
+    "direction": "RIGHT",
+    "routing": "ORTHOGONAL",
+    "preserveOrder": true,
+    "nodeGap": 48,
+    "layerGap": 60,
+    "pad": 28,
+    "groupPad": 22
+  },
+  "kinds": {
+    "host": { "slot": 1, "name": "Host Root" },
+    "tx": { "slot": 2, "name": "Ingress TX" },
+    "fab": { "slot": 5, "name": "Crossbar Fabric" },
+    "rx": { "slot": 3, "name": "Egress RX" },
+    "mem": { "slot": 6, "name": "HBM Memory" }
+  },
+  "glossary": {
+    "Credit_Gate": "Token-bucket credit checker gating flit issue until RX buffer credits return",
+    "Crossbar_Core": "Low-latency cut-through switch fabric forwarding 256B flits without store-and-forward",
+    "Reorder_Buf": "Sequence-ordered replay and staging buffer releasing clean credits upstream"
+  },
+  "elements": [
+    { "id": "host", "type": "node", "shape": "chip", "kind": "host", "label": "Host_CPU", "sub": "PCIe Gen6 RC", "partition": 0, "order": 0 },
+    { "id": "reqq", "type": "node", "shape": "box", "stack": true, "kind": "tx", "label": "Req_Queue", "sub": "8-Entry FIFO", "partition": 1, "order": 0 },
+    { "id": "gate", "type": "node", "shape": "diamond", "kind": "tx", "label": "Credit_Gate", "sub": "Token Check", "partition": 2, "order": 0 },
+    { "id": "pack", "type": "node", "shape": "round", "kind": "tx", "label": "Flit_Pack", "sub": "256B UALink", "partition": 3, "order": 0 },
+    { "id": "xbar", "type": "node", "shape": "hexagon", "kind": "fab", "label": "Crossbar_Core", "sub": "Cut-Through", "partition": 4, "order": 0 },
+    { "id": "crc", "type": "node", "shape": "box", "kind": "rx", "label": "CRC_Check", "sub": "CRC-32 Verify", "partition": 5, "order": 0 },
+    { "id": "robuf", "type": "node", "shape": "cylinder", "kind": "rx", "label": "Reorder_Buf", "sub": "Replay Buffer", "partition": 6, "order": 0 },
+    { "id": "hbm", "type": "node", "shape": "chip", "kind": "mem", "label": "HBM_Ctrl", "sub": "DRAM Channel", "partition": 7, "order": 0 },
+
+    {
+      "id": "g_tx",
+      "type": "group",
+      "kind": "tx",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Ingress_TX",
+      "labelPos": "top-left",
+      "contains": ["reqq", "gate", "pack"]
+    },
+    {
+      "id": "g_rx",
+      "type": "group",
+      "kind": "rx",
+      "border": "solid",
+      "fill": "tint",
+      "label": "Egress_RX",
+      "labelPos": "top-left",
+      "contains": ["crc", "robuf"]
+    },
+
+    { "id": "e_host_req", "type": "link", "kind": "host", "from": "host", "to": "reqq", "label": "Write Req" },
+    { "id": "e_req_gate", "type": "link", "kind": "tx", "from": "reqq", "to": "gate", "label": "Pop" },
+    { "id": "e_gate_pack", "type": "link", "kind": "tx", "from": "gate", "to": "pack", "label": "Grant" },
+    { "id": "e_pack_xbar", "type": "link", "kind": "fab", "from": "pack", "to": "xbar", "label": "Flit" },
+    { "id": "e_xbar_crc", "type": "link", "kind": "fab", "from": "xbar", "to": "crc", "label": "Route" },
+    { "id": "e_crc_ro", "type": "link", "kind": "rx", "from": "crc", "to": "robuf", "label": "Clean" },
+    { "id": "e_ro_hbm", "type": "link", "kind": "mem", "from": "robuf", "to": "hbm", "label": "Commit" },
+    { "id": "e_cred", "type": "link", "kind": "tx", "from": "robuf", "to": "gate", "dashed": true, "constraint": false, "label": "Credit Return" }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "trail": "auto",
+      "camera": "focus",
+      "steps": [
+        {
+          "title": "1. 流水线全景",
+          "say": "八级硬件流水线串联 **Host_CPU** 与 **HBM_Ctrl**，包含独立返还环路。",
+          "camera": "fit"
+        },
+        {
+          "title": "2. 主机发起写请求",
+          "say": "镜头推近发送端，**Host_CPU** 通过 `Write Req` 将写请求压入请求队列。",
+          "focus": ["host", "reqq", "e_host_req"],
+          "trace": ["e_host_req"],
+          "pulse": ["host"],
+          "notes": [
+            { "at": "reqq", "text": "入队缓冲" }
+          ]
+        },
+        {
+          "title": "3. 队列弹出与信用门控",
+          "say": "请求出队到达 **Credit_Gate**，校验接收端是否具备足够缓存信用。",
+          "focus": ["reqq", "gate", "e_req_gate"],
+          "trace": ["e_req_gate"],
+          "pulse": ["gate"],
+          "set": { "gate": "Cred=1" },
+          "camera": { "target": ["reqq", "gate"], "pad": 44, "maxZoom": 2.3 }
+        },
+        {
+          "title": "4. 授予信用并封装 Flit",
+          "say": "信用通过后 **Flit_Pack** 将载荷封装为 **256B UALink** 传输单元。",
+          "focus": ["gate", "pack", "e_gate_pack"],
+          "tokens": [
+            { "via": ["e_req_gate", "e_gate_pack"], "text": "REQ", "tone": "ok", "once": true }
+          ],
+          "pulse": ["pack"],
+          "notes": [
+            { "at": "pack", "text": "封装 256B", "tone": "ok" }
+          ]
+        },
+        {
+          "title": "5. 切通送入交叉开关",
+          "say": "镜头平滑摇移跟拍，微片沿 `Flit` 通道直入 **Crossbar_Core**。",
+          "focus": ["pack", "xbar", "e_pack_xbar"],
+          "trace": ["e_pack_xbar"],
+          "pulse": ["xbar"],
+          "camera": { "target": ["pack", "xbar"], "pad": 48, "zoom": 2.0, "dur": 520 }
+        },
+        {
+          "title": "6. 交叉开关低延迟路由",
+          "say": "**Crossbar_Core** 无需整包缓存，边收边转将微片送往 **CRC_Check**。",
+          "focus": ["xbar", "crc", "e_xbar_crc"],
+          "tokens": [
+            { "via": ["e_pack_xbar", "e_xbar_crc"], "text": "FLIT", "tone": "accent", "once": true }
+          ],
+          "badges": [
+            { "at": "xbar", "text": "1" },
+            { "at": "crc", "text": "2" }
+          ]
+        },
+        {
+          "title": "7. 接收端校验与重排",
+          "say": "数据进入 **Egress_RX** 域，**CRC_Check** 核验完整性后送入重排缓冲。",
+          "focus": ["crc", "robuf", "e_crc_ro"],
+          "trace": ["e_crc_ro"],
+          "pulse": ["robuf"],
+          "regions": [
+            { "of": ["crc", "robuf"], "tone": "kind", "pad": 10 }
+          ]
+        },
+        {
+          "title": "8. 校验失败触发告警",
+          "say": "特写聚焦 **CRC_Check**：若校验出错则标记异常并阻断提交，触发重传。",
+          "focus": ["crc", "e_crc_ro"],
+          "mark": { "crc": "danger" },
+          "pulse": ["crc"],
+          "notes": [
+            { "at": "crc", "text": "CRC 异常重传", "tone": "danger" }
+          ],
+          "camera": { "target": ["crc"], "pad": 52, "maxZoom": 2.4 }
+        },
+        {
+          "title": "9. 校验恢复并提交 HBM",
+          "say": "恢复正常后数据经 **Reorder_Buf** 提交至 **HBM_Ctrl** 写入内存通道。",
+          "focus": ["robuf", "hbm", "e_ro_hbm"],
+          "mark": { "crc": "ok" },
+          "trace": ["e_ro_hbm"],
+          "tokens": [
+            { "via": ["e_crc_ro", "e_ro_hbm"], "text": "WR", "tone": "ok", "once": true }
+          ],
+          "pulse": ["hbm"]
+        },
+        {
+          "title": "10. 逆向返还信用令牌",
+          "say": "镜头拉至返还环路，**Reorder_Buf** 释放槽位并向 **Credit_Gate** 补回信用。",
+          "focus": ["robuf", "gate", "e_cred"],
+          "trace": ["e_cred"],
+          "tokens": [
+            { "via": ["e_cred"], "text": "+1", "tone": "kind", "once": true }
+          ],
+          "pulse": ["gate"],
+          "camera": { "target": ["gate", "robuf", "e_cred"], "pad": 44, "maxZoom": 1.8 }
+        },
+        {
+          "title": "11. 端到端两段接力",
+          "say": "微片先从 **Ingress_TX** 奔赴开关，再接力穿越 **Egress_RX** 完成落盘。",
+          "focus": ["host", "pack", "xbar", "robuf", "hbm"],
+          "camera": { "target": ["host", "hbm"], "pad": 32, "maxZoom": 1.4 },
+          "tokens": [
+            { "via": ["e_host_req", "e_req_gate", "e_gate_pack", "e_pack_xbar"], "text": "TX", "tone": "accent", "once": true },
+            { "via": ["e_xbar_crc", "e_crc_ro", "e_ro_hbm"], "text": "RX", "tone": "ok", "after": 0, "once": true }
+          ]
+        },
+        {
+          "title": "12. 拉回全景：闭环稳定",
+          "say": "镜头平稳拉回 **100%** 全景，主通路与信用环路形成闭环持续吞吐。",
+          "focus": ["g_tx", "xbar", "g_rx"],
+          "camera": "fit",
+          "flow": ["e_pack_xbar", "e_xbar_crc", "e_cred"]
+        }
+      ]
+    }
+  ]
+}

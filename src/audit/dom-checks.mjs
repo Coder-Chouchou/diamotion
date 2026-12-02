@@ -99,16 +99,27 @@ const BASE_DOM_CHECKS = [
         return;
       }
       const vbb = svg.viewBox && svg.viewBox.baseVal;
-      const vb = (vbb && vbb.width > 0 && vbb.height > 0)
+      const camVb = (vbb && vbb.width > 0 && vbb.height > 0)
         ? { x: vbb.x, y: vbb.y, w: vbb.width, h: vbb.height }
         : null;
-      if (!vb) {
+      if (!camVb) {
         pushFinding(ctx, 'error', 'svg-viewbox', 'svg.dg viewBox missing or zero');
         ctx.stop = true;
         return;
       }
+      const pVb = ctx.player && ctx.player.fullViewBox;
+      const fullVb = (
+        pVb &&
+        Number.isFinite(pVb.x) && Number.isFinite(pVb.y) &&
+        Number.isFinite(pVb.w) && pVb.w > 0 &&
+        Number.isFinite(pVb.h) && pVb.h > 0
+      )
+        ? { x: pVb.x, y: pVb.y, w: pVb.w, h: pVb.h }
+        : { ...camVb };
       ctx.svg = svg;
-      ctx.vb = vb;
+      ctx.camVb = camVb;
+      ctx.fullVb = fullVb;
+      ctx.vb = fullVb;
       ctx.svgInv = computeSvgInv(svg);
     },
   },
@@ -455,6 +466,79 @@ const BASE_DOM_CHECKS = [
       }
     },
   },
+
+  // 10. Active camera viewport check: focused nodes/waves and visible notes must fit inside camVb
+  {
+    id: 'camera-focus-clipped',
+    run(ctx) {
+      const { svg, fullVb, camVb } = ctx;
+      if (!svg || !fullVb || !camVb) return;
+      if (!(camVb.w < fullVb.w - 1 || camVb.h < fullVb.h - 1)) return;
+
+      for (const node of svg.querySelectorAll('.node.is-focus')) {
+        if (resolveHidden(ctx, node)) continue;
+        const id = node.getAttribute('data-id') || '?';
+        let maxOver = 0;
+        for (const part of [node.querySelector('.shape'), node.querySelector('.lbl')]) {
+          if (!part || resolveHidden(ctx, part)) continue;
+          const box = resolveBBox(ctx, part);
+          if (!box) continue;
+          const over = overflowOutside(box, camVb);
+          if (over > maxOver) maxOver = over;
+        }
+        if (maxOver > 2) {
+          pushFinding(
+            ctx,
+            'error',
+            'camera-focus-clipped|node:' + id,
+            'focused node "' + id + '" clipped by camera viewBox by ' + maxOver.toFixed(1) + 'px',
+            maxOver
+          );
+        }
+      }
+
+      for (const wv of svg.querySelectorAll('.wave.is-focus')) {
+        if (resolveHidden(ctx, wv)) continue;
+        const id = wv.getAttribute('data-id') || '?';
+        let maxOver = 0;
+        for (const part of wv.querySelectorAll('.wave-track, .wave-rail-lbl')) {
+          if (!part || resolveHidden(ctx, part)) continue;
+          const box = resolveBBox(ctx, part);
+          if (!box) continue;
+          const over = overflowOutside(box, camVb);
+          if (over > maxOver) maxOver = over;
+        }
+        if (maxOver > 2) {
+          pushFinding(
+            ctx,
+            'error',
+            'camera-focus-clipped|wave:' + id,
+            'focused wave "' + id + '" clipped by camera viewBox by ' + maxOver.toFixed(1) + 'px',
+            maxOver
+          );
+        }
+      }
+
+      for (const nt of svg.querySelectorAll('.note')) {
+        if (resolveHidden(ctx, nt)) continue;
+        const rect = nt.querySelector('rect');
+        const txtEl = nt.querySelector('text');
+        const box = rect ? resolveBBox(ctx, rect) : resolveBBox(ctx, nt);
+        if (!box) continue;
+        const txt = txtEl ? (txtEl.textContent || '').trim() : '';
+        const over = overflowOutside(box, camVb);
+        if (over > 2) {
+          pushFinding(
+            ctx,
+            'error',
+            'camera-focus-clipped|note:' + shortTxt(txt),
+            'note "' + shortTxt(txt) + '" clipped by camera viewBox by ' + over.toFixed(1) + 'px',
+            over
+          );
+        }
+      }
+    },
+  },
 ];
 
 /**
@@ -500,7 +584,7 @@ export async function auditStepInDom(si = 0, stepIdx = 0) {
     return { findings };
   }
 
-  const ctx = createAuditContext(root, stepIdx, findings);
+  const ctx = createAuditContext(root, stepIdx, findings, p);
   for (const check of DOM_AUDIT_CHECKS) {
     check.run(ctx);
     if (ctx.stop) break;

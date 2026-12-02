@@ -7,6 +7,9 @@ import {
   TOKEN_TONES,
   BADGE_CORNERS,
   SCENE_TRAILS,
+  SCENE_CAMERAS,
+  STEP_CAMERA_MODES,
+  CAMERA_DEFAULTS,
   NON_VERBATIM_TAG_RE,
   BUDGET,
   OVERLAY_BUDGET,
@@ -189,6 +192,9 @@ export const scenesAndStepsRule = {
       if (sc.trail != null && !SCENE_TRAILS.has(sc.trail)) {
         ctx.fatal(`${tag}: trail "${sc.trail}" must be "off" or "auto"`);
       }
+      if (sc.camera != null && !SCENE_CAMERAS.has(sc.camera)) {
+        ctx.fatal(`${tag}: camera "${sc.camera}" must be "fit" or "focus"`);
+      }
       const steps = Array.isArray(sc.steps) ? sc.steps : [];
       if (!Array.isArray(sc.steps) || !steps.length) {
         ctx.fatal(`${tag}: steps must be a non-empty array`);
@@ -218,6 +224,58 @@ export const scenesAndStepsRule = {
         ref(st.focus, 'focus');
         ref(st.context, 'context');
         ref(st.visited, 'visited');
+        if (st.pulse != null) {
+          if (typeof st.pulse !== 'string' && !Array.isArray(st.pulse)) {
+            ctx.fatal(`${w}: pulse must be an element id string or array of ids`);
+          } else {
+            for (const pid of arr(st.pulse)) {
+              if (typeof pid !== 'string' || !pid.trim()) {
+                ctx.fatal(`${w}: pulse contains empty or non-string id`);
+              } else {
+                ref(pid, 'pulse');
+              }
+            }
+          }
+        }
+        if (st.camera != null) {
+          const cam = st.camera;
+          if (typeof cam === 'string') {
+            if (!STEP_CAMERA_MODES.has(cam)) {
+              ctx.fatal(`${w}: camera "${cam}" must be "fit" or "focus"`);
+            }
+          } else if (cam && typeof cam === 'object' && !Array.isArray(cam)) {
+            ctx.checkForbidden(cam, `${w} camera`);
+            if (cam.target != null) {
+              if (typeof cam.target !== 'string' && !Array.isArray(cam.target)) {
+                ctx.fatal(`${w}: camera.target must be an element id string or array of ids`);
+              } else if (Array.isArray(cam.target) && !cam.target.length) {
+                ctx.fatal(`${w}: camera.target must not be an empty array`);
+              } else {
+                for (const tid of arr(cam.target)) {
+                  if (typeof tid !== 'string' || !tid.trim()) {
+                    ctx.fatal(`${w}: camera.target contains empty or non-string id`);
+                  } else {
+                    ref(tid, 'camera.target');
+                  }
+                }
+              }
+            }
+            if (cam.pad != null && (!isFinNum(cam.pad) || !(cam.pad > 0))) {
+              ctx.fatal(`${w}: camera.pad must be a positive number`);
+            }
+            if (cam.maxZoom != null && (!isFinNum(cam.maxZoom) || cam.maxZoom < CAMERA_DEFAULTS.minZoom || cam.maxZoom > CAMERA_DEFAULTS.maxZoomLimit)) {
+              ctx.fatal(`${w}: camera.maxZoom must be a number in 1..4`);
+            }
+            if (cam.zoom != null && (!isFinNum(cam.zoom) || cam.zoom < CAMERA_DEFAULTS.minZoom || cam.zoom > CAMERA_DEFAULTS.maxZoomLimit)) {
+              ctx.fatal(`${w}: camera.zoom must be a number in 1..4`);
+            }
+            if (cam.dur != null && (!isFinNum(cam.dur) || cam.dur < 0 || cam.dur > CAMERA_DEFAULTS.maxDur)) {
+              ctx.fatal(`${w}: camera.dur must be a number in 0..2000`);
+            }
+          } else {
+            ctx.fatal(`${w}: camera must be "fit", "focus", or an options object`);
+          }
+        }
         ref(st.show, 'show');
         ref(st.hide, 'hide');
         for (const rawFlow of arr(st.flow)) {
@@ -453,6 +511,9 @@ export const scenesAndStepsRule = {
           arr(st.flow).length > 0 ||
           arr(st.trace).length > 0 ||
           arr(st.tokens).length > 0 ||
+          arr(st.pulse).length > 0 ||
+          st.camera != null ||
+          (sc.camera === 'focus' && focusList.length > 0) ||
           Object.keys(st.set || {}).length > 0 ||
           Object.keys(st.mark || {}).length > 0 ||
           arr(st.show).length > 0 ||

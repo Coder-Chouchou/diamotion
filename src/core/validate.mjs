@@ -3,11 +3,14 @@
 import {
   arr,
   BADGE_CORNERS,
+  CAMERA_DEFAULTS,
   isFinNum,
   needsLayout,
   parseEndpoint,
   parseFlowItem,
+  SCENE_CAMERAS,
   SCENE_TRAILS,
+  STEP_CAMERA_MODES,
   TOKEN_TONES,
   WAVE_SEG_TYPES,
 } from './model.mjs';
@@ -128,6 +131,9 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
     if (sc && sc.trail != null && !SCENE_TRAILS.has(sc.trail)) {
       errs.push(`scenes[${si}].trail 无效: ${sc.trail}`);
     }
+    if (sc && sc.camera != null && !SCENE_CAMERAS.has(sc.camera)) {
+      errs.push(`scenes[${si}].camera 无效: ${sc.camera}`);
+    }
     (sc.steps || []).forEach((st, i) => {
       const where = `scenes[${si}].steps[${i}]`;
       const flowItems = arr(st.flow).map(parseFlowItem);
@@ -152,6 +158,59 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
         ...arr(st.focus), ...arr(st.context), ...arr(st.visited), ...arr(st.show), ...arr(st.hide), ...flowIds, ...traceIds,
         ...Object.keys(st.set || {}), ...Object.keys(st.mark || {}), ...arr(st.notes).map(n => n && n.at),
       ];
+      if (st.pulse != null) {
+        if (typeof st.pulse !== 'string' && !Array.isArray(st.pulse)) {
+          errs.push(`${where}.pulse 必须是元素 id 字符串或数组`);
+        } else {
+          for (const pid of arr(st.pulse)) {
+            if (typeof pid !== 'string' || !pid) {
+              errs.push(`${where}.pulse 包含无效元素 id`);
+            } else {
+              refs.push(pid);
+            }
+          }
+        }
+      }
+      if (st.camera != null) {
+        const cam = st.camera;
+        if (typeof cam === 'string') {
+          if (!STEP_CAMERA_MODES.has(cam)) {
+            errs.push(`${where}.camera 无效: ${cam}`);
+          }
+        } else if (cam && typeof cam === 'object' && !Array.isArray(cam)) {
+          if (cam.target != null) {
+            if (typeof cam.target !== 'string' && !Array.isArray(cam.target)) {
+              errs.push(`${where}.camera.target 必须是元素 id 字符串或数组`);
+            } else {
+              const tList = arr(cam.target);
+              if (Array.isArray(cam.target) && !tList.length) {
+                errs.push(`${where}.camera.target 不能为空数组`);
+              }
+              for (const tid of tList) {
+                if (typeof tid !== 'string' || !tid) {
+                  errs.push(`${where}.camera.target 包含无效元素 id`);
+                } else {
+                  refs.push(tid);
+                }
+              }
+            }
+          }
+          if (cam.pad != null && (!isFinNum(cam.pad) || !(cam.pad > 0))) {
+            errs.push(`${where}.camera.pad 必须为正数`);
+          }
+          if (cam.maxZoom != null && (!isFinNum(cam.maxZoom) || cam.maxZoom < CAMERA_DEFAULTS.minZoom || cam.maxZoom > CAMERA_DEFAULTS.maxZoomLimit)) {
+            errs.push(`${where}.camera.maxZoom 必须是 1..4 之间的数字`);
+          }
+          if (cam.zoom != null && (!isFinNum(cam.zoom) || cam.zoom < CAMERA_DEFAULTS.minZoom || cam.zoom > CAMERA_DEFAULTS.maxZoomLimit)) {
+            errs.push(`${where}.camera.zoom 必须是 1..4 之间的数字`);
+          }
+          if (cam.dur != null && (!isFinNum(cam.dur) || cam.dur < 0 || cam.dur > CAMERA_DEFAULTS.maxDur)) {
+            errs.push(`${where}.camera.dur 必须是 0..2000 之间的数字`);
+          }
+        } else {
+          errs.push(`${where}.camera 必须是 "fit"|"focus" 或对象`);
+        }
+      }
       arr(st.regions).forEach((reg, ri) => {
         if (!reg || typeof reg !== 'object' || Array.isArray(reg)) {
           errs.push(`${where}.regions[${ri}] 必须是对象`);

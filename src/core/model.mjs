@@ -21,6 +21,16 @@ export const MARKS = new Set(['danger', 'ok', 'off']);
 export const TOKEN_TONES = new Set(['accent', 'ok', 'danger', 'kind']);
 export const BADGE_CORNERS = new Set(['tl', 'tr', 'bl', 'br']);
 export const SCENE_TRAILS = new Set(['off', 'auto']);
+export const SCENE_CAMERAS = new Set(['fit', 'focus']);
+export const STEP_CAMERA_MODES = new Set(['fit', 'focus']);
+export const CAMERA_DEFAULTS = {
+  pad: 44,
+  maxZoom: 2.2,
+  dur: 460,
+  minZoom: 1,
+  maxZoomLimit: 4,
+  maxDur: 2000,
+};
 export const LINK_STYLES = new Set(['line', 'bus', 'guide', 'block']);
 export const LINK_Z_LAYERS = new Set(['auto', 'top']);
 export const LAYOUT_ENGINES = new Set(['faithful', 'elk', 'grid', 'sequence', 'graphviz', 'manual']);
@@ -41,7 +51,7 @@ export const FORBIDDEN_STYLE_KEYS = new Set([
 export const NON_VERBATIM_TAG_RE = /推断|非原文|示意|假设|通用知识/;
 
 export const BUDGET = {
-  steps: [3, 10],
+  steps: [3, 24],
   say: 70,
   title: 18,
   note: 12,

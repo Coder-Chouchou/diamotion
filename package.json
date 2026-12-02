@@ -1,6 +1,6 @@
 {
   "name": "diamotion",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "type": "module",
   "description": "DiaMotion — Turn static technical diagrams or protocol text/clauses into crisp standalone SVGs and step-by-step animated <dg-player> visual narratives",
   "license": "MIT",

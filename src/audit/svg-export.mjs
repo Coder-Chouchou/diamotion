@@ -51,8 +51,8 @@ export async function prepareBareRedraw() {
   p.setAttribute('chrome', 'none');
   p.setAttribute('still', '');
   p.style.setProperty('--dg-max-h', 'none');
-  if (typeof p.resetZoom === 'function') p.resetZoom();
   if (typeof p.goto === 'function') p.goto(0, 0);
+  if (typeof p.resetZoom === 'function') p.resetZoom();
   const stage = p.shadowRoot.querySelector('.stage');
   if (stage) stage.style.padding = '0';
   const svg = p.shadowRoot.querySelector('svg.dg');
@@ -139,17 +139,26 @@ export function normalizeComputedColor(raw) {
  * replace `paint-order: stroke` text halos with PPT/Figma-safe text + optional knockout rects,
  * and return standalone SVG markup.
  */
-export function exportCleanSvgInDom({ bg = 'solid' } = {}) {
+export function exportCleanSvgInDom({ bg = 'solid', useFullViewBox = false } = {}) {
   const player = document.querySelector('dg-player');
   const root = player && player.shadowRoot;
   const origSvg = root && root.querySelector('svg.dg');
   if (!origSvg) return null;
 
   const vbb = origSvg.viewBox && origSvg.viewBox.baseVal;
-  if (!vbb || !(vbb.width > 0) || !(vbb.height > 0)) return null;
+  const fullVb = useFullViewBox && player && player.fullViewBox;
+  const srcVb = (
+    fullVb &&
+    Number.isFinite(fullVb.x) && Number.isFinite(fullVb.y) &&
+    Number.isFinite(fullVb.w) && fullVb.w > 0 &&
+    Number.isFinite(fullVb.h) && fullVb.h > 0
+  )
+    ? { x: fullVb.x, y: fullVb.y, width: fullVb.w, height: fullVb.h }
+    : vbb;
+  if (!srcVb || !(srcVb.width > 0) || !(srcVb.height > 0)) return null;
   const r1 = v => Math.round(v * 10) / 10;
   const r2 = v => Math.round(v * 100) / 100;
-  const vb = { x: r1(vbb.x), y: r1(vbb.y), w: r1(vbb.width), h: r1(vbb.height) };
+  const vb = { x: r1(srcVb.x), y: r1(srcVb.y), w: r1(srcVb.width), h: r1(srcVb.height) };
 
   const stageEl = root.querySelector('.stage');
   const stageBgInfo = normalizeComputedColor(

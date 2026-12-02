@@ -198,13 +198,16 @@ export function resolveTexts(ctx) {
 /**
  * Create a mutable execution context shared across DOM_AUDIT_CHECKS for one step.
  */
-export function createAuditContext(root, stepIdx = 0, findings = []) {
+export function createAuditContext(root, stepIdx = 0, findings = [], player = null) {
   const ctx = {
     root,
+    player: player || (root && root.host) || null,
     stepIdx,
     findings,
     svg: null,
     vb: null,
+    fullVb: null,
+    camVb: null,
     svgInv: null,
     texts: null,
     stop: false,

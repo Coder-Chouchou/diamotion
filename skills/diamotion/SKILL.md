@@ -7,16 +7,19 @@ description: >-
   that a reader with mild ADHD can grasp quickly. Supports 6 hardware protocol diagram
   archetypes via deterministic engines (faithful, graphviz, elk, grid, sequence, manual),
   smooth cubic-Bezier FSM splines, crisp 90-degree rectilinear rounded contours for
-  cross-cutting/intersecting sets, and zero-distortion standalone .svg export.
+  cross-cutting/intersecting sets, declarative cinema camera framing, and zero-distortion
+  standalone .svg export.
 ---
 
-# DiaMotion Skill v3.8
+# DiaMotion Skill v3.9
 
 > **Tool Home**: The root of your local `diamotion` clone (denoted `<diamotion>` below; run CLI commands from `<diamotion>` or set `$DIAMOTION_HOME`). Read `<diamotion>/README.md` (or `README.zh-CN.md`) for setup (`npm install`, Node ≥ 24, Edge/Chrome, optional Python + Pillow/PyMuPDF) and the `--dg-*` theme contract.
 > **Schema**: `<diamotion>/schema/diagram.schema.json`.
-> **Reference examples** (all 33 passing `tools/check.mjs` with `0 errors / 0 warnings`):
+> **Reference examples** (all 34 passing `tools/check.mjs` with `0 errors / 0 warnings`):
 > - **Flagship Showcase Suite (neat textbook proportions — copy this style first! Gallery at `examples/showcase-gallery.html`)**:
 >   - `examples/showcase-01-link-training-fsm/` (`graphviz`) · `examples/showcase-02-crypto-cutthrough-rtl/` (`elk` + 90° contour) · `examples/showcase-03-mesh-noc-routing/` (`grid` 3×3 Mesh + L-contour) · `examples/showcase-04-flit-header-register/` (`grid colGap:0` 128b bit-fields) · `examples/showcase-05-axi-burst-wavedrom/` (`grid + wave` + `@cycle` S-curves) · `examples/showcase-06-chi-coherency-seq/` (`sequence` 4-actor DCT) · `examples/showcase-07-dual-pod-fabric/` (`grid` Dual-Plane × Pod) · `examples/showcase-08-cdc-fifo-hybrid/` (`elk + wave` CDC FIFO hybrid)
+> - **Cinema Camera Tutorial Walkthrough (v3.9)**:
+>   - `examples/cinema-camera-demo/` (`elk` 8-stage pipeline + 12-step `camera: "focus"`/`{ target, zoom, pad }` + `pulse` + `trace` + `tokens[].once` + `trail: "auto"`)
 > - **With original figure (`faithful`)**:
 >   - `examples/ualink-fig-1-2/` — Topology / Hierarchical Block Diagram
 >   - `examples/ualink-fig-1-3-stack/` — Layered Protocol Stack
@@ -28,8 +31,8 @@ description: >-
 >   - `examples/text-*`, `examples/stress-01..10` (`examples/stress-gallery.html`), and `examples/extreme-01..06` (`examples/extreme-gallery.html`)
 
 ## Two goals (nothing else matters)
-1. **The reader understands the figure fast.** One idea per step. Show cause and effect with motion. Keep text short and anchored on the diagram.
-2. **The output is accurate, crisp, and theme-agnostic.** Author **semantic data only**: no HTML, CSS, JS, colors, or fonts. Every `tools/check.mjs` run produces **both** standalone vector `.svg` files (`diagram.svg` + `diagram.<theme>.svg`, ready for PPT/Figma/Illustrator/Visio/Docs) **and** a self-contained interactive `index.html`.
+1. **The reader understands the figure fast.** One idea per step. Show cause and effect with motion and smooth camera framing. Keep text short and anchored on the diagram.
+2. **The output is accurate, crisp, and theme-agnostic.** Author **semantic data only**: no HTML, CSS, JS, colors, or fonts. Every `tools/check.mjs` run produces **both** standalone full-canvas vector `.svg` files (`diagram.svg` + `diagram.<theme>.svg`, ready for PPT/Figma/Illustrator/Visio/Docs) **and** a self-contained interactive `index.html`.
 
 ## Iron Law #1 for Text-Only / Spec-Clause Generation: ZERO HALLUCINATION (第一铁律：零脑补)
 When generating a diagram from pure text, spec clauses, or a conversational prompt without `original.png`:
@@ -84,9 +87,13 @@ When generating a diagram from pure text, spec clauses, or a conversational prom
      - `link`: `type: "link"`, `from`, `to` (`"id"`, `"id.side"`, `"id.side:frac"`, OR **cross-track timing anchor** `"<waveId>@<cycle>[:top|bottom|mid]"` / `"<waveId>@<nodeChar>"` which auto-routes smooth WaveDrom causal S-curves, outward hop arcs, or `arrow: "both"` horizontal dimension spans), `style: "line"|"bus"|"guide"|"block"`, `z: "auto"|"top"`, `dashed`, `arrow` (`none|end|start|both`), `label`, `labelBg`, `row` (optional slot override in `sequence`), `constraint: false` (lateral/non-ranking link in `elk`/`graphviz`).
      - `label`: `type: "label"`, `text`, `anchor`, `strong`, optional `attach: "<id>"` or `row`/`col`.
 
-3. **Design steps for ADHD readers** (strict budgets enforced as errors by `lint`):
-   - `3–10` steps per scene; main scene step 1 is an overview (**no `focus`**); ≥ 1 focused step (`focus` ≤ 6 ids).
-   - Motion: `tokens` (`via`, `tone`, `after`, `once`, `repeat`), `flow`, `trace` (single-pass stroke draw-in), `set`, `mark` (`danger|ok|off`), `show`/`hide`, `regions` (≤ 3), `badges` (≤ 6, ≤ 2 chars), `notes` (≤ 2, ≤ 12 visual chars).
+3. **Design steps for ADHD readers & smooth tutorial pacing** (strict budgets enforced as errors by `lint`):
+   - `3–24` steps per scene (adaptive `.dots` progress bar fits 12–24 steps cleanly on a single line); main scene step 1 is an overview (**no `focus`**); ≥ 1 focused step (`focus` ≤ 6 ids).
+   - **Cinema Camera (`camera`) & Trail (`trail`)**:
+     - `scene.camera`: `"fit"` (default) or `"focus"` (auto-zooms each focused step to frame `focus` + current-step `notes`/`regions`/`badges` without clipping; empty `focus` falls back to `"fit"`).
+     - `step.camera`: `"fit"` | `"focus"` | `{ target?, pad?, maxZoom?, zoom?, dur? }` (`pad` default `44`, `maxZoom` `1..4` default `2.2`, `zoom` `1..4|null`, `dur` `0..2000` ms default `460`, `easeInOutCubic` rAF; yields on manual zoom/pan and restores on step change; instant settle in `still` / `prefers-reduced-motion`).
+     - **Recommended tutorial combo**: `scene.trail: "auto"` + `scene.camera: "focus"` + `step.trace` (single-pass draw-in) + `step.tokens[].once: true` + `step.pulse` (single 680ms zero-displacement glow/stroke entry pulse, no `transform: scale`).
+   - Motion & overlays: `tokens` (`via`, `tone`, `after`, `once`, `repeat`), `flow`, `trace`, `pulse`, `set`, `mark` (`danger|ok|off`), `show`/`hide`, `regions` (≤ 3), `badges` (≤ 6, ≤ 2 chars), `notes` (≤ 2, ≤ 12 visual chars).
    - Captions: `title` ≤ 18 visual chars; `say` ≤ 70 visual chars (≤ 2 `**bold**` pairs).
 
 4. **Verify and export with one command** (run from `<diamotion>`):
@@ -94,9 +101,9 @@ When generating a diagram from pure text, spec clauses, or a conversational prom
    node tools/check.mjs <dir>/diagram.json [--themes paper,midnight] [--out <dir>] [--svg-steps] [--svg-bg solid|transparent] [--no-svg] [--no-shots] [--no-compare]
    ```
    `check.mjs` runs 4 stages and writes `<dir>/check-report.json`:
-   1. `lint` — structure, forbidden style keys, tri-state `sourceText`/`prompt` + `sourceItems` completeness, strict ADHD budgets.
+   1. `lint` — structure, forbidden style keys, tri-state `sourceText`/`prompt` + `sourceItems` completeness, strict ADHD budgets (`3–24` steps, `camera`, `pulse`).
    2. `layout + build` — `faithful` / `graphviz` / `elk` / `grid` / `sequence` / `manual` resolution → `<dir>/index.html`.
-   3. `audit + shots + svg` — live headless Shadow DOM audit enforcing all hard redlines (`wire-node-pierce`, `wire-collinear-overlap`, `wire-text-cross` + text overflow/overlap, `group-border-clash`, `group-member-outside`, viewBox clip) across every `theme × scene × step`, capturing `<dir>/shots/*.png` **and** exporting SVGO-cleaned, computed-style-baked standalone `<dir>/diagram.svg` (paper) + `<dir>/diagram.midnight.svg` (zero `var(--*)` or `color-mix()`, ready for PPT/Figma/Visio).
+   3. `audit + shots + svg` — live headless Shadow DOM audit enforcing all hard redlines (`wire-node-pierce`, `wire-collinear-overlap`, `wire-text-cross`, `group-border-clash`, `group-member-outside`, `camera-focus-clipped`, full-viewBox clip & text overlap) across every `theme × scene × step`, capturing `<dir>/shots/*.png` **and** exporting SVGO-cleaned, computed-style-baked full-canvas standalone `<dir>/diagram.svg` (paper) + `<dir>/diagram.midnight.svg` (zero `var(--*)` or `color-mix()`, ready for PPT/Figma/Visio; `--svg-steps` preserves each step's camera viewBox).
    4. `compare` — side-by-side `<dir>/compare.png` when `original.png` is present (`SKIP` for text-only diagrams).
 
    **Loop until `RESULT: PASS` (`0 errors / 0 warnings`), AND visually inspect rendered shots (`paper` & `midnight`)!**

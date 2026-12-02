@@ -15,6 +15,7 @@ import {
 import {
   DOM_AUDIT_CHECKS,
   createAuditContext,
+  exportCleanSvgInDom,
   normalizeComputedColor,
 } from '../src/audit/dom-checks.mjs';
 import {
@@ -1838,4 +1839,129 @@ test('audit v3.7 deep hardening: catches wire-collinear-overlap and group-member
   const wcKeys = wcRes.findings.map(f => f.key);
   assert.ok(wcKeys.includes('llbl-wave-clash|eWaveBad|wMid'), `expected llbl-wave-clash on eWaveBad, got ${wcKeys.join(', ')}`);
   assert.equal(wcKeys.some(k => k.includes('eWaveGood')), false, 'corridor-placed wave link label passes cleanly');
+});
+
+test('audit v3.9: uses fullViewBox for layout bounds, enforces camera-focus-clipped, and exports panoramic vs step SVGs', () => {
+  // 1. Zoomed camera (0,0 320x200) over a 800x500 fullViewBox:
+  //    - off-camera dimmed node nFar at (520, 320) is inside fullViewBox -> NO false vb-clip!
+  //    - focused node nFocusOk & visible note inside camVb -> PASS
+  const zoomedPassSvg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 640, height: 400 },
+    viewBox: { x: 0, y: 0, width: 320, height: 200 },
+    children: [
+      createMockElement('g', {
+        classes: ['node', 'is-focus'],
+        attrs: { 'data-id': 'nFocusOk' },
+        children: [
+          createMockElement('rect', { classes: ['shape'], bbox: { x: 40, y: 40, w: 100, h: 50 } }),
+          createMockElement('text', { classes: ['lbl'], text: 'Ingress', bbox: { x: 55, y: 56, w: 60, h: 18 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['node', 'is-dim'],
+        attrs: { 'data-id': 'nFar' },
+        children: [
+          createMockElement('rect', { classes: ['shape'], bbox: { x: 520, y: 320, w: 120, h: 50 } }),
+          createMockElement('text', { classes: ['lbl'], text: 'FarEgress', bbox: { x: 540, y: 336, w: 70, h: 18 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['note'],
+        children: [
+          createMockElement('rect', { bbox: { x: 160, y: 45, w: 100, h: 28 } }),
+          createMockElement('text', { text: 'TipOk', bbox: { x: 170, y: 51, w: 70, h: 16 } }),
+        ],
+      }),
+    ],
+  });
+  const passRoot = createMockElement('shadow-root', { children: [zoomedPassSvg] });
+  passRoot.host = { fullViewBox: { x: 0, y: 0, w: 800, h: 500 } };
+  const passRes = runDomChecks(passRoot, 1);
+  assert.deepEqual(passRes.findings, [], `zoomed camera with off-camera elements in fullViewBox must pass, got: ${JSON.stringify(passRes.findings)}`);
+
+  // 2. Clipped focused node & note under zoomed camera trigger camera-focus-clipped!
+  const zoomedClipSvg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 640, height: 400 },
+    viewBox: { x: 0, y: 0, width: 320, height: 200 },
+    children: [
+      createMockElement('g', {
+        classes: ['node', 'is-focus'],
+        attrs: { 'data-id': 'nFocusClip' },
+        children: [
+          createMockElement('rect', { classes: ['shape'], bbox: { x: 260, y: 40, w: 100, h: 50 } }),
+          createMockElement('text', { classes: ['lbl'], text: 'Clipped', bbox: { x: 270, y: 56, w: 60, h: 18 } }),
+        ],
+      }),
+      createMockElement('g', {
+        classes: ['note'],
+        children: [
+          createMockElement('rect', { bbox: { x: 250, y: 120, w: 100, h: 28 } }),
+          createMockElement('text', { text: 'ClippedNote', bbox: { x: 260, y: 126, w: 80, h: 16 } }),
+        ],
+      }),
+    ],
+  });
+  const clipRoot = createMockElement('shadow-root', { children: [zoomedClipSvg] });
+  clipRoot.host = { fullViewBox: { x: 0, y: 0, w: 800, h: 500 } };
+  const clipRes = runDomChecks(clipRoot, 1);
+  const clipKeys = clipRes.findings.map(f => f.key);
+  assert.ok(clipKeys.includes('camera-focus-clipped|node:nFocusClip'), `expected camera-focus-clipped on node, got ${clipKeys.join(', ')}`);
+  assert.ok(clipKeys.includes('camera-focus-clipped|note:ClippedNote'), `expected camera-focus-clipped on note, got ${clipKeys.join(', ')}`);
+
+  // 3. exportCleanSvgInDom({ useFullViewBox: true }) emits panoramic fullViewBox even when svg.dg is zoomed
+  const prevDoc = globalThis.document;
+  const prevXml = globalThis.XMLSerializer;
+  const prevCS = globalThis.getComputedStyle;
+  try {
+    const mkCloneable = (tag, attrs = {}) => {
+      const a = new Map(Object.entries(attrs));
+      const el = {
+        tagName: tag,
+        children: [],
+        classList: { contains: () => false },
+        viewBox: tag === 'svg' ? { baseVal: { x: 0, y: 0, width: 320, height: 200 } } : undefined,
+        getAttribute: k => (a.has(k) ? a.get(k) : null),
+        setAttribute: (k, v) => a.set(k, String(v)),
+        removeAttribute: k => a.delete(k),
+        cloneNode() { return mkCloneable(tag, Object.fromEntries(a)); },
+        insertBefore(child) { el.children.unshift(child); },
+        querySelectorAll: () => [],
+      };
+      return el;
+    };
+    const origSvg = mkCloneable('svg');
+    const stageEl = { classList: { contains: () => false } };
+    const playerMock = {
+      fullViewBox: { x: -16, y: -16, w: 832, h: 532 },
+      shadowRoot: {
+        querySelector(sel) {
+          if (sel === 'svg.dg') return origSvg;
+          if (sel === '.stage') return stageEl;
+          return null;
+        },
+      },
+    };
+    globalThis.document = {
+      querySelector: sel => (sel === 'dg-player' ? playerMock : null),
+      createElementNS: (_ns, tag) => mkCloneable(tag),
+    };
+    globalThis.getComputedStyle = () => ({ backgroundColor: 'rgb(255, 255, 255)' });
+    globalThis.XMLSerializer = class {
+      serializeToString(el) { return `viewBox="${el.getAttribute('viewBox')}" w="${el.getAttribute('width')}" h="${el.getAttribute('height')}"`; }
+    };
+
+    const fullMarkup = exportCleanSvgInDom({ bg: 'transparent', useFullViewBox: true });
+    assert.equal(fullMarkup, 'viewBox="-16 -16 832 532" w="832" h="532"');
+    const stepMarkup = exportCleanSvgInDom({ bg: 'transparent', useFullViewBox: false });
+    assert.equal(stepMarkup, 'viewBox="0 0 320 200" w="320" h="200"');
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+    if (prevXml === undefined) delete globalThis.XMLSerializer;
+    else globalThis.XMLSerializer = prevXml;
+    if (prevCS === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = prevCS;
+  }
 });

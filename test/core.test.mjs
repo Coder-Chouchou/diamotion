@@ -7,7 +7,8 @@ import vm from 'node:vm';
 
 import {
   SIDES, LABEL_SIDES, SHAPES, ORIENTS, GROUP_BORDERS, GROUP_FILLS,
-  GROUP_LABEL_POS, VERTICAL_DIRS, WAVE_SEG_TYPES, MARKS, TOKEN_TONES, BADGE_CORNERS, SCENE_TRAILS,
+  GROUP_LABEL_POS, VERTICAL_DIRS, WAVE_SEG_TYPES, MARKS, TOKEN_TONES, BADGE_CORNERS,
+  SCENE_TRAILS, SCENE_CAMERAS, STEP_CAMERA_MODES, CAMERA_DEFAULTS,
   LINK_STYLES, LINK_Z_LAYERS, LAYOUT_ENGINES, AUTO_LAYOUT_ENGINES, GV_ENGINES, GV_SPLINES,
   LAYOUT_DIRS, LAYOUT_ROUTING,
   LAYOUT_WRAPPING, LAYER_CONSTRAINTS, ELEMENT_TYPES,
@@ -73,7 +74,7 @@ test('model: constants & pure scalar helpers', () => {
   assert.ok(LAYER_CONSTRAINTS.has('FIRST_SEPARATE'));
   assert.ok(FORBIDDEN_STYLE_KEYS.has('color') && FORBIDDEN_STYLE_KEYS.has('backgroundColor'));
   assert.ok(NON_VERBATIM_TAG_RE.test('推断 · 非原文'));
-  assert.deepEqual(BUDGET, { steps: [3, 10], say: 70, title: 18, note: 12, notes: 2, focus: 6, summary: 40 });
+  assert.deepEqual(BUDGET, { steps: [3, 24], say: 70, title: 18, note: 12, notes: 2, focus: 6, summary: 40 });
 
   assert.equal(isFinNum(0), true);
   assert.equal(isFinNum(-3.5), true);
@@ -1426,4 +1427,62 @@ test('WaveDrom core: parseWaveTokens, parseEndpoint @cycle/node specs, waveBox t
   // 6. Explicit [cx, cy] point `group.labelPos` resolves centered bounding box
   const ptGb = groupLabelBox({ id: 'g1', type: 'group', x: 50, y: 50, w: 200, h: 100, label: 'Recovery_Hub', labelPos: [320, 95] }, 16);
   assert.ok(ptGb && Math.abs((ptGb.x + ptGb.w / 2) - 320) < 0.5 && Math.abs((ptGb.y + ptGb.h / 2) - 95) < 0.5);
+});
+
+test('v3.9 core: camera & pulse constants, validateDiagramRuntime, and schema alignment', () => {
+  assert.ok(SCENE_CAMERAS.has('fit') && SCENE_CAMERAS.has('focus'));
+  assert.ok(STEP_CAMERA_MODES.has('fit') && STEP_CAMERA_MODES.has('focus'));
+  assert.deepEqual(CAMERA_DEFAULTS, {
+    pad: 44,
+    maxZoom: 2.2,
+    dur: 460,
+    minZoom: 1,
+    maxZoomLimit: 4,
+    maxDur: 2000,
+  });
+
+  const valid = {
+    canvas: { w: 1000, h: 500 },
+    elements: [
+      { id: 'n1', type: 'node', label: 'A', x: 40, y: 80, w: 100, h: 50 },
+      { id: 'n2', type: 'node', label: 'B', x: 700, y: 280, w: 100, h: 50 },
+      { id: 'e1', type: 'link', from: 'n1', to: 'n2' },
+    ],
+    scenes: [
+      {
+        id: 'main',
+        camera: 'focus',
+        trail: 'auto',
+        steps: [
+          { title: 'Overview', say: 'Overview', camera: 'fit' },
+          { title: 'Zoom', say: 'Focus A', focus: ['n1'], pulse: ['n2'], camera: { target: ['n1', 'e1'], pad: 36, maxZoom: 2.6, zoom: null, dur: 480 } },
+          { title: 'Zoom Fixed', say: 'Zoom B', focus: ['n2'], camera: { target: 'n2', zoom: 2.0, dur: 0 } },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(validateDiagramRuntime(valid), []);
+
+  const invalid = structuredClone(valid);
+  invalid.scenes[0].camera = 'pan';
+  invalid.scenes[0].steps[0].camera = 'close';
+  invalid.scenes[0].steps[1].pulse = ['ghostPulse'];
+  invalid.scenes[0].steps[1].camera = { target: ['ghostCam'], pad: 0, maxZoom: 6, zoom: 0.5, dur: 3000 };
+  invalid.scenes[0].steps[2].camera = { target: [] };
+  const errs = validateDiagramRuntime(invalid);
+  assert.ok(errs.some(e => e.includes('scenes[0].camera 无效')));
+  assert.ok(errs.some(e => e.includes('steps[0].camera 无效')));
+  assert.ok(errs.some(e => e.includes('不存在的 id: ghostPulse')));
+  assert.ok(errs.some(e => e.includes('不存在的 id: ghostCam')));
+  assert.ok(errs.some(e => e.includes('camera.pad 必须为正数')));
+  assert.ok(errs.some(e => e.includes('camera.maxZoom')));
+  assert.ok(errs.some(e => e.includes('camera.zoom')));
+  assert.ok(errs.some(e => e.includes('camera.dur')));
+  assert.ok(errs.some(e => e.includes('camera.target 不能为空数组')));
+
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schema', 'diagram.schema.json'), 'utf8'));
+  assert.deepEqual(schema.properties.scenes.items.properties.camera.enum, ['fit', 'focus']);
+  assert.ok(schema.$defs.cameraSpec);
+  assert.ok(Object.hasOwn(schema.$defs.step.properties, 'camera'));
+  assert.ok(Object.hasOwn(schema.$defs.step.properties, 'pulse'));
 });

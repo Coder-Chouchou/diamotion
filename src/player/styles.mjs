@@ -86,8 +86,8 @@ button{ font:inherit; font-size:13px; padding:5px 12px; border-radius:6px; borde
 button:hover:not(:disabled){ border-color:var(--_ink3); }
 button:disabled{ opacity:.35; cursor:default; }
 button.primary{ background:var(--_ink); color:var(--_surface); border-color:var(--_ink); font-weight:600; min-width:64px; }
-.dots{ display:flex; gap:5px; flex:1; justify-content:center; min-width:120px; }
-.dots button{ width:26px; height:6px; padding:0; border:0; border-radius:3px; background:var(--_border); }
+.dots{ display:flex; align-items:center; gap:clamp(2px, 0.5vw, 5px); flex:1 1 120px; justify-content:center; min-width:0; overflow:hidden; }
+.dots button{ flex:0 1 22px; min-width:6px; width:auto; height:6px; padding:0; border:0; border-radius:3px; background:var(--_border); }
 .dots button.done{ background:var(--_ink3); }
 .dots button.on{ background:var(--_accent); }
 .hint{ font-size:11px; color:var(--_ink3); }
@@ -112,6 +112,9 @@ button.primary{ background:var(--_ink); color:var(--_surface); border-color:var(
 .el.is-dim{ opacity:var(--_dim); }
 .el.is-visited{ opacity:var(--_visited); }
 .el.is-hidden{ opacity:0; pointer-events:none; }
+.el.is-pulse{ animation:dgpulse var(--dg-pulse-dur, 680ms) var(--_ease) 1; }
+.node.is-pulse .shape, .group.is-pulse .frame{ animation:dgpulse-stroke var(--dg-pulse-dur, 680ms) var(--_ease) 1; }
+.link.is-pulse .wire:not(.lane){ animation:dgpulse-wire var(--dg-pulse-dur, 680ms) var(--_ease) 1; }
 .el[data-tip]{ cursor:help; }
 text{ font-family:var(--_font); }
 
@@ -274,10 +277,18 @@ text{ font-family:var(--_font); }
 @keyframes dgpop{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
 @keyframes dgreg{ from{ opacity:0; } to{ opacity:1; } }
 @keyframes dgchg{ 0%{ opacity:0; } 100%{ opacity:1; } }
+@keyframes dgpulse{
+  0%{ opacity:.78; filter:drop-shadow(0 0 0 transparent); }
+  38%{ opacity:1; filter:drop-shadow(0 0 9px color-mix(in srgb, var(--_accent) 78%, transparent)); }
+  100%{ opacity:1; filter:drop-shadow(0 0 0 transparent); }
+}
+@keyframes dgpulse-stroke{ 38%{ stroke-width:calc(var(--_fw) * 1.5); } }
+@keyframes dgpulse-wire{ 38%{ stroke-width:calc(var(--_lw) * 2.2); } }
 @media (prefers-reduced-motion: reduce){
   .el, .node .shape, .link .wire{ transition:none; }
   .link.is-flow .flow, .link.is-flow.is-flow-rev .flow{ animation:none; }
   .link.is-trace .trace, .link.is-trace.is-trace-rev .trace{ animation:none; }
+  .el.is-pulse, .node.is-pulse .shape, .group.is-pulse .frame, .link.is-pulse .wire{ animation:none; }
   .note, .region, .badge, .lbl.chg, .label.chg{ animation:none; }
 }
 :host([still]) *{ transition:none !important; animation:none !important; }`;

@@ -27,6 +27,7 @@ import {
 import { renderStepNotes } from '../src/player/notes.mjs';
 import { computeRegionBox, renderStepBadges, renderStepRegions } from '../src/player/overlays.mjs';
 import { buildStepToken, computeTokenSchedule, renderStepTokens } from '../src/player/tokens.mjs';
+import { computeCameraTarget, createCameraController, easeInOutCubic } from '../src/player/camera.mjs';
 import { defineDgPlayer } from '../src/player/component.mjs';
 import { renderOfflineHtml } from '../src/pipeline/build-html.mjs';
 
@@ -246,10 +247,14 @@ test('player bundle: registers <dg-player>, exposes window.DgPlayer + DgPlayer.c
   const dataDesc = Object.getOwnPropertyDescriptor(Registered.prototype, 'data');
   const sceneDesc = Object.getOwnPropertyDescriptor(Registered.prototype, 'scene');
   const stepDesc = Object.getOwnPropertyDescriptor(Registered.prototype, 'step');
+  const fullVbDesc = Object.getOwnPropertyDescriptor(Registered.prototype, 'fullViewBox');
+  const curVbDesc = Object.getOwnPropertyDescriptor(Registered.prototype, 'currentViewBox');
   assert.equal(typeof dataDesc.get, 'function');
   assert.equal(typeof dataDesc.set, 'function');
   assert.equal(typeof sceneDesc.get, 'function');
   assert.equal(typeof stepDesc.get, 'function');
+  assert.equal(typeof fullVbDesc.get, 'function');
+  assert.equal(typeof curVbDesc.get, 'function');
 
   // Verify DgPlayer.check matches validateDiagramRuntime
   assert.deepEqual([...Registered.check(null)], validateDiagramRuntime(null));
@@ -1488,5 +1493,180 @@ test('svg-wave v3.8: WaveDrom square-wave clocks, edge arrows, slew-matched tran
     assert.ok(layers.linksTop.children.includes(gMap.e_trig), 'wave timing link defaults to L-links-top');
     const trigWire = gMap.e_trig.children.find(c => c.getAttribute('class') === 'wire');
     assert.ok(trigWire && /\bC-?\d/.test(trigWire.getAttribute('d')), 'runtime wave@cycle fallback emits smooth cubic Bezier');
+  });
+});
+
+test('v3.9 camera & pulse: adaptive .dots, zero-displacement pulse, computeCameraTarget, rAF controller, and manual zoom yield', () => {
+  // 1. Styles: adaptive .dots & zero-displacement pulse (no transform/scale in dgpulse keyframes!)
+  assert.ok(PLAYER_STYLES.includes('flex:0 1 22px; min-width:6px;'));
+  assert.ok(PLAYER_STYLES.includes('.el.is-pulse{ animation:dgpulse'));
+  assert.ok(PLAYER_STYLES.includes('.el.is-pulse, .node.is-pulse .shape, .group.is-pulse .frame, .link.is-pulse .wire{ animation:none; }'));
+  const pulseKeyframes = PLAYER_STYLES.match(/@keyframes dgpulse[\s\S]*?(?=@media)/);
+  assert.ok(pulseKeyframes && !/transform|scale/i.test(pulseKeyframes[0]), 'pulse animations must NEVER use transform/scale');
+
+  // 2. Pure computeCameraTarget calculations
+  const vb = { x: 0, y: 0, w: 1000, h: 500 };
+  const idx = {
+    n1: { id: 'n1', type: 'node', _box: { x: 60, y: 180, w: 120, h: 60 } },
+    n2: { id: 'n2', type: 'node', _box: { x: 760, y: 200, w: 120, h: 60 } },
+    e1: { id: 'e1', type: 'link', _wirePts: [[180, 210], [760, 230]] },
+  };
+  const baseCamCtx = { svg: null, idx, gMap: {}, vb, noteBoxes: [], regionBoxes: [], badgeBoxes: [] };
+
+  // "fit" & empty focus fall back to full viewBox
+  assert.deepEqual(computeCameraTarget(baseCamCtx, { camera: 'fit' }, { focus: ['n1'] }), { zoom: 1, panX: 0, panY: 0, dur: 460 });
+  assert.deepEqual(computeCameraTarget(baseCamCtx, { camera: 'focus' }, {}), { zoom: 1, panX: 0, panY: 0, dur: 460 });
+
+  // "focus" frames n1 + noteBox inside zoomed viewBox without clipping
+  const noteBox = { x: 200, y: 150, w: 110, h: 28 };
+  const tFocus = computeCameraTarget({ ...baseCamCtx, noteBoxes: [noteBox] }, { camera: 'focus' }, { focus: ['n1'] });
+  assert.ok(tFocus.zoom > 1.5 && tFocus.zoom <= 2.2, `expected zoomed focus (got ${tFocus.zoom})`);
+  const camW = vb.w / tFocus.zoom;
+  const camH = vb.h / tFocus.zoom;
+  assert.ok(tFocus.panX <= 60 && tFocus.panX + camW >= 310, 'focused node and note fit horizontally inside camera');
+  assert.ok(tFocus.panY <= 150 && tFocus.panY + camH >= 240, 'focused node and note fit vertically inside camera');
+
+  // Explicit { target, zoom, dur } centers around target & clamps pan inside vb
+  const tExplicit = computeCameraTarget(baseCamCtx, {}, { camera: { target: 'n2', zoom: 2.5, dur: 300 } });
+  assert.equal(tExplicit.zoom, 2.5);
+  assert.equal(tExplicit.dur, 300);
+  assert.ok(tExplicit.panX >= 0 && tExplicit.panX <= vb.w - vb.w / 2.5);
+  assert.ok(tExplicit.panY >= 0 && tExplicit.panY <= vb.h - vb.h / 2.5);
+
+  // 3. easeInOutCubic & createCameraController rAF interpolation + cancel
+  assert.equal(easeInOutCubic(0), 0);
+  assert.equal(easeInOutCubic(0.5), 0.5);
+  assert.equal(easeInOutCubic(1), 1);
+
+  const prevPerf = globalThis.performance;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  let fakeNow = 100;
+  let nextCb = null;
+  let rafSeq = 0;
+  globalThis.performance = { now: () => fakeNow };
+  globalThis.requestAnimationFrame = cb => { nextCb = cb; return ++rafSeq; };
+  globalThis.cancelAnimationFrame = () => { nextCb = null; };
+  try {
+    const ctrl = createCameraController();
+    const frames = [];
+    ctrl.animateTo({
+      vb,
+      from: { zoom: 1, panX: 0, panY: 0 },
+      to: { zoom: 2, panX: 100, panY: 50 },
+      dur: 400,
+      instant: false,
+      onFrame: (z, px, py) => frames.push({ z, px, py }),
+    });
+    assert.ok(nextCb, 'rAF scheduled for animated transition');
+    let cb = nextCb; nextCb = null; cb(300); // midpoint t=0.5 -> ease=0.5
+    assert.equal(frames.length, 1);
+    assert.ok(frames[0].z > 1.2 && frames[0].z < 1.6);
+    assert.ok(nextCb, 'next rAF scheduled');
+    cb = nextCb; nextCb = null; cb(550); // past end -> settles cleanly
+    assert.equal(nextCb, null);
+    assert.deepEqual(frames[frames.length - 1], { z: 2, px: 100, py: 50 });
+
+    // Cancel aborts mid-flight
+    ctrl.animateTo({
+      vb,
+      from: { zoom: 1, panX: 0, panY: 0 },
+      to: { zoom: 2, panX: 200, panY: 100 },
+      dur: 400,
+      instant: false,
+      onFrame: (z, px, py) => frames.push({ z, px, py }),
+    });
+    assert.ok(nextCb);
+    ctrl.cancel();
+    assert.equal(nextCb, null);
+  } finally {
+    globalThis.performance = prevPerf;
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+
+  // 4. Full <dg-player> runtime integration: fullViewBox, currentViewBox, pulse, instant still settle, manual zoom yield
+  withMockDocument(() => {
+    const registry = new Map();
+    const els = {
+      '.title': makeMockEl('span'), '.src': makeMockEl('span'), '.seg': makeMockEl('div'),
+      '.z-out': makeMockEl('button'), '.z-reset': makeMockEl('button'), '.z-in': makeMockEl('button'),
+      '.orig-btn': makeMockEl('button'), '.summary': makeMockEl('div'), '.legend': makeMockEl('div'),
+      '.stage': makeMockEl('div'), 'svg.dg': makeMockEl('svg'), '.tip': makeMockEl('div'),
+      '.orig': makeMockEl('div'), '.orig img': makeMockEl('img'), '.err': makeMockEl('div'),
+      '.idx': makeMockEl('span'), '.ctitle': makeMockEl('span'), '.tag': makeMockEl('span'),
+      '.say': makeMockEl('div'), '.ref': makeMockEl('div'), '.prev': makeMockEl('button'),
+      '.play': makeMockEl('button'), '.next': makeMockEl('button'), '.dots': makeMockEl('div'),
+      '.hint': makeMockEl('span'),
+    };
+    class MockHTMLElement {
+      constructor() { this._attrs = new Map(); this.isConnected = true; }
+      attachShadow() { return { innerHTML: '', querySelector: s => els[s] || null, addEventListener() {} }; }
+      getAttribute(k) { return this._attrs.has(k) ? this._attrs.get(k) : null; }
+      setAttribute(k, v) { this._attrs.set(k, String(v)); }
+      hasAttribute(k) { return this._attrs.has(k); }
+      addEventListener() {}
+      removeEventListener() {}
+      dispatchEvent() {}
+      querySelector() { return null; }
+    }
+    const prevCE = globalThis.CustomEvent;
+    globalThis.CustomEvent = class CustomEvent {
+      constructor(type, init) { this.type = type; this.detail = init && init.detail; }
+    };
+    try {
+      const PlayerCtor = defineDgPlayer({
+        HTMLElement: MockHTMLElement,
+        customElements: { get: n => registry.get(n), define: (n, c) => registry.set(n, c) },
+      });
+      const p = new PlayerCtor();
+      p.setAttribute('still', '');
+      p.connectedCallback();
+      p.data = {
+        title: 'Cinema Camera Player Test',
+        canvas: { w: 1000, h: 500, pad: 0 },
+        kinds: { k1: { slot: 1 } },
+        elements: [
+          { id: 'n1', type: 'node', kind: 'k1', label: 'Ingress', x: 60, y: 190, w: 120, h: 60 },
+          { id: 'n2', type: 'node', kind: 'k1', label: 'Egress', x: 780, y: 190, w: 120, h: 60 },
+          { id: 'e1', type: 'link', kind: 'k1', from: 'n1.right', to: 'n2.left' },
+        ],
+        scenes: [
+          {
+            id: 'main',
+            camera: 'focus',
+            steps: [
+              { title: 'Overview', say: 'Full view.', camera: 'fit' },
+              { title: 'Focus n1', say: 'Zoom into Ingress.', focus: ['n1'], pulse: ['n2'], notes: [{ at: 'n1', text: 'Ingress' }] },
+              { title: 'Pull Back', say: 'Back to full.', camera: 'fit' },
+            ],
+          },
+        ],
+      };
+
+      assert.deepEqual(p.fullViewBox, { x: 0, y: 0, w: 1000, h: 500 });
+      assert.deepEqual(p.currentViewBox, { x: 0, y: 0, w: 1000, h: 500 });
+      assert.equal(p.zoom, 1);
+
+      // Step 1: instant zoom under still, pulse on n2 keeps n2 un-dimmed
+      p.goto(0, 1);
+      assert.ok(p.zoom > 1.5);
+      assert.deepEqual(p.fullViewBox, { x: 0, y: 0, w: 1000, h: 500 });
+      assert.ok(p.currentViewBox.w < p.fullViewBox.w);
+      assert.equal(p._g.n2.classList.contains('is-pulse'), true);
+      assert.equal(p._g.n2.classList.contains('is-dim'), false);
+
+      // Manual zoom yields and updates currentViewBox; stepping to step 2 ("fit") restores declarative camera
+      p.setZoom(3, 0.5, 0.5);
+      assert.equal(p.zoom, 3);
+      assert.equal(p.currentViewBox.w, 333.3);
+      p.goto(0, 2);
+      assert.equal(p.zoom, 1);
+      assert.deepEqual(p.currentViewBox, { x: 0, y: 0, w: 1000, h: 500 });
+      assert.equal(p._g.n2.classList.contains('is-pulse'), false);
+    } finally {
+      if (prevCE === undefined) delete globalThis.CustomEvent;
+      else globalThis.CustomEvent = prevCE;
+    }
   });
 });

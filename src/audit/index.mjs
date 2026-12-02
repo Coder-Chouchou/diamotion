@@ -280,21 +280,28 @@ export async function auditAndShot(diagramObj, htmlPath, {
           }
 
           if (svgOutDir && ((si === 0 && stepIdx === 0) || svgSteps)) {
-            const rawSvg = await br.evalJs(
-              `window.__dgAudit.exportCleanSvg(${JSON.stringify({ bg: svgBg === 'transparent' ? 'transparent' : 'solid' })})`
-            );
-            if (typeof rawSvg === 'string' && rawSvg.trim()) {
-              const cleanSvg = optimizeExportedSvg(rawSvg);
-              if (si === 0 && stepIdx === 0) {
+            const bgOpt = svgBg === 'transparent' ? 'transparent' : 'solid';
+            if (si === 0 && stepIdx === 0) {
+              const rawTopSvg = await br.evalJs(
+                `window.__dgAudit.exportCleanSvg(${JSON.stringify({ bg: bgOpt, useFullViewBox: true })})`
+              );
+              if (typeof rawTopSvg === 'string' && rawTopSvg.trim()) {
+                const cleanTopSvg = optimizeExportedSvg(rawTopSvg);
                 const topSvgName = th === primarySvgTheme ? 'diagram.svg' : `diagram.${th}.svg`;
                 const topSvgPath = path.join(svgOutDir, topSvgName);
-                fs.writeFileSync(topSvgPath, cleanSvg, 'utf8');
+                fs.writeFileSync(topSvgPath, cleanTopSvg, 'utf8');
                 svgs.push(topSvgPath);
               }
-              if (svgSteps) {
+            }
+            if (svgSteps) {
+              const rawStepSvg = await br.evalJs(
+                `window.__dgAudit.exportCleanSvg(${JSON.stringify({ bg: bgOpt, useFullViewBox: false })})`
+              );
+              if (typeof rawStepSvg === 'string' && rawStepSvg.trim()) {
+                const cleanStepSvg = optimizeExportedSvg(rawStepSvg);
                 const stepSvgName = `${th}-${sc.id}-${String(stepNum).padStart(2, '0')}.svg`;
                 const stepSvgPath = path.join(svgOutDir, 'svg', stepSvgName);
-                fs.writeFileSync(stepSvgPath, cleanSvg, 'utf8');
+                fs.writeFileSync(stepSvgPath, cleanStepSvg, 'utf8');
                 svgs.push(stepSvgPath);
               }
             }

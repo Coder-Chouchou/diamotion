@@ -49,6 +49,16 @@ const MARKS = new Set(['danger', 'ok', 'off']);
 const TOKEN_TONES = new Set(['accent', 'ok', 'danger', 'kind']);
 const BADGE_CORNERS = new Set(['tl', 'tr', 'bl', 'br']);
 const SCENE_TRAILS = new Set(['off', 'auto']);
+const SCENE_CAMERAS = new Set(['fit', 'focus']);
+const STEP_CAMERA_MODES = new Set(['fit', 'focus']);
+const CAMERA_DEFAULTS = {
+  pad: 44,
+  maxZoom: 2.2,
+  dur: 460,
+  minZoom: 1,
+  maxZoomLimit: 4,
+  maxDur: 2000,
+};
 const LINK_STYLES = new Set(['line', 'bus', 'guide', 'block']);
 const LINK_Z_LAYERS = new Set(['auto', 'top']);
 const LAYOUT_ENGINES = new Set(['faithful', 'elk', 'grid', 'sequence', 'graphviz', 'manual']);
@@ -69,7 +79,7 @@ const FORBIDDEN_STYLE_KEYS = new Set([
 const NON_VERBATIM_TAG_RE = /推断|非原文|示意|假设|通用知识/;
 
 const BUDGET = {
-  steps: [3, 10],
+  steps: [3, 24],
   say: 70,
   title: 18,
   note: 12,
@@ -532,6 +542,9 @@ __exports.MARKS = MARKS;
 __exports.TOKEN_TONES = TOKEN_TONES;
 __exports.BADGE_CORNERS = BADGE_CORNERS;
 __exports.SCENE_TRAILS = SCENE_TRAILS;
+__exports.SCENE_CAMERAS = SCENE_CAMERAS;
+__exports.STEP_CAMERA_MODES = STEP_CAMERA_MODES;
+__exports.CAMERA_DEFAULTS = CAMERA_DEFAULTS;
 __exports.LINK_STYLES = LINK_STYLES;
 __exports.LINK_Z_LAYERS = LINK_Z_LAYERS;
 __exports.LAYOUT_ENGINES = LAYOUT_ENGINES;
@@ -1576,7 +1589,7 @@ __exports.buildWaveTimingLinkGeometry = buildWaveTimingLinkGeometry;
 __mods["core/validate.mjs"] = function(__exports, __req) {
 // Lightweight runtime structural validator used by DgPlayer.check.
 // ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
-const { arr, BADGE_CORNERS, isFinNum, needsLayout, parseEndpoint, parseFlowItem, SCENE_TRAILS, TOKEN_TONES, WAVE_SEG_TYPES } = __req("core/model.mjs");
+const { arr, BADGE_CORNERS, CAMERA_DEFAULTS, isFinNum, needsLayout, parseEndpoint, parseFlowItem, SCENE_CAMERAS, SCENE_TRAILS, STEP_CAMERA_MODES, TOKEN_TONES, WAVE_SEG_TYPES } = __req("core/model.mjs");
 const { resolveWaveCycleValue, VALID_WAVE_RE, WAVE_ENDPOINT_SIDES } = __req("core/wave.mjs");
 
 function validateDiagramRuntime(d, { staticOnly = false } = {}) {
@@ -1690,6 +1703,9 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
     if (sc && sc.trail != null && !SCENE_TRAILS.has(sc.trail)) {
       errs.push(`scenes[${si}].trail 无效: ${sc.trail}`);
     }
+    if (sc && sc.camera != null && !SCENE_CAMERAS.has(sc.camera)) {
+      errs.push(`scenes[${si}].camera 无效: ${sc.camera}`);
+    }
     (sc.steps || []).forEach((st, i) => {
       const where = `scenes[${si}].steps[${i}]`;
       const flowItems = arr(st.flow).map(parseFlowItem);
@@ -1714,6 +1730,59 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
         ...arr(st.focus), ...arr(st.context), ...arr(st.visited), ...arr(st.show), ...arr(st.hide), ...flowIds, ...traceIds,
         ...Object.keys(st.set || {}), ...Object.keys(st.mark || {}), ...arr(st.notes).map(n => n && n.at),
       ];
+      if (st.pulse != null) {
+        if (typeof st.pulse !== 'string' && !Array.isArray(st.pulse)) {
+          errs.push(`${where}.pulse 必须是元素 id 字符串或数组`);
+        } else {
+          for (const pid of arr(st.pulse)) {
+            if (typeof pid !== 'string' || !pid) {
+              errs.push(`${where}.pulse 包含无效元素 id`);
+            } else {
+              refs.push(pid);
+            }
+          }
+        }
+      }
+      if (st.camera != null) {
+        const cam = st.camera;
+        if (typeof cam === 'string') {
+          if (!STEP_CAMERA_MODES.has(cam)) {
+            errs.push(`${where}.camera 无效: ${cam}`);
+          }
+        } else if (cam && typeof cam === 'object' && !Array.isArray(cam)) {
+          if (cam.target != null) {
+            if (typeof cam.target !== 'string' && !Array.isArray(cam.target)) {
+              errs.push(`${where}.camera.target 必须是元素 id 字符串或数组`);
+            } else {
+              const tList = arr(cam.target);
+              if (Array.isArray(cam.target) && !tList.length) {
+                errs.push(`${where}.camera.target 不能为空数组`);
+              }
+              for (const tid of tList) {
+                if (typeof tid !== 'string' || !tid) {
+                  errs.push(`${where}.camera.target 包含无效元素 id`);
+                } else {
+                  refs.push(tid);
+                }
+              }
+            }
+          }
+          if (cam.pad != null && (!isFinNum(cam.pad) || !(cam.pad > 0))) {
+            errs.push(`${where}.camera.pad 必须为正数`);
+          }
+          if (cam.maxZoom != null && (!isFinNum(cam.maxZoom) || cam.maxZoom < CAMERA_DEFAULTS.minZoom || cam.maxZoom > CAMERA_DEFAULTS.maxZoomLimit)) {
+            errs.push(`${where}.camera.maxZoom 必须是 1..4 之间的数字`);
+          }
+          if (cam.zoom != null && (!isFinNum(cam.zoom) || cam.zoom < CAMERA_DEFAULTS.minZoom || cam.zoom > CAMERA_DEFAULTS.maxZoomLimit)) {
+            errs.push(`${where}.camera.zoom 必须是 1..4 之间的数字`);
+          }
+          if (cam.dur != null && (!isFinNum(cam.dur) || cam.dur < 0 || cam.dur > CAMERA_DEFAULTS.maxDur)) {
+            errs.push(`${where}.camera.dur 必须是 0..2000 之间的数字`);
+          }
+        } else {
+          errs.push(`${where}.camera 必须是 "fit"|"focus" 或对象`);
+        }
+      }
       arr(st.regions).forEach((reg, ri) => {
         if (!reg || typeof reg !== 'object' || Array.isArray(reg)) {
           errs.push(`${where}.regions[${ri}] 必须是对象`);
@@ -1902,8 +1971,8 @@ button{ font:inherit; font-size:13px; padding:5px 12px; border-radius:6px; borde
 button:hover:not(:disabled){ border-color:var(--_ink3); }
 button:disabled{ opacity:.35; cursor:default; }
 button.primary{ background:var(--_ink); color:var(--_surface); border-color:var(--_ink); font-weight:600; min-width:64px; }
-.dots{ display:flex; gap:5px; flex:1; justify-content:center; min-width:120px; }
-.dots button{ width:26px; height:6px; padding:0; border:0; border-radius:3px; background:var(--_border); }
+.dots{ display:flex; align-items:center; gap:clamp(2px, 0.5vw, 5px); flex:1 1 120px; justify-content:center; min-width:0; overflow:hidden; }
+.dots button{ flex:0 1 22px; min-width:6px; width:auto; height:6px; padding:0; border:0; border-radius:3px; background:var(--_border); }
 .dots button.done{ background:var(--_ink3); }
 .dots button.on{ background:var(--_accent); }
 .hint{ font-size:11px; color:var(--_ink3); }
@@ -1928,6 +1997,9 @@ button.primary{ background:var(--_ink); color:var(--_surface); border-color:var(
 .el.is-dim{ opacity:var(--_dim); }
 .el.is-visited{ opacity:var(--_visited); }
 .el.is-hidden{ opacity:0; pointer-events:none; }
+.el.is-pulse{ animation:dgpulse var(--dg-pulse-dur, 680ms) var(--_ease) 1; }
+.node.is-pulse .shape, .group.is-pulse .frame{ animation:dgpulse-stroke var(--dg-pulse-dur, 680ms) var(--_ease) 1; }
+.link.is-pulse .wire:not(.lane){ animation:dgpulse-wire var(--dg-pulse-dur, 680ms) var(--_ease) 1; }
 .el[data-tip]{ cursor:help; }
 text{ font-family:var(--_font); }
 
@@ -2090,10 +2162,18 @@ text{ font-family:var(--_font); }
 @keyframes dgpop{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
 @keyframes dgreg{ from{ opacity:0; } to{ opacity:1; } }
 @keyframes dgchg{ 0%{ opacity:0; } 100%{ opacity:1; } }
+@keyframes dgpulse{
+  0%{ opacity:.78; filter:drop-shadow(0 0 0 transparent); }
+  38%{ opacity:1; filter:drop-shadow(0 0 9px color-mix(in srgb, var(--_accent) 78%, transparent)); }
+  100%{ opacity:1; filter:drop-shadow(0 0 0 transparent); }
+}
+@keyframes dgpulse-stroke{ 38%{ stroke-width:calc(var(--_fw) * 1.5); } }
+@keyframes dgpulse-wire{ 38%{ stroke-width:calc(var(--_lw) * 2.2); } }
 @media (prefers-reduced-motion: reduce){
   .el, .node .shape, .link .wire{ transition:none; }
   .link.is-flow .flow, .link.is-flow.is-flow-rev .flow{ animation:none; }
   .link.is-trace .trace, .link.is-trace.is-trace-rev .trace{ animation:none; }
+  .el.is-pulse, .node.is-pulse .shape, .group.is-pulse .frame, .link.is-pulse .wire{ animation:none; }
   .note, .region, .badge, .lbl.chg, .label.chg{ animation:none; }
 }
 :host([still]) *{ transition:none !important; animation:none !important; }`;
@@ -5367,7 +5447,7 @@ const SIDE_ORDERS = {
 function renderStepNotes(ctx, list) {
   const { layer, data, idx, gMap, wireMap, vb, base } = ctx;
   layer.textContent = '';
-  if (!list.length) return;
+  if (!list.length) return [];
   const placed = [];
   const M = 6;
   const obs = collectNoteObstacles(ctx, true);
@@ -5548,6 +5628,7 @@ function renderStepNotes(ctx, list) {
       line.remove();
     }
   }
+  return placed;
 }
 __exports.getTargetBox = getTargetBox;
 __exports.collectNoteObstacles = collectNoteObstacles;
@@ -6244,6 +6325,245 @@ __exports.computeTokenSchedule = computeTokenSchedule;
 __exports.renderStepTokens = renderStepTokens;
 __exports.createTokenController = createTokenController;
 };
+__mods["player/camera.mjs"] = function(__exports, __req) {
+// Declarative smooth camera framing and rAF viewBox transition controller for <dg-player>.
+// ZERO node:* imports, ZERO external packages, static named ESM exports only.
+const { arr, CAMERA_DEFAULTS, clamp, isFinNum } = __req("core/model.mjs");
+const { getSvgBBox } = __req("core/geometry.mjs");
+
+function easeInOutCubic(t) {
+  const u = clamp(t, 0, 1);
+  return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+}
+
+function resolveElementCameraBox(ctx, id) {
+  if (!ctx || !id) return null;
+  const g = ctx.gMap && ctx.gMap[id];
+  if (g && g.classList && g.classList.contains('is-hidden')) return null;
+  if (g) {
+    const svgBox = getSvgBBox(ctx.svg, ctx.svgInv, g);
+    if (svgBox && svgBox.w > 0 && svgBox.h > 0) return svgBox;
+  }
+  const e = ctx.idx && ctx.idx[id];
+  if (!e) return null;
+  if (e.type === 'link') {
+    const pts = Array.isArray(e._wirePts) && e._wirePts.length >= 2
+      ? e._wirePts
+      : (Array.isArray(e._pts) && e._pts.length >= 2 ? e._pts : e.route);
+    let box = null;
+    if (Array.isArray(pts) && pts.length) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (const pt of pts) {
+        if (!Array.isArray(pt) || pt.length < 2 || !isFinNum(pt[0]) || !isFinNum(pt[1])) continue;
+        if (pt[0] < x0) x0 = pt[0];
+        if (pt[1] < y0) y0 = pt[1];
+        if (pt[0] > x1) x1 = pt[0];
+        if (pt[1] > y1) y1 = pt[1];
+      }
+      if (Number.isFinite(x0)) {
+        box = { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+      }
+    }
+    if (e._llblFallback) {
+      const lb = e._llblFallback;
+      if (!box) return { ...lb };
+      const nx0 = Math.min(box.x, lb.x);
+      const ny0 = Math.min(box.y, lb.y);
+      const nx1 = Math.max(box.x + box.w, lb.x + lb.w);
+      const ny1 = Math.max(box.y + box.h, lb.y + lb.h);
+      box = { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+    }
+    return box;
+  }
+  if (e.type === 'wave') return e._fullBox || e._box || null;
+  return e._box || null;
+}
+
+function computeCameraTarget(ctx, sc, st) {
+  const vb = ctx && ctx.vb;
+  const raw = st && st.camera !== undefined
+    ? st.camera
+    : (sc && sc.camera !== undefined ? sc.camera : 'fit');
+  const isObj = Boolean(raw && typeof raw === 'object' && !Array.isArray(raw));
+  const dur = isObj && isFinNum(raw.dur)
+    ? clamp(raw.dur, 0, CAMERA_DEFAULTS.maxDur)
+    : CAMERA_DEFAULTS.dur;
+
+  if (!vb || !(vb.w > 0) || !(vb.h > 0) || raw == null || raw === 'fit') {
+    return { zoom: 1, panX: 0, panY: 0, dur };
+  }
+
+  const pad = isObj && isFinNum(raw.pad) && raw.pad > 0 ? raw.pad : CAMERA_DEFAULTS.pad;
+  const maxZoom = clamp(
+    isObj && isFinNum(raw.maxZoom) ? raw.maxZoom : CAMERA_DEFAULTS.maxZoom,
+    CAMERA_DEFAULTS.minZoom,
+    CAMERA_DEFAULTS.maxZoomLimit
+  );
+  const explicitZoom = isObj && isFinNum(raw.zoom)
+    ? clamp(raw.zoom, CAMERA_DEFAULTS.minZoom, CAMERA_DEFAULTS.maxZoomLimit)
+    : null;
+  const hasExplicitTarget = isObj && raw.target != null;
+  const targetIds = hasExplicitTarget ? arr(raw.target) : arr(st && st.focus);
+
+  if (!targetIds.length) {
+    return { zoom: 1, panX: 0, panY: 0, dur };
+  }
+
+  let svgInv = null;
+  try {
+    const sctm = ctx.svg && typeof ctx.svg.getScreenCTM === 'function' ? ctx.svg.getScreenCTM() : null;
+    if (sctm && typeof sctm.inverse === 'function') svgInv = sctm.inverse();
+  } catch (_) { /* ignore */ }
+  const boxCtx = { ...ctx, svgInv };
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const addBox = b => {
+    if (!b || !isFinNum(b.x) || !isFinNum(b.y) || !isFinNum(b.w) || !isFinNum(b.h)) return;
+    if (b.w <= 0 && b.h <= 0) return;
+    if (b.x < minX) minX = b.x;
+    if (b.y < minY) minY = b.y;
+    if (b.x + b.w > maxX) maxX = b.x + b.w;
+    if (b.y + b.h > maxY) maxY = b.y + b.h;
+  };
+
+  const visitedIds = new Set();
+  const addTargetId = id => {
+    if (!id || visitedIds.has(id)) return;
+    visitedIds.add(id);
+    addBox(resolveElementCameraBox(boxCtx, id));
+    const e = ctx.idx && ctx.idx[id];
+    if (e && e.type === 'group' && e._members) {
+      for (const mid of e._members) addTargetId(mid);
+    }
+  };
+
+  for (const id of targetIds) addTargetId(id);
+
+  if (!hasExplicitTarget && ctx.gMap) {
+    for (const [id, g] of Object.entries(ctx.gMap)) {
+      if (g && g.classList && g.classList.contains('is-focus')) {
+        addTargetId(id);
+      }
+    }
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return { zoom: 1, panX: 0, panY: 0, dur };
+  }
+
+  // Include already-laid-out per-step overlays so notes/regions/badges never clip outside the camera frame.
+  for (const b of arr(ctx.noteBoxes)) addBox(b);
+  for (const b of arr(ctx.regionBoxes)) addBox(b);
+  for (const b of arr(ctx.badgeBoxes)) addBox(b);
+
+  const uw = Math.max(1, maxX - minX);
+  const uh = Math.max(1, maxY - minY);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+
+  let z;
+  if (explicitZoom != null) {
+    z = explicitZoom <= 1.02 ? 1 : explicitZoom;
+  } else {
+    const needW = uw + 2 * pad;
+    const needH = uh + 2 * pad;
+    const fitZ = Math.min(vb.w / Math.max(1, needW), vb.h / Math.max(1, needH));
+    const clampedZ = clamp(fitZ, 1, maxZoom);
+    z = clampedZ <= 1.02 ? 1 : clampedZ;
+  }
+
+  if (z <= 1) {
+    return { zoom: 1, panX: 0, panY: 0, dur };
+  }
+
+  const curW = vb.w / z;
+  const curH = vb.h / z;
+  const panX = clamp(cx - curW / 2 - vb.x, 0, Math.max(0, vb.w - curW));
+  const panY = clamp(cy - curH / 2 - vb.y, 0, Math.max(0, vb.h - curH));
+  return { zoom: z, panX, panY, dur };
+}
+
+function createCameraController() {
+  let rafId = 0;
+  let cancelled = false;
+
+  const cancel = () => {
+    cancelled = true;
+    if (rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = 0;
+  };
+
+  const animateTo = ({ vb, from, to, dur, instant, onFrame }) => {
+    cancel();
+    if (!vb || !(vb.w > 0) || !(vb.h > 0) || !to || typeof onFrame !== 'function') return;
+
+    const fZoom = from && isFinNum(from.zoom) && from.zoom >= 1 ? from.zoom : 1;
+    const fPanX = from && isFinNum(from.panX) ? from.panX : 0;
+    const fPanY = from && isFinNum(from.panY) ? from.panY : 0;
+    const sameSpot =
+      Math.abs(to.zoom - fZoom) < 1e-3 &&
+      Math.abs(to.panX - fPanX) < 0.5 &&
+      Math.abs(to.panY - fPanY) < 0.5;
+
+    if (instant || !(dur > 0) || sameSpot || typeof requestAnimationFrame !== 'function') {
+      onFrame(to.zoom, to.panX, to.panY);
+      return;
+    }
+
+    const w0 = vb.w / fZoom;
+    const x0 = vb.x + fPanX;
+    const y0 = vb.y + fPanY;
+    const w1 = vb.w / to.zoom;
+    const x1 = vb.x + to.panX;
+    const y1 = vb.y + to.panY;
+
+    cancelled = false;
+    const nowFn = typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? () => performance.now()
+      : () => Date.now();
+    const t0 = nowFn();
+
+    const tick = now => {
+      if (cancelled) return;
+      const u = clamp((now - t0) / dur, 0, 1);
+      if (u >= 1) {
+        rafId = 0;
+        onFrame(to.zoom, to.panX, to.panY);
+        return;
+      }
+      const e = easeInOutCubic(u);
+      const w = w0 + (w1 - w0) * e;
+      const x = x0 + (x1 - x0) * e;
+      const y = y0 + (y1 - y0) * e;
+      const z = clamp(vb.w / Math.max(1, w), 1, CAMERA_DEFAULTS.maxZoomLimit);
+      const curW = vb.w / z;
+      const curH = vb.h / z;
+      const px = clamp(x - vb.x, 0, Math.max(0, vb.w - curW));
+      const py = clamp(y - vb.y, 0, Math.max(0, vb.h - curH));
+      onFrame(z, px, py);
+      if (!cancelled) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+  };
+
+  return { cancel, animateTo };
+}
+__exports.easeInOutCubic = easeInOutCubic;
+__exports.resolveElementCameraBox = resolveElementCameraBox;
+__exports.computeCameraTarget = computeCameraTarget;
+__exports.createCameraController = createCameraController;
+};
 __mods["player/component.mjs"] = function(__exports, __req) {
 // <dg-player> CustomElement shell, controls, keyboard navigation, and stateless step driver.
 const { arr, clamp, escHtml, parseFlowItem, round1 } = __req("core/model.mjs");
@@ -6254,6 +6574,7 @@ const { SVG_NS, kindVar, renderDiagramSvg, resolveFallbackGeometry, writeRichSpa
 const { renderStepNotes } = __req("player/notes.mjs");
 const { renderStepBadges, renderStepRegions } = __req("player/overlays.mjs");
 const { createTokenController } = __req("player/tokens.mjs");
+const { computeCameraTarget, createCameraController } = __req("player/camera.mjs");
 
 function defineDgPlayer(win) {
   if (!win || !win.customElements || typeof win.customElements.get !== 'function') return null;
@@ -6271,7 +6592,10 @@ function defineDgPlayer(win) {
       this._step = 0;
       this._timer = 0;
       this._tokens = createTokenController();
+      this._camera = createCameraController();
       this._tokenBoxes = [];
+      this._regionBoxes = [];
+      this._noteBoxes = [];
       this._playing = false;
       this._ready = false;
       this._origOpen = false;
@@ -6301,6 +6625,7 @@ function defineDgPlayer(win) {
     disconnectedCallback() {
       this.pause();
       this._tokens.stop();
+      if (this._camera) this._camera.cancel();
       document.removeEventListener('keydown', this._onKey);
       this.removeEventListener('keydown', this._onKey);
     }
@@ -6430,6 +6755,7 @@ function defineDgPlayer(win) {
 
       svg.addEventListener('pointerdown', ev => {
         if (!this._ready || this._origOpen || this._zoom <= 1.01 || ev.button !== 0) return;
+        if (this._camera) this._camera.cancel();
         const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
         if (!r || !(r.width > 0) || !(r.height > 0)) return;
         this._drag = {
@@ -6476,8 +6802,37 @@ function defineDgPlayer(win) {
 
     get zoom() { return this._zoom; }
 
+    get fullViewBox() {
+      if (!this._vb) return null;
+      return {
+        x: this._vb.x || 0,
+        y: this._vb.y || 0,
+        w: this._vb.w,
+        h: this._vb.h,
+      };
+    }
+
+    get currentViewBox() {
+      if (!this._vb) return null;
+      if (this._zoom <= 1) {
+        return {
+          x: this._vb.x || 0,
+          y: this._vb.y || 0,
+          w: this._vb.w,
+          h: this._vb.h,
+        };
+      }
+      return {
+        x: round1(this._vb.x + this._panX) || 0,
+        y: round1(this._vb.y + this._panY) || 0,
+        w: round1(this._vb.w / this._zoom),
+        h: round1(this._vb.h / this._zoom),
+      };
+    }
+
     setZoom(level, fx = 0.5, fy = 0.5) {
       if (!this._vb) return;
+      if (this._camera) this._camera.cancel();
       const next = clamp(Math.round(level * 100) / 100, 1, 4);
       const oldW = this._vb.w / this._zoom;
       const oldH = this._vb.h / this._zoom;
@@ -6509,6 +6864,7 @@ function defineDgPlayer(win) {
     }
 
     resetZoom() {
+      if (this._camera) this._camera.cancel();
       this._zoom = 1;
       this._panX = 0;
       this._panY = 0;
@@ -6779,6 +7135,7 @@ function defineDgPlayer(win) {
 
     /* ---------- per-step state (stateless: every step fully describes itself) ---------- */
     _apply() {
+      if (this._camera) this._camera.cancel();
       const sc = this._scene();
       const steps = sc.steps;
       const st = steps[this._step] || {};
@@ -6786,6 +7143,7 @@ function defineDgPlayer(win) {
       const hide = new Set(arr(st.hide));
       const focus = new Set(arr(st.focus));
       const ctx = new Set(arr(st.context));
+      const pulse = new Set(arr(st.pulse));
       const flow = new Set();
       const flowRev = new Set();
       for (const raw of arr(st.flow)) {
@@ -6837,6 +7195,7 @@ function defineDgPlayer(win) {
       arr(st.notes).forEach(n => ctx.add(n.at));
       arr(st.regions).forEach(reg => arr(reg && reg.of).forEach(id => { ctx.add(id); expandGroupTo(ctx, id); }));
       arr(st.badges).forEach(b => { if (b && b.at) ctx.add(b.at); });
+      pulse.forEach(id => { ctx.add(id); addLinkEndsTo(ctx, id); expandGroupTo(ctx, id); });
       Object.keys(set).forEach(id => ctx.add(id));
 
       // 3-tier visual memory: stateless fold of prior focused steps (when scene.trail === 'auto') + step.visited
@@ -6917,6 +7276,14 @@ function defineDgPlayer(win) {
         } else {
           g.classList.remove('is-trace', 'is-trace-rev');
         }
+        const hasPulse = pulse.has(e.id) && !hidden;
+        g.classList.remove('is-pulse');
+        if (hasPulse) {
+          if (!this.hasAttribute('still')) {
+            try { if (typeof g.getBoundingClientRect === 'function') g.getBoundingClientRect(); } catch (_) { /* force restart */ }
+          }
+          g.classList.add('is-pulse');
+        }
         let m = marks[e.id] || null;
         if (!m) {
           for (const anc of chain) {
@@ -6968,7 +7335,7 @@ function defineDgPlayer(win) {
         vb: this._vb,
         base: this._base,
       };
-      renderStepRegions(
+      this._regionBoxes = renderStepRegions(
         { ...stepCtx, layer: this._L.regions },
         arr(st.regions)
       );
@@ -6980,10 +7347,15 @@ function defineDgPlayer(win) {
         { ...stepCtx, layer: this._L.badges, tokenBoxes: this._tokenBoxes },
         arr(st.badges)
       );
-      renderStepNotes(
+      this._noteBoxes = renderStepNotes(
         { ...stepCtx, layer: this._L.notes, tokenBoxes: [...this._tokenBoxes, ...this._badgeBoxes] },
         arr(st.notes)
       );
+
+      const sceneHasCamera = sc.camera != null || steps.some(s => s && s.camera != null);
+      if (sceneHasCamera) {
+        this._applyCamera(sc, st);
+      }
 
       // caption
       const n = steps.length;
@@ -7009,6 +7381,37 @@ function defineDgPlayer(win) {
         composed: true,
         detail: { scene: sc.id, step: this._step, total: n, data: st },
       }));
+    }
+
+    _applyCamera(sc, st) {
+      if (!this._vb || !this._camera) return;
+      const target = computeCameraTarget({
+        svg: this.$.svg,
+        idx: this._idx,
+        gMap: this._g,
+        vb: this._vb,
+        noteBoxes: this._noteBoxes,
+        regionBoxes: this._regionBoxes,
+        badgeBoxes: this._badgeBoxes,
+      }, sc, st);
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const instant = this.hasAttribute('still') || reducedMotion || target.dur === 0;
+      this._camera.animateTo({
+        vb: this._vb,
+        from: { zoom: this._zoom, panX: this._panX, panY: this._panY },
+        to: target,
+        dur: target.dur,
+        instant,
+        onFrame: (z, px, py) => {
+          this._zoom = z;
+          this._panX = px;
+          this._panY = py;
+          this._applyViewBox();
+        },
+      });
     }
   }
 

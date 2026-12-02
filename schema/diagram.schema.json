@@ -114,6 +114,11 @@
             "default": "off",
             "description": "3-tier visual memory: 'auto' keeps previously focused elements at medium opacity (--dg-visited) across later steps"
           },
+          "camera": {
+            "enum": ["fit", "focus"],
+            "default": "fit",
+            "description": "Default scene camera mode: 'fit' keeps full viewBox; 'focus' smoothly frames each step's focus set + overlays"
+          },
           "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } }
         }
       }
@@ -122,6 +127,21 @@
   "$defs": {
     "id": { "type": "string", "pattern": "^[A-Za-z][\\w-]*$" },
     "idList": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "array", "items": { "$ref": "#/$defs/id" } }] },
+    "cameraSpec": {
+      "oneOf": [
+        { "enum": ["fit", "focus"] },
+        {
+          "type": "object",
+          "properties": {
+            "target": { "$ref": "#/$defs/idList", "description": "Element id(s) to frame (node/group/link/label/wave); defaults to step.focus" },
+            "pad": { "type": "number", "exclusiveMinimum": 0, "default": 44, "description": "Breathing padding around union bounding box in SVG units" },
+            "maxZoom": { "type": "number", "minimum": 1, "maximum": 4, "default": 2.2, "description": "Maximum auto-fit zoom factor" },
+            "zoom": { "oneOf": [{ "type": "number", "minimum": 1, "maximum": 4 }, { "type": "null" }], "description": "Explicit zoom factor centered on target union box (clamped to canvas)" },
+            "dur": { "type": "number", "minimum": 0, "maximum": 2000, "default": 460, "description": "Smooth transition duration in milliseconds" }
+          }
+        }
+      ]
+    },
     "flowItem": {
       "oneOf": [
         { "$ref": "#/$defs/id" },
@@ -388,6 +408,8 @@
         "focus": { "$ref": "#/$defs/idList" },
         "context": { "$ref": "#/$defs/idList" },
         "visited": { "$ref": "#/$defs/idList", "description": "Explicit element id(s) kept at medium opacity (--dg-visited) as already-explained trail" },
+        "pulse": { "$ref": "#/$defs/idList", "description": "Element id(s) emphasized with a single 680ms zero-displacement glow/stroke pulse on step entry" },
+        "camera": { "$ref": "#/$defs/cameraSpec", "description": "Declarative smooth camera framing for this step" },
         "show": { "$ref": "#/$defs/idList" },
         "hide": { "$ref": "#/$defs/idList" },
         "flow": { "$ref": "#/$defs/flowList", "description": "Link id(s) or { id, reverse? } entries to animate continuous flow along" },
