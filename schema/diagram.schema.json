@@ -209,10 +209,10 @@
         "sub": { "type": "string", "description": "Node second line (smaller)" },
         "size": { "type": "number", "description": "Optional font size override (node/group/label/wave)" },
         "shape": {
-          "enum": ["box", "round", "pill", "circle", "diamond", "chip", "tag", "mux", "cylinder", "hexagon", "xor", "dot", "brace"],
+          "enum": ["box", "round", "pill", "circle", "diamond", "chip", "tag", "mux", "cylinder", "hexagon", "xor", "dot", "brace", "bar"],
           "description": "node: geometric primitive shape"
         },
-        "sharp": { "type": "boolean", "description": "node: render with sharp 0px corners (e.g. contiguous bit-field / register / FIFO cells)" },
+        "sharp": { "type": "boolean", "description": "node/group: render with sharp 0px corners (e.g. contiguous bit-field / register / FIFO cells or architectural block)" },
         "double": { "type": "boolean", "description": "node: render concentric double border (e.g. CDC / clock-domain / accepting state)" },
         "stack": { "type": "boolean", "description": "node: render stacked multi-instance card offset behind node" },
         "vertical": { "type": "boolean", "description": "node: rotate label vertically inside tall narrow pipeline strips" },
@@ -233,16 +233,24 @@
           "description": "group: outer frame border style"
         },
         "fill": {
-          "enum": ["none", "tint"],
-          "default": "none",
-          "description": "group: background fill ('tint' renders subtle kind-tinted overlay for domain/Venn partitions)"
+          "enum": ["none", "tint", "surface", "solid"],
+          "description": "node/group semantic fill: 'none' (transparent group), 'tint' (10% kind wash), 'surface' (theme canvas background), or 'solid' (solid semantic kind fill)"
+        },
+        "contentAlign": {
+          "enum": ["center", "left", "right", "top", "bottom"],
+          "default": "center",
+          "description": "group: alignment when expanding content to satisfy minW/minH"
+        },
+        "layout": {
+          "$ref": "#/properties/layout",
+          "description": "group: recursive independent sub-diagram layout configuration"
         },
         "labelPos": {
           "oneOf": [
             {
               "type": "string",
               "enum": [
-                "center", "top", "bottom",
+                "center", "top", "bottom", "left", "right",
                 "top-left", "top-right", "bottom-left", "bottom-right",
                 "top-outside", "bottom-outside",
                 "top-left-outside", "top-right-outside", "bottom-left-outside", "bottom-right-outside"
@@ -250,7 +258,7 @@
             },
             { "$ref": "#/$defs/point" }
           ],
-          "description": "node: center|top|bottom; group: top-left|bottom-left|top|bottom|top-right|bottom-right|top-outside|bottom-outside; link: resolved [cx, cy] label center"
+          "description": "node: center|top|bottom (bar: top|bottom|left|right); group: top-left|bottom-left|top|bottom|top-right|bottom-right|top-outside|bottom-outside; link: resolved [cx, cy] label center"
         },
         "contains": {
           "type": "array",
@@ -305,6 +313,7 @@
         "term": { "type": "string" },
         "attach": { "$ref": "#/$defs/id", "description": "label/link: follow this element's focus/dim/hidden state (labels also auto-place near it when x/y omitted)" },
         "side": { "enum": ["top", "bottom", "left", "right"], "description": "label (with attach): preferred placement side when x/y are omitted" },
+        "gap": { "type": "number", "minimum": 0, "description": "label (with attach): spacing offset from target element" },
         "from": { "$ref": "#/$defs/endpoint", "description": "link start endpoint (optional in faithful/manual mode when explicit route is supplied)" },
         "to": { "$ref": "#/$defs/endpoint", "description": "link end endpoint (optional in faithful/manual mode when explicit route is supplied)" },
         "points": {
@@ -331,6 +340,11 @@
         "style": {
           "enum": ["line", "bus", "guide", "block"],
           "description": "link: 'line' (default wire), 'bus' (parallel lanes), 'guide' (thin interface divider/guide line), or 'block' (wide hollow/block arrow)"
+        },
+        "routing": {
+          "enum": ["auto", "straight", "orthogonal"],
+          "default": "auto",
+          "description": "link: per-link routing mode ('straight' forces direct endpoint-to-endpoint segment; 'orthogonal' enforces Manhattan bends; 'auto' inherits engine routing)"
         },
         "z": {
           "enum": ["auto", "top"],

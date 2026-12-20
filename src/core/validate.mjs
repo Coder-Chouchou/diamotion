@@ -4,8 +4,14 @@ import {
   arr,
   BADGE_CORNERS,
   CAMERA_DEFAULTS,
+  collectSubdiagramMemberIds,
+  GROUP_CONTENT_ALIGNS,
+  GROUP_FILLS,
   isFinNum,
+  LAYOUT_ENGINES,
+  LINK_ROUTING_MODES,
   needsLayout,
+  NODE_FILLS,
   parseEndpoint,
   parseFlowItem,
   SCENE_CAMERAS,
@@ -42,9 +48,18 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
     if (ids[e.id]) errs.push(`重复 id: ${e.id}`);
     ids[e.id] = e;
   }
+  const subMemberIds = collectSubdiagramMemberIds(d.elements);
   for (const e of d.elements) {
     if (!e || typeof e !== 'object') continue;
-    if (e.type === 'link') {
+    const etype = e.type || 'node';
+    if (etype === 'node') {
+      if (e.fill != null && !NODE_FILLS.has(e.fill)) {
+        errs.push(`node ${e.id}.fill 无效: ${e.fill}`);
+      }
+    } else if (etype === 'link') {
+      if (e.routing != null && !LINK_ROUTING_MODES.has(e.routing)) {
+        errs.push(`link ${e.id}.routing 无效: ${e.routing}`);
+      }
       const hasRoute = Array.isArray(e.route) && e.route.length >= 2;
       const hasPath = typeof e.path === 'string' && e.path.trim().length > 0;
       if (e.path != null && !hasPath) {
@@ -72,7 +87,7 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
           errs.push(`link ${e.id}.${k} 指向不存在的节点: ${e[k]}`);
         }
       }
-    } else if (e.type === 'group') {
+    } else if (etype === 'group') {
       if (Array.isArray(e.contains)) {
         for (const cid of e.contains) {
           if (!ids[cid]) errs.push(`group ${e.id}.contains 引用了不存在的 id: ${cid}`);
@@ -81,8 +96,25 @@ export function validateDiagramRuntime(d, { staticOnly = false } = {}) {
       if (e.contour != null && (typeof e.contour !== 'string' || !e.contour.trim())) {
         errs.push(`group ${e.id}.contour 必须是非空字符串`);
       }
-    } else if (e.type === 'wave') {
-      const autoMode = needsLayout(d);
+      if (e.fill != null && !GROUP_FILLS.has(e.fill)) {
+        errs.push(`group ${e.id}.fill 无效: ${e.fill}`);
+      }
+      if (e.sharp != null && typeof e.sharp !== 'boolean') {
+        errs.push(`group ${e.id}.sharp 必须是布尔值`);
+      }
+      if (e.contentAlign != null && !GROUP_CONTENT_ALIGNS.has(e.contentAlign)) {
+        errs.push(`group ${e.id}.contentAlign 无效: ${e.contentAlign}`);
+      }
+      if (e.layout != null) {
+        const eng = typeof e.layout === 'string'
+          ? e.layout
+          : (e.layout && typeof e.layout === 'object' && !Array.isArray(e.layout) ? (e.layout.engine || 'elk') : null);
+        if (!eng || !LAYOUT_ENGINES.has(eng)) {
+          errs.push(`group ${e.id}.layout 无效`);
+        }
+      }
+    } else if (etype === 'wave') {
+      const autoMode = needsLayout(d) || subMemberIds.has(e.id);
       if (autoMode) {
         if ((e.x != null && !isFinNum(e.x)) || (e.y != null && !isFinNum(e.y))) {
           errs.push(`wave ${e.id} 需要数字坐标 x, y`);

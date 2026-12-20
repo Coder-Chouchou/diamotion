@@ -135,6 +135,15 @@ text{ font-family:var(--_font); }
 .node rect.inner-ring{ rx:max(0px, calc(var(--_radius) - 2px)); }
 .node.s-round rect.inner-ring{ rx:max(0px, calc(var(--_radius) * 3 - 4px)); }
 .node.is-sharp rect.shape, .node.is-sharp .solid, .node.is-sharp rect.inner-ring, .node.is-sharp rect.stack-card{ rx:0; }
+.node.f-surface .shape{ fill:var(--_bg); }
+.node.f-solid .shape{ fill:var(--k); stroke:var(--k); }
+.node.f-solid .lbl{ fill:var(--_on-solid); }
+.node.f-solid .lbl .sub{ fill:var(--_on-solid); fill-opacity:.86; }
+.node.s-bar .shape{ fill:var(--_ink); stroke:none; rx:0; ry:0; }
+.node.s-bar.has-kind .shape{ fill:var(--k); }
+.node.s-bar .lbl{ fill:var(--_ink); font-weight:700; }
+.node.s-bar.is-focus .shape{ fill:var(--_accent); stroke:none; filter:var(--_focus-fx); }
+.node.s-bar.is-focus .lbl{ fill:var(--_accent); }
 .node.is-dashed .shape, .node.is-dashed .cyl-cap, .node.is-dashed .stack-card{ stroke-dasharray:6 4; }
 .node.is-dashed .inner-ring{ stroke-dasharray:5 3; }
 .node .cyl-cap{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 1.55), var(--_bg));
@@ -164,12 +173,20 @@ text{ font-family:var(--_font); }
 
 .group .frame{ fill:transparent; stroke:var(--_group); stroke-width:var(--_sw); stroke-dasharray:7 5; stroke-linejoin:round; rx:var(--_radius); transition:stroke var(--_dur), fill var(--_dur); }
 .group.has-kind .frame{ stroke:var(--k); }
+.group.is-sharp .frame{ rx:0; ry:0; }
 .group.b-solid .frame{ stroke-dasharray:none; }
 .group.b-none .frame{ stroke:none; stroke-dasharray:none; fill:transparent; rx:2px; }
 .group.f-tint .frame{ fill:color-mix(in srgb, var(--k) 10%, transparent); }
+.group.f-surface .frame{ fill:var(--_bg); }
+.group.f-solid .frame{ fill:var(--k); stroke:var(--k); }
 .group .glbl{ fill:var(--_ink2); }
+.group .glbl.on-solid{ fill:var(--_on-solid); font-weight:600; }
 .group.is-focus .frame{ stroke:var(--_accent); stroke-width:var(--_fw); fill:color-mix(in srgb, var(--_accent) 6%, transparent); }
+.group.f-tint.is-focus .frame{ fill:color-mix(in srgb, var(--k) 14%, transparent); }
+.group.f-surface.is-focus .frame{ fill:var(--_bg); }
+.group.f-solid.is-focus .frame{ fill:var(--k); stroke:var(--_accent); }
 .group.is-focus .glbl{ fill:var(--_accent); font-weight:600; }
+.group.is-focus .glbl.on-solid{ fill:var(--_on-solid); font-weight:700; }
 
 .L-wave-grid .wave-grid{ stroke:color-mix(in srgb, var(--_ink3) 34%, transparent); stroke-width:1; stroke-dasharray:3 3; pointer-events:none; }
 .L-wave-grid .wave-tick{ fill:var(--_ink3); font-family:var(--dg-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none; }

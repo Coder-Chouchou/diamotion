@@ -1,0 +1,391 @@
+{
+  "$schema": "../../schema/diagram.schema.json",
+  "version": 1,
+  "id": "pcie-fig-1-12-type1-header",
+  "title": "PCIe Configuration Space Header — Type 1 Bridge (Fig. 1-12)",
+  "source": "PCI Express Base Specification · Type 1 Configuration Space Header Layout",
+  "original": "./original.png",
+  "sourceText": "./source.txt",
+  "summary": "PCIe Type 1 bridge 64-byte config header (00h–3Ch) linking two buses.",
+  "sourceItems": [
+    "Primary Bus",
+    "Bridge Function",
+    "Secondary Bus",
+    "Configuration Registers",
+    "Header",
+    "Type 1 Header",
+    "31",
+    "23",
+    "15",
+    "7",
+    "0",
+    "Device ID",
+    "Vendor ID",
+    "Status",
+    "Command",
+    "Class Code",
+    "Rev ID",
+    "BIST",
+    "Header Type",
+    "Latency Timer",
+    "Cache Line Size",
+    "Base Address 0 (BAR0)",
+    "Base Address 1 (BAR1)",
+    "Secondary Lat Timer",
+    "Subordinate Bus #",
+    "Secondary Bus #",
+    "Primary Bus #",
+    "Secondary Status",
+    "IO Limit",
+    "IO Base",
+    "(Non-Prefetchable) Memory Limit",
+    "(Non-Prefetchable) Memory Base",
+    "Prefetchable Memory Limit",
+    "Prefetchable Memory Base",
+    "Prefetchable Memory Base Upper 32 Bits",
+    "Prefetchable Memory Limit Upper 32 Bits",
+    "IO Limit Upper 16 Bits",
+    "IO Base Upper 16 Bits",
+    "Reserved",
+    "Capability Pointer",
+    "Expansion ROM Base Address",
+    "Bridge Control",
+    "Interrupt Pin",
+    "Interrupt Line",
+    "00h",
+    "04h",
+    "08h",
+    "0Ch",
+    "10h",
+    "14h",
+    "18h",
+    "1Ch",
+    "20h",
+    "24h",
+    "28h",
+    "2Ch",
+    "30h",
+    "34h",
+    "38h",
+    "3Ch"
+  ],
+  "glossary": {
+    "Bridge Function": "PCIe P2P bridge logic routing configuration, memory, and I/O TLPs across bus hierarchy tiers.",
+    "Type 1 Header": "Standard 64-byte (00h–3Ch) PCIe configuration header used exclusively by switches/bridges (Header Type = 01h).",
+    "Primary Bus #": "Bus number directly upstream of the bridge closer to the Root Complex.",
+    "Secondary Bus #": "Bus number directly downstream on the internal/egress side of the bridge.",
+    "Subordinate Bus #": "Highest bus number of any downstream bus reachable behind this bridge.",
+    "Prefetchable": "Memory range permitting side-effect-free speculative reads and write merging, with optional 64-bit addressing."
+  },
+  "fontSize": 15,
+  "layout": {
+    "engine": "grid",
+    "colGap": 96,
+    "rowGap": 24,
+    "pad": 32
+  },
+  "kinds": {
+    "bus": { "slot": "neutral", "name": "Primary / Secondary Bus" },
+    "bridge": { "slot": 4, "name": "Bridge Function", "legend": true },
+    "cfg": { "slot": "neutral", "name": "Configuration Registers", "legend": false },
+    "common": { "slot": 1, "name": "Common Header (00h–0Ch)", "legend": true },
+    "bar": { "slot": 6, "name": "BARs & Bus Numbers (10h–18h)", "legend": true },
+    "win": { "slot": 3, "name": "Routing Windows (1Ch–30h)", "legend": true },
+    "ext": { "slot": 5, "name": "ROM, Caps & Bridge Control (34h–3Ch)", "legend": true },
+    "rsv": { "slot": "neutral", "name": "Reserved Field", "legend": false }
+  },
+  "elements": [
+    {
+      "id": "g_bus_arch",
+      "type": "group",
+      "border": "none",
+      "pad": 0,
+      "row": 0,
+      "col": 0,
+      "layout": { "engine": "grid", "colGap": 0, "rowGap": 28 },
+      "contains": ["n_prim_bus", "g_bridge", "n_sec_bus"]
+    },
+    {
+      "id": "n_prim_bus",
+      "type": "node",
+      "shape": "bar",
+      "kind": "bus",
+      "label": "Primary Bus",
+      "labelPos": "top",
+      "row": 0,
+      "col": 0,
+      "w": 236,
+      "h": 6
+    },
+    {
+      "id": "g_bridge",
+      "type": "group",
+      "kind": "bridge",
+      "label": "Bridge Function",
+      "labelPos": "bottom",
+      "border": "solid",
+      "fill": "solid",
+      "sharp": true,
+      "contentAlign": "right",
+      "pad": { "top": 14, "right": 12, "bottom": 42, "left": 56 },
+      "minW": 212,
+      "size": 14.5,
+      "row": 1,
+      "col": 0,
+      "layout": { "engine": "grid", "colGap": 0, "rowGap": 0 },
+      "contains": ["g_cfg_regs"]
+    },
+    {
+      "id": "g_cfg_regs",
+      "type": "group",
+      "kind": "cfg",
+      "label": "Configuration\nRegisters",
+      "labelPos": "top-outside",
+      "border": "solid",
+      "fill": "surface",
+      "sharp": true,
+      "pad": 0,
+      "size": 12.5,
+      "row": 0,
+      "col": 0,
+      "layout": { "engine": "grid", "colGap": 0, "rowGap": 0, "stretchCells": true },
+      "contains": ["n_hdr_cell", "n_cfg_body"]
+    },
+    {
+      "id": "n_hdr_cell",
+      "type": "node",
+      "shape": "box",
+      "sharp": true,
+      "fill": "surface",
+      "kind": "cfg",
+      "label": "Header",
+      "size": 12,
+      "w": 98,
+      "h": 28,
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "n_cfg_body",
+      "type": "node",
+      "shape": "box",
+      "sharp": true,
+      "fill": "surface",
+      "kind": "cfg",
+      "label": "",
+      "w": 98,
+      "h": 54,
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "n_sec_bus",
+      "type": "node",
+      "shape": "bar",
+      "kind": "bus",
+      "label": "Secondary Bus",
+      "labelPos": "bottom",
+      "row": 2,
+      "col": 0,
+      "w": 236,
+      "h": 6
+    },
+    {
+      "id": "e_prim",
+      "type": "link",
+      "from": "n_prim_bus.bottom:0.5",
+      "to": "g_bridge.top:0.5",
+      "arrow": "none",
+      "routing": "straight",
+      "kind": "bus"
+    },
+    {
+      "id": "e_sec",
+      "type": "link",
+      "from": "g_bridge.bottom:0.5",
+      "to": "n_sec_bus.top:0.5",
+      "arrow": "none",
+      "routing": "straight",
+      "kind": "bus"
+    },
+    {
+      "id": "g_type1_cells",
+      "type": "group",
+      "border": "none",
+      "pad": 0,
+      "row": 0,
+      "col": 1,
+      "layout": {
+        "engine": "grid",
+        "colGap": 0,
+        "rowGap": 0,
+        "uniformCols": true,
+        "uniformRows": false,
+        "stretchCells": true
+      },
+      "contains": [
+        "r00_devid", "r00_venid",
+        "r04_status", "r04_cmd",
+        "r08_class", "r08_rev",
+        "r0c_bist", "r0c_htype", "r0c_lat", "r0c_cls",
+        "r10_bar0",
+        "r14_bar1",
+        "r18_slat", "r18_sub", "r18_sec", "r18_pri",
+        "r1c_sstat", "r1c_iolim", "r1c_iobase",
+        "r20_memlim", "r20_membase",
+        "r24_pmemlim", "r24_pmembase",
+        "r28_pbu32",
+        "r2c_plu32",
+        "r30_iolu16", "r30_iobu16",
+        "r34_rsv", "r34_cap",
+        "r38_rom",
+        "r3c_bctrl", "r3c_ipin", "r3c_iline"
+      ]
+    },
+    { "id": "r00_devid", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 0, "col": 0, "colSpan": 2, "label": "Device ID" },
+    { "id": "r00_venid", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 0, "col": 2, "colSpan": 2, "label": "Vendor ID" },
+
+    { "id": "r04_status", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 1, "col": 0, "colSpan": 2, "label": "Status" },
+    { "id": "r04_cmd", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 1, "col": 2, "colSpan": 2, "label": "Command" },
+
+    { "id": "r08_class", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 2, "col": 0, "colSpan": 3, "label": "Class Code" },
+    { "id": "r08_rev", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 2, "col": 3, "colSpan": 1, "label": "Rev\nID" },
+
+    { "id": "r0c_bist", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 3, "col": 0, "label": "BIST" },
+    { "id": "r0c_htype", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 3, "col": 1, "label": "Header\nType" },
+    { "id": "r0c_lat", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 3, "col": 2, "label": "Latency\nTimer" },
+    { "id": "r0c_cls", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "common", "size": 11.5, "row": 3, "col": 3, "label": "Cache\nLine Size" },
+
+    { "id": "r10_bar0", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "bar", "size": 11.5, "row": 4, "col": 0, "colSpan": 4, "label": "Base Address 0 (BAR0)" },
+    { "id": "r14_bar1", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "bar", "size": 11.5, "row": 5, "col": 0, "colSpan": 4, "label": "Base Address 1 (BAR1)" },
+
+    { "id": "r18_slat", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "bar", "size": 11.5, "row": 6, "col": 0, "label": "Secondary\nLat Timer" },
+    { "id": "r18_sub", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "bar", "size": 11.5, "row": 6, "col": 1, "label": "Subordinate\nBus #" },
+    { "id": "r18_sec", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "bar", "size": 11.5, "row": 6, "col": 2, "label": "Secondary\nBus #" },
+    { "id": "r18_pri", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "bar", "size": 11.5, "row": 6, "col": 3, "label": "Primary\nBus #" },
+
+    { "id": "r1c_sstat", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 7, "col": 0, "colSpan": 2, "label": "Secondary\nStatus" },
+    { "id": "r1c_iolim", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 7, "col": 2, "label": "IO\nLimit" },
+    { "id": "r1c_iobase", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 7, "col": 3, "label": "IO\nBase" },
+
+    { "id": "r20_memlim", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 8, "col": 0, "colSpan": 2, "label": "(Non-Prefetchable)\nMemory Limit" },
+    { "id": "r20_membase", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 8, "col": 2, "colSpan": 2, "label": "(Non-Prefetchable)\nMemory Base" },
+
+    { "id": "r24_pmemlim", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 9, "col": 0, "colSpan": 2, "label": "Prefetchable\nMemory Limit" },
+    { "id": "r24_pmembase", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 9, "col": 2, "colSpan": 2, "label": "Prefetchable\nMemory Base" },
+
+    { "id": "r28_pbu32", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 10, "col": 0, "colSpan": 4, "label": "Prefetchable Memory Base\nUpper 32 Bits" },
+    { "id": "r2c_plu32", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 11, "col": 0, "colSpan": 4, "label": "Prefetchable Memory Limit\nUpper 32 Bits" },
+
+    { "id": "r30_iolu16", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 12, "col": 0, "colSpan": 2, "label": "IO Limit\nUpper 16 Bits" },
+    { "id": "r30_iobu16", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "win", "size": 11.5, "row": 12, "col": 2, "colSpan": 2, "label": "IO Base\nUpper 16 Bits" },
+
+    { "id": "r34_rsv", "type": "node", "shape": "box", "sharp": true, "fill": "tint", "kind": "rsv", "size": 11.5, "row": 13, "col": 0, "colSpan": 3, "label": "Reserved" },
+    { "id": "r34_cap", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "ext", "size": 11.5, "row": 13, "col": 3, "label": "Capability\nPointer" },
+
+    { "id": "r38_rom", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "ext", "size": 11.5, "row": 14, "col": 0, "colSpan": 4, "label": "Expansion ROM Base Address" },
+
+    { "id": "r3c_bctrl", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "ext", "size": 11.5, "row": 15, "col": 0, "colSpan": 2, "label": "Bridge\nControl" },
+    { "id": "r3c_ipin", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "ext", "size": 11.5, "row": 15, "col": 2, "label": "Interrupt\nPin" },
+    { "id": "r3c_iline", "type": "node", "shape": "box", "sharp": true, "fill": "surface", "kind": "ext", "size": 11.5, "row": 15, "col": 3, "label": "Interrupt\nLine" },
+
+    { "id": "e_proj_top", "type": "link", "from": "n_hdr_cell.right:0", "to": "g_type1_cells.left:0", "arrow": "end", "routing": "straight", "kind": "bridge" },
+    { "id": "e_proj_bot", "type": "link", "from": "n_hdr_cell.right:1", "to": "g_type1_cells.left:1", "arrow": "end", "routing": "straight", "kind": "bridge" },
+
+    { "id": "l_b31", "type": "label", "text": "31", "attach": "g_type1_cells", "side": "top", "labelAt": 0.0, "anchor": "start", "gap": 5, "size": 12 },
+    { "id": "l_b23", "type": "label", "text": "23", "attach": "g_type1_cells", "side": "top", "labelAt": 0.25, "anchor": "middle", "gap": 5, "size": 12 },
+    { "id": "l_b15", "type": "label", "text": "15", "attach": "g_type1_cells", "side": "top", "labelAt": 0.5, "anchor": "middle", "gap": 5, "size": 12 },
+    { "id": "l_b7", "type": "label", "text": "7", "attach": "g_type1_cells", "side": "top", "labelAt": 0.75, "anchor": "middle", "gap": 5, "size": 12 },
+    { "id": "l_b0", "type": "label", "text": "0", "attach": "g_type1_cells", "side": "top", "labelAt": 1.0, "anchor": "end", "gap": 5, "size": 12 },
+    { "id": "l_hdr_title", "type": "label", "text": "Type 1 Header", "strong": true, "attach": "g_type1_cells", "side": "top", "labelAt": 0.5, "anchor": "middle", "gap": 30, "size": 16 },
+
+    { "id": "l_00h", "type": "label", "text": "00h", "attach": "r00_venid", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_04h", "type": "label", "text": "04h", "attach": "r04_cmd", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_08h", "type": "label", "text": "08h", "attach": "r08_rev", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_0ch", "type": "label", "text": "0Ch", "attach": "r0c_cls", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_10h", "type": "label", "text": "10h", "attach": "r10_bar0", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_14h", "type": "label", "text": "14h", "attach": "r14_bar1", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_18h", "type": "label", "text": "18h", "attach": "r18_pri", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_1ch", "type": "label", "text": "1Ch", "attach": "r1c_iobase", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_20h", "type": "label", "text": "20h", "attach": "r20_membase", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_24h", "type": "label", "text": "24h", "attach": "r24_pmembase", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_28h", "type": "label", "text": "28h", "attach": "r28_pbu32", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_2ch", "type": "label", "text": "2Ch", "attach": "r2c_plu32", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_30h", "type": "label", "text": "30h", "attach": "r30_iobu16", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_34h", "type": "label", "text": "34h", "attach": "r34_cap", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_38h", "type": "label", "text": "38h", "attach": "r38_rom", "side": "right", "gap": 7, "size": 11.5 },
+    { "id": "l_3ch", "type": "label", "text": "3Ch", "attach": "r3c_iline", "side": "right", "gap": 7, "size": 11.5 }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "label": "Type 1 Configuration Space Walkthrough",
+      "trail": "auto",
+      "camera": "focus",
+      "steps": [
+        {
+          "title": "Bridge & 64-Byte Config Header",
+          "say": "A PCIe **Bridge Function** links two buses using its **Type 1 Header**.",
+          "quote": "A Bridge Function sits between a Primary Bus and a Secondary Bus and implements a 64-byte Type 1 Header inside its Configuration Registers space"
+        },
+        {
+          "title": "Common Header & Identification",
+          "say": "Header rows **00h–0Ch** expose Device/Vendor IDs, Status/Command, and Class Code.",
+          "quote": "Offset 00h holds Device ID and Vendor ID; 04h holds Status and Command; 08h holds Class Code and Rev ID; 0Ch holds BIST, Header Type, Latency Timer, and Cache Line Size.",
+          "camera": "fit",
+          "focus": [
+            "n_hdr_cell", "e_proj_top", "e_proj_bot",
+            "r00_devid", "r00_venid", "r0c_htype"
+          ],
+          "context": [
+            "g_bridge", "g_cfg_regs",
+            "r04_status", "r04_cmd", "r08_class", "r08_rev",
+            "r0c_bist", "r0c_lat", "r0c_cls"
+          ],
+          "trace": ["e_proj_top", "e_proj_bot"],
+          "pulse": "n_hdr_cell"
+        },
+        {
+          "title": "BARs & Downstream Bus Hierarchy",
+          "say": "Offsets **10h–18h** program **BAR0/BAR1** and the Primary/Secondary/Subordinate bus numbers.",
+          "quote": "Offsets 10h and 14h carry Base Address 0 (BAR0) and Base Address 1 (BAR1). Offset 18h specifies Secondary Lat Timer, Subordinate Bus #, Secondary Bus #, and Primary Bus #.",
+          "focus": [
+            "n_prim_bus", "n_sec_bus", "r10_bar0", "r14_bar1", "r18_sec", "r18_pri"
+          ],
+          "context": ["g_bridge", "e_prim", "e_sec", "r18_slat", "r18_sub"],
+          "pulse": "r18_sec"
+        },
+        {
+          "title": "I/O & Memory Routing Windows",
+          "say": "Offsets **1Ch–30h** bound non-prefetchable, prefetchable (64b), and I/O apertures.",
+          "quote": "Offsets 1Ch to 30h define Secondary Status, IO Limit, IO Base",
+          "camera": {
+            "target": [
+              "r1c_sstat", "r1c_iobase", "r20_memlim", "r20_membase",
+              "r28_pbu32", "r2c_plu32", "r30_iolu16", "r30_iobu16", "l_24h"
+            ],
+            "pad": 48
+          },
+          "focus": [
+            "r20_memlim", "r20_membase", "r24_pmemlim", "r24_pmembase", "r28_pbu32", "r2c_plu32"
+          ],
+          "context": [
+            "r1c_sstat", "r1c_iolim", "r1c_iobase", "r30_iolu16", "r30_iobu16"
+          ]
+        },
+        {
+          "title": "ROM, Capabilities & Bridge Control",
+          "say": "Rows 34h–3Ch end with **Expansion ROM**, capabilities, interrupts, and **Bridge Control**.",
+          "quote": "Offset 34h contains Reserved bits and Capability Pointer; 38h contains Expansion ROM Base Address; 3Ch contains Bridge Control, Interrupt Pin, and Interrupt Line.",
+          "camera": {
+            "target": ["r34_rsv", "r34_cap", "r38_rom", "r3c_bctrl", "r3c_iline", "l_38h"],
+            "pad": 52
+          },
+          "focus": [
+            "r34_rsv", "r34_cap", "r38_rom", "r3c_bctrl", "r3c_ipin", "r3c_iline"
+          ]
+        }
+      ]
+    }
+  ]
+}

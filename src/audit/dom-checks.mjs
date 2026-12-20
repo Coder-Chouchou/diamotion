@@ -133,7 +133,7 @@ const BASE_DOM_CHECKS = [
       for (const node of svg.querySelectorAll('.node')) {
         if (resolveHidden(ctx, node)) continue;
         const cls = node.classList;
-        if (cls && (cls.contains('s-brace') || cls.contains('s-dot'))) continue;
+        if (cls && (cls.contains('s-brace') || cls.contains('s-dot') || cls.contains('s-bar'))) continue;
         const id = node.getAttribute('data-id') || '?';
         const lbl = node.querySelector('.lbl');
         if (!lbl || resolveHidden(ctx, lbl)) continue;

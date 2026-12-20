@@ -33,11 +33,15 @@ const SIDES = new Set(['top', 'bottom', 'left', 'right', 'center']);
 const LABEL_SIDES = new Set(['top', 'bottom', 'left', 'right']);
 const SHAPES = new Set([
   'box', 'round', 'pill', 'circle', 'diamond', 'chip', 'tag',
-  'mux', 'cylinder', 'hexagon', 'xor', 'dot', 'brace',
+  'mux', 'cylinder', 'hexagon', 'xor', 'dot', 'brace', 'bar',
 ]);
 const ORIENTS = new Set(['right', 'left', 'down', 'up']);
 const GROUP_BORDERS = new Set(['dashed', 'solid', 'none']);
-const GROUP_FILLS = new Set(['none', 'tint']);
+const GROUP_FILLS = new Set(['none', 'tint', 'surface', 'solid']);
+const NODE_FILLS = new Set(['tint', 'surface', 'solid']);
+const GROUP_CONTENT_ALIGNS = new Set(['center', 'left', 'right', 'top', 'bottom']);
+const LINK_ROUTING_MODES = new Set(['auto', 'straight', 'orthogonal']);
+const BAR_LABEL_POS = new Set(['top', 'bottom', 'left', 'right']);
 const GROUP_LABEL_POS = new Set([
   'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right',
   'top-outside', 'bottom-outside',
@@ -529,12 +533,62 @@ function toStaticPreviewDiagram(d, { force = false } = {}) {
   }
   return out;
 }
+
+/**
+ * Compute extra left/top box expansion offsets when a group expands from its wrapped
+ * content dimensions to satisfy `minW`/`minH` under `group.contentAlign`.
+ */
+function computeAlignedOffsets(slackW, slackH, contentAlign = 'center') {
+  const sw = isFinNum(slackW) && slackW > 0 ? slackW : 0;
+  const sh = isFinNum(slackH) && slackH > 0 ? slackH : 0;
+  let leftExtend = sw / 2;
+  let topExtend = sh / 2;
+  if (contentAlign === 'left') leftExtend = 0;
+  else if (contentAlign === 'right') leftExtend = sw;
+  if (contentAlign === 'top') topExtend = 0;
+  else if (contentAlign === 'bottom') topExtend = sh;
+  return { leftExtend, topExtend };
+}
+
+/**
+ * Collect IDs of all elements recursively contained inside groups that declare their
+ * own nested `group.layout` engine (excluding the rootmost layout-owning groups
+ * unless they themselves sit inside another layout-owning group).
+ */
+function collectSubdiagramMemberIds(elements) {
+  const byId = new Map();
+  for (const e of arr(elements)) {
+    if (e && e.id) byId.set(e.id, e);
+  }
+  const memberIds = new Set();
+  const visitChildren = (groupEl, visited) => {
+    for (const cid of arr(groupEl.contains)) {
+      if (!cid || visited.has(cid)) continue;
+      visited.add(cid);
+      memberIds.add(cid);
+      const child = byId.get(cid);
+      if (child && child.type === 'group') {
+        visitChildren(child, visited);
+      }
+    }
+  };
+  for (const e of arr(elements)) {
+    if (e && e.type === 'group' && e.layout != null) {
+      visitChildren(e, new Set([e.id]));
+    }
+  }
+  return memberIds;
+}
 __exports.SIDES = SIDES;
 __exports.LABEL_SIDES = LABEL_SIDES;
 __exports.SHAPES = SHAPES;
 __exports.ORIENTS = ORIENTS;
 __exports.GROUP_BORDERS = GROUP_BORDERS;
 __exports.GROUP_FILLS = GROUP_FILLS;
+__exports.NODE_FILLS = NODE_FILLS;
+__exports.GROUP_CONTENT_ALIGNS = GROUP_CONTENT_ALIGNS;
+__exports.LINK_ROUTING_MODES = LINK_ROUTING_MODES;
+__exports.BAR_LABEL_POS = BAR_LABEL_POS;
 __exports.GROUP_LABEL_POS = GROUP_LABEL_POS;
 __exports.VERTICAL_DIRS = VERTICAL_DIRS;
 __exports.WAVE_SEG_TYPES = WAVE_SEG_TYPES;
@@ -572,6 +626,8 @@ __exports.parseFlowItem = parseFlowItem;
 __exports.resolveTokenChain = resolveTokenChain;
 __exports.composeDiagram = composeDiagram;
 __exports.toStaticPreviewDiagram = toStaticPreviewDiagram;
+__exports.computeAlignedOffsets = computeAlignedOffsets;
+__exports.collectSubdiagramMemberIds = collectSubdiagramMemberIds;
 };
 __mods["core/text.mjs"] = function(__exports, __req) {
 // Pure isomorphic text metrics, normalization, and inline markdown rendering.
@@ -815,7 +871,10 @@ function groupLabelBox(e, baseFontSize) {
   const gSize = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize * 0.95;
   const lines = String(e.label).split('\n');
   const gw = Math.max(...lines.map(l => estimateBoldWidth(l, gSize))) + 6;
-  const gh = lines.length > 1 ? lines.length * gSize * 1.25 : gSize * 1.35;
+  const totalLinesH = lines.length > 1
+    ? lines.length * gSize + (lines.length - 1) * gSize * 0.22
+    : gSize;
+  const gh = lines.length > 1 ? totalLinesH + gSize * 0.25 : gSize * 1.35;
   if (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1])) {
     return { x: e.labelPos[0] - gw / 2, y: e.labelPos[1] - gh / 2, w: gw, h: gh };
   }
@@ -825,14 +884,83 @@ function groupLabelBox(e, baseFontSize) {
   const top = /top/.test(pos);
   const outside = /-outside$/.test(pos);
   const mid = /^(top|bottom)(-outside)?$/.test(pos);
-  const gx = mid ? e.x + e.w / 2 - gw / 2 : left ? e.x + p - 3 : e.x + e.w - p - gw + 3;
+  const lx = mid ? e.x + e.w / 2 : left ? e.x + p : e.x + e.w - p;
+  const gx = mid ? lx - gw / 2 : left ? lx - 3 : lx - gw + 3;
   let gy;
-  if (outside) {
-    gy = top ? e.y - p - gh : e.y + e.h + p;
+  if (lines.length > 1) {
+    const cy = outside
+      ? (top ? e.y - p - lines.length * gSize * 0.6 : e.y + e.h + p + lines.length * gSize * 0.6)
+      : (top ? e.y + p + lines.length * gSize * 0.55 : e.y + e.h - p - (lines.length - 1) * gSize * 0.6);
+    gy = cy - gh / 2;
   } else {
-    gy = top ? e.y + p - 2 : e.y + e.h - p - gSize - 2;
+    gy = outside
+      ? (top ? e.y - p - gh : e.y + e.h + p)
+      : (top ? e.y + p - 2 : e.y + e.h - p - gSize - 2);
   }
   return { x: gx, y: gy, w: gw, h: gh };
+}
+
+/**
+ * Compute placement and bounding box for an external label of a `shape: "bar"` node.
+ */
+function resolveBarLabelGeom(e, baseFontSize) {
+  if (!e || (e.type && e.type !== 'node') || e.shape !== 'bar') return null;
+  if (e.label == null || String(e.label).trim() === '') return null;
+  if (!isFinNum(e.x) || !isFinNum(e.y) || !isFinNum(e.w) || !isFinNum(e.h)) return null;
+  const size = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize;
+  const lines = String(e.label).split('\n');
+  let maxW = 0;
+  for (const l of lines) maxW = Math.max(maxW, estimateBoldWidth(l, size));
+  const w = Math.ceil(maxW + 4);
+  const multiLine = lines.length > 1;
+  const totalLinesH = multiLine
+    ? lines.length * size + (lines.length - 1) * size * 0.22
+    : size;
+  const h = multiLine ? Math.ceil(totalLinesH + size * 0.25) : Math.ceil(size * 1.32);
+  const gap = Math.max(6, size * 0.45);
+  const isVert = e.h > e.w;
+  const pos = e.labelPos === 'top' || e.labelPos === 'bottom' || e.labelPos === 'left' || e.labelPos === 'right'
+    ? e.labelPos
+    : 'top';
+  let anchor;
+  let lx;
+  let bx;
+  let cy;
+  if (pos === 'left') {
+    anchor = 'end';
+    lx = e.x - gap;
+    bx = lx - w;
+    cy = e.y + e.h / 2;
+  } else if (pos === 'right') {
+    anchor = 'start';
+    lx = e.x + e.w + gap;
+    bx = lx;
+    cy = e.y + e.h / 2;
+  } else {
+    anchor = e.anchor === 'start' || e.anchor === 'middle' || e.anchor === 'end'
+      ? e.anchor
+      : (isVert ? 'middle' : 'start');
+    lx = anchor === 'middle' ? e.x + e.w / 2 : anchor === 'end' ? e.x + e.w - 2 : e.x + 2;
+    bx = anchor === 'middle' ? lx - w / 2 : anchor === 'end' ? lx - w : lx;
+    cy = pos === 'top' ? e.y - gap - h / 2 : e.y + e.h + gap + h / 2;
+  }
+  const by = cy - h / 2;
+  const baselineY = cy + size * 0.35;
+  return {
+    pos,
+    anchor,
+    size,
+    lx,
+    cy,
+    baselineY,
+    multiLine,
+    box: { x: bx, y: by, w, h },
+  };
+}
+
+function barLabelBox(e, baseFontSize) {
+  const g = resolveBarLabelGeom(e, baseFontSize);
+  return g ? g.box : null;
 }
 __exports.isCJK = isCJK;
 __exports.parseRichText = parseRichText;
@@ -849,6 +977,8 @@ __exports.measureTextBlock = measureTextBlock;
 __exports.labelCoordsToBox = labelCoordsToBox;
 __exports.estimateFreeLabelBox = estimateFreeLabelBox;
 __exports.groupLabelBox = groupLabelBox;
+__exports.resolveBarLabelGeom = resolveBarLabelGeom;
+__exports.barLabelBox = barLabelBox;
 };
 __mods["core/wave.mjs"] = function(__exports, __req) {
 // Pure isomorphic WaveDrom-compatible waveform parser, uniform cycle sizing,
@@ -1589,7 +1719,7 @@ __exports.buildWaveTimingLinkGeometry = buildWaveTimingLinkGeometry;
 __mods["core/validate.mjs"] = function(__exports, __req) {
 // Lightweight runtime structural validator used by DgPlayer.check.
 // ZERO node:* imports, ZERO elkjs, ZERO DOM globals.
-const { arr, BADGE_CORNERS, CAMERA_DEFAULTS, isFinNum, needsLayout, parseEndpoint, parseFlowItem, SCENE_CAMERAS, SCENE_TRAILS, STEP_CAMERA_MODES, TOKEN_TONES, WAVE_SEG_TYPES } = __req("core/model.mjs");
+const { arr, BADGE_CORNERS, CAMERA_DEFAULTS, collectSubdiagramMemberIds, GROUP_CONTENT_ALIGNS, GROUP_FILLS, isFinNum, LAYOUT_ENGINES, LINK_ROUTING_MODES, needsLayout, NODE_FILLS, parseEndpoint, parseFlowItem, SCENE_CAMERAS, SCENE_TRAILS, STEP_CAMERA_MODES, TOKEN_TONES, WAVE_SEG_TYPES } = __req("core/model.mjs");
 const { resolveWaveCycleValue, VALID_WAVE_RE, WAVE_ENDPOINT_SIDES } = __req("core/wave.mjs");
 
 function validateDiagramRuntime(d, { staticOnly = false } = {}) {
@@ -1614,9 +1744,18 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
     if (ids[e.id]) errs.push(`重复 id: ${e.id}`);
     ids[e.id] = e;
   }
+  const subMemberIds = collectSubdiagramMemberIds(d.elements);
   for (const e of d.elements) {
     if (!e || typeof e !== 'object') continue;
-    if (e.type === 'link') {
+    const etype = e.type || 'node';
+    if (etype === 'node') {
+      if (e.fill != null && !NODE_FILLS.has(e.fill)) {
+        errs.push(`node ${e.id}.fill 无效: ${e.fill}`);
+      }
+    } else if (etype === 'link') {
+      if (e.routing != null && !LINK_ROUTING_MODES.has(e.routing)) {
+        errs.push(`link ${e.id}.routing 无效: ${e.routing}`);
+      }
       const hasRoute = Array.isArray(e.route) && e.route.length >= 2;
       const hasPath = typeof e.path === 'string' && e.path.trim().length > 0;
       if (e.path != null && !hasPath) {
@@ -1644,7 +1783,7 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
           errs.push(`link ${e.id}.${k} 指向不存在的节点: ${e[k]}`);
         }
       }
-    } else if (e.type === 'group') {
+    } else if (etype === 'group') {
       if (Array.isArray(e.contains)) {
         for (const cid of e.contains) {
           if (!ids[cid]) errs.push(`group ${e.id}.contains 引用了不存在的 id: ${cid}`);
@@ -1653,8 +1792,25 @@ function validateDiagramRuntime(d, { staticOnly = false } = {}) {
       if (e.contour != null && (typeof e.contour !== 'string' || !e.contour.trim())) {
         errs.push(`group ${e.id}.contour 必须是非空字符串`);
       }
-    } else if (e.type === 'wave') {
-      const autoMode = needsLayout(d);
+      if (e.fill != null && !GROUP_FILLS.has(e.fill)) {
+        errs.push(`group ${e.id}.fill 无效: ${e.fill}`);
+      }
+      if (e.sharp != null && typeof e.sharp !== 'boolean') {
+        errs.push(`group ${e.id}.sharp 必须是布尔值`);
+      }
+      if (e.contentAlign != null && !GROUP_CONTENT_ALIGNS.has(e.contentAlign)) {
+        errs.push(`group ${e.id}.contentAlign 无效: ${e.contentAlign}`);
+      }
+      if (e.layout != null) {
+        const eng = typeof e.layout === 'string'
+          ? e.layout
+          : (e.layout && typeof e.layout === 'object' && !Array.isArray(e.layout) ? (e.layout.engine || 'elk') : null);
+        if (!eng || !LAYOUT_ENGINES.has(eng)) {
+          errs.push(`group ${e.id}.layout 无效`);
+        }
+      }
+    } else if (etype === 'wave') {
+      const autoMode = needsLayout(d) || subMemberIds.has(e.id);
       if (autoMode) {
         if ((e.x != null && !isFinNum(e.x)) || (e.y != null && !isFinNum(e.y))) {
           errs.push(`wave ${e.id} 需要数字坐标 x, y`);
@@ -2020,6 +2176,15 @@ text{ font-family:var(--_font); }
 .node rect.inner-ring{ rx:max(0px, calc(var(--_radius) - 2px)); }
 .node.s-round rect.inner-ring{ rx:max(0px, calc(var(--_radius) * 3 - 4px)); }
 .node.is-sharp rect.shape, .node.is-sharp .solid, .node.is-sharp rect.inner-ring, .node.is-sharp rect.stack-card{ rx:0; }
+.node.f-surface .shape{ fill:var(--_bg); }
+.node.f-solid .shape{ fill:var(--k); stroke:var(--k); }
+.node.f-solid .lbl{ fill:var(--_on-solid); }
+.node.f-solid .lbl .sub{ fill:var(--_on-solid); fill-opacity:.86; }
+.node.s-bar .shape{ fill:var(--_ink); stroke:none; rx:0; ry:0; }
+.node.s-bar.has-kind .shape{ fill:var(--k); }
+.node.s-bar .lbl{ fill:var(--_ink); font-weight:700; }
+.node.s-bar.is-focus .shape{ fill:var(--_accent); stroke:none; filter:var(--_focus-fx); }
+.node.s-bar.is-focus .lbl{ fill:var(--_accent); }
 .node.is-dashed .shape, .node.is-dashed .cyl-cap, .node.is-dashed .stack-card{ stroke-dasharray:6 4; }
 .node.is-dashed .inner-ring{ stroke-dasharray:5 3; }
 .node .cyl-cap{ fill:color-mix(in srgb, var(--k) calc(var(--_fm) * 1.55), var(--_bg));
@@ -2049,12 +2214,20 @@ text{ font-family:var(--_font); }
 
 .group .frame{ fill:transparent; stroke:var(--_group); stroke-width:var(--_sw); stroke-dasharray:7 5; stroke-linejoin:round; rx:var(--_radius); transition:stroke var(--_dur), fill var(--_dur); }
 .group.has-kind .frame{ stroke:var(--k); }
+.group.is-sharp .frame{ rx:0; ry:0; }
 .group.b-solid .frame{ stroke-dasharray:none; }
 .group.b-none .frame{ stroke:none; stroke-dasharray:none; fill:transparent; rx:2px; }
 .group.f-tint .frame{ fill:color-mix(in srgb, var(--k) 10%, transparent); }
+.group.f-surface .frame{ fill:var(--_bg); }
+.group.f-solid .frame{ fill:var(--k); stroke:var(--k); }
 .group .glbl{ fill:var(--_ink2); }
+.group .glbl.on-solid{ fill:var(--_on-solid); font-weight:600; }
 .group.is-focus .frame{ stroke:var(--_accent); stroke-width:var(--_fw); fill:color-mix(in srgb, var(--_accent) 6%, transparent); }
+.group.f-tint.is-focus .frame{ fill:color-mix(in srgb, var(--k) 14%, transparent); }
+.group.f-surface.is-focus .frame{ fill:var(--_bg); }
+.group.f-solid.is-focus .frame{ fill:var(--k); stroke:var(--_accent); }
 .group.is-focus .glbl{ fill:var(--_accent); font-weight:600; }
+.group.is-focus .glbl.on-solid{ fill:var(--_on-solid); font-weight:700; }
 
 .L-wave-grid .wave-grid{ stroke:color-mix(in srgb, var(--_ink3) 34%, transparent); stroke-width:1; stroke-dasharray:3 3; pointer-events:none; }
 .L-wave-grid .wave-tick{ fill:var(--_ink3); font-family:var(--dg-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-weight:500; font-variant-numeric:tabular-nums; pointer-events:none; }
@@ -2454,7 +2627,7 @@ function shapePortPoint(box, side, at = 0.5, shape = 'box', opts = {}) {
     return [cx, cy];
   }
 
-  // box, round, chip, tag, cylinder, brace
+  // box, round, chip, tag, cylinder, brace, bar
   switch (side) {
     case 'top': return [box.x + box.w * t, box.y];
     case 'bottom': return [box.x + box.w * t, box.y + box.h];
@@ -3765,6 +3938,9 @@ function drawShapePrimitive(parent, sh, box, e, clsName) {
     const cls = clsName === 'shape' ? 'shape brace-path' : clsName;
     return svgEl('path', { class: cls, d: buildBracePath(box, e.orient) }, parent);
   }
+  if (sh === 'bar') {
+    return svgEl('rect', { class: clsName, x: round1(x), y: round1(y), width: round1(w), height: round1(h), rx: 0, ry: 0 }, parent);
+  }
   const r = svgEl('rect', { class: clsName, x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, parent);
   if (sh === 'pill' && !e.sharp) r.style.rx = round1(h / 2) + 'px';
   return r;
@@ -4505,14 +4681,301 @@ function drawWave(ctx, e) {
 __exports.drawWaveBandsGrid = drawWaveBandsGrid;
 __exports.drawWave = drawWave;
 };
+__mods["player/svg-groups.mjs"] = function(__exports, __req) {
+// SVG group rendering, containment-depth paint sorting, ancestor on-solid detection, and memberships.
+// ZERO node:* imports, ZERO runtime dependencies, ZERO layout imports.
+const { arr, isFinNum, round1 } = __req("core/model.mjs");
+const { estimateTextWidth, groupLabelBox } = __req("core/text.mjs");
+const { kindVar, svgEl, writeRichSpanContent, writeSvgLines } = __req("player/svg-primitives.mjs");
+
+const EPS = 1e-6;
+
+function isStrictlyContained(inner, outer, outerArea) {
+  return Boolean(
+    inner &&
+    outer &&
+    inner.x >= outer.x - EPS &&
+    inner.y >= outer.y - EPS &&
+    inner.x + inner.w <= outer.x + outer.w + EPS &&
+    inner.y + inner.h <= outer.y + outer.h + EPS &&
+    inner.w * inner.h < outerArea - EPS
+  );
+}
+
+/**
+ * Sort groups in SVG paint order so container ancestors always paint BEFORE nested children
+ * regardless of exact areas or overlay ordering:
+ *   1. Containment depth ascending (root groups -> inner subgroups)
+ *   2. Bounding-box area descending (larger backdrop groups first at equal depth)
+ *   3. Original element order ascending
+ */
+function sortGroupsForPaint(groups) {
+  if (!Array.isArray(groups) || groups.length <= 1) return [...arr(groups)];
+
+  const groupById = new Map();
+  const origIdx = new Map();
+  groups.forEach((g, i) => {
+    if (g && g.id) groupById.set(g.id, g);
+    origIdx.set(g, i);
+  });
+
+  const parentsOf = new Map();
+  for (const g of groups) {
+    if (g && g.id) parentsOf.set(g.id, new Set());
+  }
+
+  for (const p of groups) {
+    if (!p || !p.id) continue;
+    if (Array.isArray(p.contains)) {
+      for (const cid of p.contains) {
+        if (cid !== p.id && groupById.has(cid)) {
+          parentsOf.get(cid).add(p.id);
+        }
+      }
+    } else if (p._box) {
+      const pArea = p._box.w * p._box.h;
+      for (const c of groups) {
+        if (!c || c === p || !c.id || !c._box) continue;
+        if (isStrictlyContained(c._box, p._box, pArea)) {
+          parentsOf.get(c.id).add(p.id);
+        }
+      }
+    }
+  }
+
+  const depthCache = new Map();
+  const depthOf = (gid, seen = new Set()) => {
+    if (depthCache.has(gid)) return depthCache.get(gid);
+    if (seen.has(gid)) return 0;
+    seen.add(gid);
+    let maxParentDepth = -1;
+    for (const pid of parentsOf.get(gid) || []) {
+      maxParentDepth = Math.max(maxParentDepth, depthOf(pid, seen));
+    }
+    seen.delete(gid);
+    const d = maxParentDepth + 1;
+    depthCache.set(gid, d);
+    return d;
+  };
+
+  return [...groups].sort((a, b) => {
+    const da = a && a.id ? depthOf(a.id) : 0;
+    const db = b && b.id ? depthOf(b.id) : 0;
+    if (da !== db) return da - db;
+    const areaA = a?._box ? a._box.w * a._box.h : 0;
+    const areaB = b?._box ? b._box.w * b._box.h : 0;
+    if (Math.abs(areaB - areaA) > EPS) return areaB - areaA;
+    return (origIdx.get(a) ?? 0) - (origIdx.get(b) ?? 0);
+  });
+}
+
+function pointInBox(px, py, box) {
+  return Boolean(
+    box &&
+    px >= box.x - EPS &&
+    px <= box.x + box.w + EPS &&
+    py >= box.y - EPS &&
+    py <= box.y + box.h + EPS
+  );
+}
+
+function resolveGroupLabelOnSolid(ctx, e, pos, hasExactLabelPt, box, size) {
+  const isOutside = hasExactLabelPt || /-outside$/.test(pos);
+  if (!isOutside) {
+    return e.fill === 'solid';
+  }
+  const allGroups = Array.isArray(ctx.allGroups) ? ctx.allGroups : [];
+  if (!allGroups.length) return false;
+
+  const gb = groupLabelBox({ ...e, ...box, size }, size);
+  if (!gb) return false;
+  const cx = gb.x + gb.w / 2;
+  const cy = gb.y + gb.h / 2;
+
+  const myPos = allGroups.indexOf(e);
+  const candidates = [];
+  for (let i = 0; i < allGroups.length; i++) {
+    const g = allGroups[i];
+    if (!g || g === e || !g._box) continue;
+    if (myPos >= 0 && i > myPos) continue;
+    if (g.fill !== 'solid' && g.fill !== 'surface') continue;
+    if (pointInBox(cx, cy, g._box)) {
+      candidates.push({ g, i });
+    }
+  }
+  if (!candidates.length) return false;
+  // Paint index descending (innermost painted container wins; break ties by smaller area)
+  candidates.sort((a, b) => {
+    if (b.i !== a.i) return b.i - a.i;
+    return (a.g._box.w * a.g._box.h) - (b.g._box.w * b.g._box.h);
+  });
+  return candidates[0].g.fill === 'solid';
+}
+
+function drawGroup(ctx, e) {
+  const { layers, kinds, base, gMap } = ctx;
+  const kDef = e.kind != null ? kinds[e.kind] : null;
+  const hasColorKind = Boolean(kDef && kDef.slot != null && kDef.slot !== 'neutral');
+  const cls = ['el', 'group'];
+  if (hasColorKind) cls.push('has-kind');
+  if (e.sharp) cls.push('is-sharp');
+  if (e.border === 'solid') cls.push('b-solid');
+  else if (e.border === 'none') cls.push('b-none');
+  if (e.fill === 'tint' || e.fill === 'surface' || e.fill === 'solid') {
+    cls.push(`f-${e.fill}`);
+  }
+
+  const hasExactLabelPt = Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]);
+  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
+  const containsCsv = Array.isArray(e.contains) && e.contains.length ? e.contains.join(',') : null;
+  const g = svgEl('g', {
+    class: cls.join(' '),
+    'data-id': e.id,
+    'data-label-pos': hasExactLabelPt ? 'point-outside' : pos,
+    'data-contains': containsCsv,
+    'data-overlay': e.overlay ? '1' : null,
+    'data-fill': e.fill || null,
+  }, layers.groups);
+  g.style.setProperty('--k', kindVar(kinds, e.kind));
+  const { x, y, w, h } = e._box;
+  if (typeof e.contour === 'string' && e.contour.trim()) {
+    svgEl('path', { class: 'frame', d: e.contour.trim() }, g);
+  } else {
+    svgEl('rect', {
+      class: 'frame',
+      x: round1(x),
+      y: round1(y),
+      width: round1(w),
+      height: round1(h),
+      ...(e.sharp ? { rx: 0, ry: 0 } : {}),
+    }, g);
+  }
+  e._glbl = null;
+  e._glblFallback = null;
+  if (e.label) {
+    const size = e.size || base * 0.95;
+    const lines = String(e.label).split('\n');
+    const gw = Math.max(...lines.map(s => estimateTextWidth(s, size)));
+    const gh = lines.length > 1
+      ? lines.length * size + (lines.length - 1) * size * 0.22 + size * 0.25
+      : size * 1.35;
+    const onSolid = resolveGroupLabelOnSolid(ctx, e, pos, hasExactLabelPt, { x, y, w, h }, size);
+    const lblCls = onSolid ? 'glbl on-solid' : 'glbl';
+
+    if (hasExactLabelPt) {
+      const lx = e.labelPos[0];
+      const cy = e.labelPos[1];
+      const ly = cy + size * 0.34;
+      const t = svgEl('text', {
+        class: lblCls,
+        'font-size': round1(size),
+        'text-anchor': 'middle',
+      }, g);
+      if (lines.length > 1) {
+        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
+      } else {
+        t.setAttribute('x', round1(lx));
+        t.setAttribute('y', round1(ly));
+        writeRichSpanContent(t, e.label, size);
+      }
+      e._glbl = t;
+      e._glblFallback = { x: lx - gw / 2, y: cy - gh / 2, w: gw, h: gh };
+    } else {
+      const p = size * 0.7;
+      const left = !/right/.test(pos);
+      const top = /top/.test(pos);
+      const outside = /-outside$/.test(pos);
+      const mid = /^(top|bottom)(-outside)?$/.test(pos);
+      const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
+      const ly = outside
+        ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
+        : (top ? y + p + size * 0.8 : y + h - p);
+      const anchor = mid ? 'middle' : left ? 'start' : 'end';
+      const t = svgEl('text', {
+        class: lblCls,
+        'font-size': round1(size),
+        'text-anchor': anchor,
+      }, g);
+      let fy;
+      if (lines.length > 1) {
+        const cy = outside
+          ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
+          : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
+        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
+        fy = cy - gh / 2;
+      } else {
+        t.setAttribute('x', round1(lx));
+        t.setAttribute('y', round1(ly));
+        writeRichSpanContent(t, e.label, size);
+        fy = outside
+          ? (top ? y - p - gh : y + h + p)
+          : (top ? y + p - 2 : y + h - p - size - 2);
+      }
+      const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
+      e._glbl = t;
+      e._glblFallback = { x: gx, y: fy, w: gw, h: gh };
+    }
+  }
+  gMap[e.id] = g;
+}
+
+function computeGroupMemberships(data, idx, groups) {
+  for (const g of groups) {
+    const m = new Set();
+    if (Array.isArray(g.contains)) {
+      for (const cid of g.contains) {
+        if (cid !== g.id && idx[cid]) m.add(cid);
+      }
+    } else if (g._box) {
+      const gb = g._box;
+      const gArea = gb.w * gb.h;
+      for (const e of data.elements) {
+        if (e === g) continue;
+        if (e.type === 'node' || e.type === 'group' || e.type === 'wave') {
+          if (isStrictlyContained(e._box, gb, gArea)) m.add(e.id);
+        } else if (e.type === 'label' && !e.attach) {
+          if (isStrictlyContained(e._box, gb, gArea)) m.add(e.id);
+        }
+      }
+    }
+    g._members = m;
+  }
+
+  const expandMembers = (g, seen) => {
+    const res = new Set(g._members);
+    seen.add(g.id);
+    for (const mid of [...res]) {
+      const sub = idx[mid];
+      if (sub && sub.type === 'group' && !seen.has(sub.id)) {
+        for (const dm of expandMembers(sub, seen)) res.add(dm);
+      }
+    }
+    seen.delete(g.id);
+    return res;
+  };
+
+  for (const g of groups) {
+    g._members = expandMembers(g, new Set());
+    for (const e of data.elements) {
+      if (e.type === 'link' && e._from && e._to && g._members.has(e._from) && g._members.has(e._to)) {
+        g._members.add(e.id);
+      }
+    }
+  }
+}
+__exports.sortGroupsForPaint = sortGroupsForPaint;
+__exports.drawGroup = drawGroup;
+__exports.computeGroupMemberships = computeGroupMemberships;
+};
 __mods["player/svg-renderer.mjs"] = function(__exports, __req) {
 // Static SVG rendering, fallback geometry resolution, group memberships, and tooltips.
-const { arr, clamp, isFinNum, parseEndpoint, round1 } = __req("core/model.mjs");
-const { estimateTextWidth, groupLabelBox, stripRichMarkers } = __req("core/text.mjs");
+const { arr, clamp, computeAlignedOffsets, isFinNum, parseEndpoint, round1 } = __req("core/model.mjs");
+const { barLabelBox, estimateTextWidth, groupLabelBox, resolveBarLabelGeom, stripRichMarkers } = __req("core/text.mjs");
 const { boxCenter, dedupePoints, offsetPts, parseSvgPathPolylines, pathD, pointAtArcDist, polylineLength, polylinePointAndNormal, sampleCurvePts, selfLoopPoints, shapePortPoint, shapeRayPoint, trimBezierPathD, trimPathD, waveBox, waveTrackBox } = __req("core/geometry.mjs");
 const { SVG_NS, svgEl, kindVar, writeRichSpanContent, writeSvgLines, buildCylinderGeom, drawShapePrimitive, buildBlockArrowD } = __req("player/svg-primitives.mjs");
 const { buildWaveTimingLinkGeometry, computeUniformCycleWidth, shouldShowWaveTicks } = __req("core/wave.mjs");
 const { drawWave, drawWaveBandsGrid } = __req("player/svg-wave.mjs");
+const { computeGroupMemberships, drawGroup, sortGroupsForPaint } = __req("player/svg-groups.mjs");
 
 
 
@@ -4551,8 +5014,9 @@ function resolveFallbackGeometry(data, idx) {
     if (e.type === 'node') {
       const sh = e.shape || 'box';
       const isHorizBrace = e.orient === 'up' || e.orient === 'down' || e.orient === 'top' || e.orient === 'bottom';
-      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 64 : 18) : (e.vertical ? 44 : 120);
-      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 18 : 64) : (e.vertical ? 140 : 48);
+      const isVertBar = sh === 'bar' && (Boolean(e.vertical) || (isFinNum(e.h) && isFinNum(e.w) && e.h > e.w));
+      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 64 : 18) : sh === 'bar' ? (isVertBar ? 6 : 180) : (e.vertical ? 44 : 120);
+      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 18 : 64) : sh === 'bar' ? (isVertBar ? 120 : 6) : (e.vertical ? 140 : 48);
       e._box = {
         x: isFinNum(e.x) ? e.x : 0,
         y: isFinNum(e.y) ? e.y : 0,
@@ -4598,7 +5062,35 @@ function resolveFallbackGeometry(data, idx) {
     for (const cid of arr(g.contains)) {
       const child = idx[cid];
       if (!child || child === g) continue;
-      const cb = child.type === 'group' ? resolveGroupBox(child, visiting) : (child._fullBox || child._box);
+      let cb = child.type === 'group' ? resolveGroupBox(child, visiting) : (child._fullBox || child._box);
+      if (cb && child.type === 'group' && child.label && (
+        Array.isArray(child.labelPos) ||
+        (typeof child.labelPos === 'string' && /-outside$/.test(child.labelPos))
+      )) {
+        const cgb = groupLabelBox({ ...child, ...cb }, estBase);
+        if (cgb) {
+          const ux = Math.min(cb.x, cgb.x);
+          const uy = Math.min(cb.y, cgb.y);
+          cb = {
+            x: ux,
+            y: uy,
+            w: Math.max(cb.x + cb.w, cgb.x + cgb.w) - ux,
+            h: Math.max(cb.y + cb.h, cgb.y + cgb.h) - uy,
+          };
+        }
+      } else if (cb && child.type === 'node' && child.shape === 'bar') {
+        const bbb = barLabelBox({ ...child, ...cb }, estBase);
+        if (bbb) {
+          const ux = Math.min(cb.x, bbb.x);
+          const uy = Math.min(cb.y, bbb.y);
+          cb = {
+            x: ux,
+            y: uy,
+            w: Math.max(cb.x + cb.w, bbb.x + bbb.w) - ux,
+            h: Math.max(cb.y + cb.h, bbb.y + bbb.h) - uy,
+          };
+        }
+      }
       if (!cb) continue;
       if (cb.x < minX) minX = cb.x;
       if (cb.y < minY) minY = cb.y;
@@ -4627,8 +5119,13 @@ function resolveFallbackGeometry(data, idx) {
     const p = size * 0.7;
     const pos = g.labelPos || 'bottom-left';
     const isTop = /top/.test(pos);
-    const isOutside = /-outside$/.test(pos);
-    const labelBand = (g.label && !isOutside) ? Math.ceil(size * 2.0 + 10) : 0;
+    const isOutside = Array.isArray(pos) || (typeof pos === 'string' && /-outside$/.test(pos));
+    const lines = g.label ? String(g.label).split('\n') : [];
+    const labelBlockH = lines.length > 0
+      ? lines.length * size + Math.max(0, lines.length - 1) * size * 0.22
+      : 0;
+    const widestLbl = lines.length > 0 ? Math.max(...lines.map(l => estimateTextWidth(l, size))) : 0;
+    const labelBand = (g.label && !isOutside) ? Math.ceil(Math.max(size * 2.0 + 10, p + labelBlockH + 8)) : 0;
     const topPad = isTop ? Math.max(padT, labelBand) : padT;
     const botPad = !isTop ? Math.max(padB, labelBand) : padB;
     let x = minX - padL;
@@ -4636,12 +5133,17 @@ function resolveFallbackGeometry(data, idx) {
     let w = (maxX - minX) + padL + padR;
     let h = (maxY - minY) + topPad + botPad;
     const needW = Math.max(
-      (g.label && !isOutside) ? estimateTextWidth(g.label, size) + p * 2 + 12 : 0,
+      (g.label && !isOutside) ? widestLbl + p * 2 + 12 : 0,
       isFinNum(g.minW) ? g.minW : 0
     );
     const needH = isFinNum(g.minH) ? g.minH : 0;
-    if (w < needW) { x -= (needW - w) / 2; w = needW; }
-    if (h < needH) { y -= (needH - h) / 2; h = needH; }
+    const slackW = w < needW ? needW - w : 0;
+    const slackH = h < needH ? needH - h : 0;
+    if (slackW > 0 || slackH > 0) {
+      const { leftExtend, topExtend } = computeAlignedOffsets(slackW, slackH, g.contentAlign || 'center');
+      if (slackW > 0) { x -= leftExtend; w = needW; }
+      if (slackH > 0) { y -= topExtend; h = needH; }
+    }
     g._box = { x: round1(x), y: round1(y), w: round1(w), h: round1(h) };
     return g._box;
   };
@@ -4678,6 +5180,9 @@ function resolveFallbackGeometry(data, idx) {
   for (const e of data.elements) {
     if (e.type === 'node' || e.type === 'label') {
       addBox(e._box);
+      if (e.type === 'node' && e.shape === 'bar' && e._box) {
+        addBox(barLabelBox({ ...e, ...e._box }, estBase));
+      }
     } else if (e.type === 'wave') {
       addBox(e._fullBox || e._box);
     } else if (e.type === 'group') {
@@ -4716,7 +5221,11 @@ function resolveFallbackGeometry(data, idx) {
 function drawNode(ctx, e) {
   const { layers, kinds, base, gMap, txtMap } = ctx;
   const sh = e.shape || 'box';
+  const kDef = e.kind != null ? kinds[e.kind] : null;
+  const hasColorKind = Boolean(kDef && kDef.slot != null && kDef.slot !== 'neutral');
   const cls = ['el', 'node', `s-${sh}`];
+  if (hasColorKind) cls.push('has-kind');
+  if (e.fill === 'tint' || e.fill === 'surface' || e.fill === 'solid') cls.push(`f-${e.fill}`);
   if (e.sharp) cls.push('is-sharp');
   if (e.dashed) cls.push('is-dashed');
   if (e.double) cls.push('is-double');
@@ -4727,7 +5236,7 @@ function drawNode(ctx, e) {
   const { x, y, w, h } = e._box;
 
   // Multi-instance stacked rear cards behind main shape
-  if (e.stack && sh !== 'dot' && sh !== 'brace') {
+  if (e.stack && sh !== 'dot' && sh !== 'brace' && sh !== 'bar') {
     const step = clamp(Math.min(w, h) * 0.08, 3, 5);
     for (const k of [2, 1]) {
       drawShapePrimitive(g, sh, { x: x + step * k, y: y - step * k, w, h }, e, 'stack-card');
@@ -4739,7 +5248,7 @@ function drawNode(ctx, e) {
 
   let tx = x + w / 2;
   let ty = y + h / 2;
-  let solid = false;
+  let solid = e.fill === 'solid';
   let anchor = 'middle';
 
   if (sh === 'cylinder') {
@@ -4819,13 +5328,21 @@ function drawNode(ctx, e) {
     } else {
       solid = true;
     }
+  } else if (sh === 'bar') {
+    const bg = resolveBarLabelGeom({ ...e, ...e._box }, base);
+    if (bg) {
+      tx = bg.lx;
+      ty = bg.cy;
+      anchor = bg.anchor;
+    }
+    solid = false;
   } else {
     if (lp === 'top') ty = y + size * 1.1;
     else if (lp === 'bottom') ty = y + h - size * 0.9;
   }
 
   const t = svgEl('text', { class: 'lbl' + (solid ? ' on-solid' : ''), 'text-anchor': anchor }, g);
-  if (e.vertical) {
+  if (e.vertical && sh !== 'bar') {
     const deg = e.verticalDir === 'down' ? 90 : -90;
     t.setAttribute('transform', `rotate(${deg} ${round1(tx)} ${round1(ty)})`);
   }
@@ -4838,92 +5355,6 @@ function drawNode(ctx, e) {
   const m = Math.min(w, h) * 0.18;
   svgEl('line', { class: 'xmark', x1: round1(x + m), y1: round1(y + m), x2: round1(x + w - m), y2: round1(y + h - m) }, g);
   svgEl('line', { class: 'xmark', x1: round1(x + w - m), y1: round1(y + m), x2: round1(x + m), y2: round1(y + h - m) }, g);
-  gMap[e.id] = g;
-}
-
-function drawGroup(ctx, e) {
-  const { layers, kinds, base, gMap } = ctx;
-  const kDef = e.kind != null ? kinds[e.kind] : null;
-  const hasColorKind = Boolean(kDef && kDef.slot != null && kDef.slot !== 'neutral');
-  const cls = ['el', 'group'];
-  if (hasColorKind) cls.push('has-kind');
-  if (e.border === 'solid') cls.push('b-solid');
-  else if (e.border === 'none') cls.push('b-none');
-  if (e.fill === 'tint') cls.push('f-tint');
-
-  const hasExactLabelPt = Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]);
-  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
-  const containsCsv = Array.isArray(e.contains) && e.contains.length ? e.contains.join(',') : null;
-  const g = svgEl('g', {
-    class: cls.join(' '),
-    'data-id': e.id,
-    'data-label-pos': hasExactLabelPt ? 'point-outside' : pos,
-    'data-contains': containsCsv,
-    'data-overlay': e.overlay ? '1' : null,
-  }, layers.groups);
-  g.style.setProperty('--k', kindVar(kinds, e.kind));
-  const { x, y, w, h } = e._box;
-  if (typeof e.contour === 'string' && e.contour.trim()) {
-    svgEl('path', { class: 'frame', d: e.contour.trim() }, g);
-  } else {
-    svgEl('rect', { class: 'frame', x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, g);
-  }
-  e._glbl = null;
-  e._glblFallback = null;
-  if (e.label) {
-    const size = e.size || base * 0.95;
-    const lines = String(e.label).split('\n');
-    const gw = Math.max(...lines.map(s => estimateTextWidth(s, size)));
-    const gh = lines.length > 1 ? lines.length * size * 1.22 : size * 1.15;
-    if (hasExactLabelPt) {
-      const lx = e.labelPos[0];
-      const cy = e.labelPos[1];
-      const ly = cy + size * 0.34;
-      const t = svgEl('text', {
-        class: 'glbl',
-        'font-size': round1(size),
-        'text-anchor': 'middle',
-      }, g);
-      if (lines.length > 1) {
-        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
-      } else {
-        t.setAttribute('x', round1(lx));
-        t.setAttribute('y', round1(ly));
-        writeRichSpanContent(t, e.label, size);
-      }
-      e._glbl = t;
-      e._glblFallback = { x: lx - gw / 2, y: cy - gh / 2, w: gw, h: gh };
-    } else {
-      const p = size * 0.7;
-      const left = !/right/.test(pos);
-      const top = /top/.test(pos);
-      const outside = /-outside$/.test(pos);
-      const mid = /^(top|bottom)(-outside)?$/.test(pos);
-      const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
-      const ly = outside
-        ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
-        : (top ? y + p + size * 0.8 : y + h - p);
-      const anchor = mid ? 'middle' : left ? 'start' : 'end';
-      const t = svgEl('text', {
-        class: 'glbl',
-        'font-size': round1(size),
-        'text-anchor': anchor,
-      }, g);
-      if (lines.length > 1) {
-        const cy = outside
-          ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
-          : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
-        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
-      } else {
-        t.setAttribute('x', round1(lx));
-        t.setAttribute('y', round1(ly));
-        writeRichSpanContent(t, e.label, size);
-      }
-      const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
-      e._glbl = t;
-      e._glblFallback = { x: gx, y: ly - size * 0.9, w: gw, h: gh };
-    }
-  }
   gMap[e.id] = g;
 }
 
@@ -5215,61 +5646,6 @@ function drawLabel(ctx, e) {
   gMap[e.id] = g;
 }
 
-function computeGroupMemberships(data, idx, groups) {
-  const eps = 1e-6;
-  const isStrictlyContained = (inner, outer, outerArea) => (
-    inner &&
-    inner.x >= outer.x - eps &&
-    inner.y >= outer.y - eps &&
-    inner.x + inner.w <= outer.x + outer.w + eps &&
-    inner.y + inner.h <= outer.y + outer.h + eps &&
-    inner.w * inner.h < outerArea - eps
-  );
-
-  for (const g of groups) {
-    const m = new Set();
-    if (Array.isArray(g.contains)) {
-      for (const cid of g.contains) {
-        if (cid !== g.id && idx[cid]) m.add(cid);
-      }
-    } else if (g._box) {
-      const gb = g._box;
-      const gArea = gb.w * gb.h;
-      for (const e of data.elements) {
-        if (e === g) continue;
-        if (e.type === 'node' || e.type === 'group' || e.type === 'wave') {
-          if (isStrictlyContained(e._box, gb, gArea)) m.add(e.id);
-        } else if (e.type === 'label' && !e.attach) {
-          if (isStrictlyContained(e._box, gb, gArea)) m.add(e.id);
-        }
-      }
-    }
-    g._members = m;
-  }
-
-  const expandMembers = (g, seen) => {
-    const res = new Set(g._members);
-    seen.add(g.id);
-    for (const mid of [...res]) {
-      const sub = idx[mid];
-      if (sub && sub.type === 'group' && !seen.has(sub.id)) {
-        for (const dm of expandMembers(sub, seen)) res.add(dm);
-      }
-    }
-    seen.delete(g.id);
-    return res;
-  };
-
-  for (const g of groups) {
-    g._members = expandMembers(g, new Set());
-    for (const e of data.elements) {
-      if (e.type === 'link' && e._from && e._to && g._members.has(e._from) && g._members.has(e._to)) {
-        g._members.add(e.id);
-      }
-    }
-  }
-}
-
 function attachGlossaryTooltips(data, gMap, kinds, gloss, tipEl, placeTip) {
   const normGloss = Object.create(null);
   if (gloss && typeof gloss === 'object') {
@@ -5330,10 +5706,11 @@ function renderDiagramSvg({ svg, data, idx, kinds, gloss, vb, base, tipEl, place
   const wireMap = {};
   const txtMap = {};
   const waves = data.elements.filter(e => e.type === 'wave');
-  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap, waves };
-
   const groups = data.elements.filter(e => e.type === 'group');
-  [...groups].sort((a, b) => (b._box.w * b._box.h) - (a._box.w * a._box.h)).forEach(e => drawGroup(ctx, e));
+  const sortedGroups = sortGroupsForPaint(groups);
+  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap, waves, allGroups: sortedGroups };
+
+  sortedGroups.forEach(e => drawGroup(ctx, e));
   if (waves.length) drawWaveBandsGrid(ctx, waves);
   data.elements.forEach(e => { if (e.type === 'node') drawNode(ctx, e); });
   waves.forEach(e => drawWave(ctx, e));
@@ -5352,12 +5729,13 @@ __exports.writeRichSpanContent = writeRichSpanContent;
 __exports.writeSvgLines = writeSvgLines;
 __exports.drawWave = drawWave;
 __exports.drawWaveBandsGrid = drawWaveBandsGrid;
+__exports.drawGroup = drawGroup;
+__exports.computeGroupMemberships = computeGroupMemberships;
+__exports.sortGroupsForPaint = sortGroupsForPaint;
 __exports.resolveFallbackGeometry = resolveFallbackGeometry;
 __exports.drawNode = drawNode;
-__exports.drawGroup = drawGroup;
 __exports.drawLink = drawLink;
 __exports.drawLabel = drawLabel;
-__exports.computeGroupMemberships = computeGroupMemberships;
 __exports.attachGlossaryTooltips = attachGlossaryTooltips;
 __exports.renderDiagramSvg = renderDiagramSvg;
 };

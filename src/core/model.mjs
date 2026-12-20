@@ -5,11 +5,15 @@ export const SIDES = new Set(['top', 'bottom', 'left', 'right', 'center']);
 export const LABEL_SIDES = new Set(['top', 'bottom', 'left', 'right']);
 export const SHAPES = new Set([
   'box', 'round', 'pill', 'circle', 'diamond', 'chip', 'tag',
-  'mux', 'cylinder', 'hexagon', 'xor', 'dot', 'brace',
+  'mux', 'cylinder', 'hexagon', 'xor', 'dot', 'brace', 'bar',
 ]);
 export const ORIENTS = new Set(['right', 'left', 'down', 'up']);
 export const GROUP_BORDERS = new Set(['dashed', 'solid', 'none']);
-export const GROUP_FILLS = new Set(['none', 'tint']);
+export const GROUP_FILLS = new Set(['none', 'tint', 'surface', 'solid']);
+export const NODE_FILLS = new Set(['tint', 'surface', 'solid']);
+export const GROUP_CONTENT_ALIGNS = new Set(['center', 'left', 'right', 'top', 'bottom']);
+export const LINK_ROUTING_MODES = new Set(['auto', 'straight', 'orthogonal']);
+export const BAR_LABEL_POS = new Set(['top', 'bottom', 'left', 'right']);
 export const GROUP_LABEL_POS = new Set([
   'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right',
   'top-outside', 'bottom-outside',
@@ -500,4 +504,50 @@ export function toStaticPreviewDiagram(d, { force = false } = {}) {
     ];
   }
   return out;
+}
+
+/**
+ * Compute extra left/top box expansion offsets when a group expands from its wrapped
+ * content dimensions to satisfy `minW`/`minH` under `group.contentAlign`.
+ */
+export function computeAlignedOffsets(slackW, slackH, contentAlign = 'center') {
+  const sw = isFinNum(slackW) && slackW > 0 ? slackW : 0;
+  const sh = isFinNum(slackH) && slackH > 0 ? slackH : 0;
+  let leftExtend = sw / 2;
+  let topExtend = sh / 2;
+  if (contentAlign === 'left') leftExtend = 0;
+  else if (contentAlign === 'right') leftExtend = sw;
+  if (contentAlign === 'top') topExtend = 0;
+  else if (contentAlign === 'bottom') topExtend = sh;
+  return { leftExtend, topExtend };
+}
+
+/**
+ * Collect IDs of all elements recursively contained inside groups that declare their
+ * own nested `group.layout` engine (excluding the rootmost layout-owning groups
+ * unless they themselves sit inside another layout-owning group).
+ */
+export function collectSubdiagramMemberIds(elements) {
+  const byId = new Map();
+  for (const e of arr(elements)) {
+    if (e && e.id) byId.set(e.id, e);
+  }
+  const memberIds = new Set();
+  const visitChildren = (groupEl, visited) => {
+    for (const cid of arr(groupEl.contains)) {
+      if (!cid || visited.has(cid)) continue;
+      visited.add(cid);
+      memberIds.add(cid);
+      const child = byId.get(cid);
+      if (child && child.type === 'group') {
+        visitChildren(child, visited);
+      }
+    }
+  };
+  for (const e of arr(elements)) {
+    if (e && e.type === 'group' && e.layout != null) {
+      visitChildren(e, new Set([e.id]));
+    }
+  }
+  return memberIds;
 }

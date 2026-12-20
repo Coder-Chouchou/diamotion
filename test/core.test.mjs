@@ -7,7 +7,8 @@ import vm from 'node:vm';
 
 import {
   SIDES, LABEL_SIDES, SHAPES, ORIENTS, GROUP_BORDERS, GROUP_FILLS,
-  GROUP_LABEL_POS, VERTICAL_DIRS, WAVE_SEG_TYPES, MARKS, TOKEN_TONES, BADGE_CORNERS,
+  GROUP_LABEL_POS, GROUP_CONTENT_ALIGNS, NODE_FILLS, BAR_LABEL_POS, LINK_ROUTING_MODES,
+  VERTICAL_DIRS, WAVE_SEG_TYPES, MARKS, TOKEN_TONES, BADGE_CORNERS,
   SCENE_TRAILS, SCENE_CAMERAS, STEP_CAMERA_MODES, CAMERA_DEFAULTS,
   LINK_STYLES, LINK_Z_LAYERS, LAYOUT_ENGINES, AUTO_LAYOUT_ENGINES, GV_ENGINES, GV_SPLINES,
   LAYOUT_DIRS, LAYOUT_ROUTING,
@@ -15,14 +16,14 @@ import {
   FORBIDDEN_STYLE_KEYS, NON_VERBATIM_TAG_RE, BUDGET, OVERLAY_BUDGET,
   isFinNum, clamp, round1, arr, escHtml,
   parseEndpoint, parseFlowItem, getLayoutMode, needsLayout, resolveTokenChain,
-  composeDiagram, toStaticPreviewDiagram,
+  composeDiagram, toStaticPreviewDiagram, computeAlignedOffsets, collectSubdiagramMemberIds,
 } from '../src/core/model.mjs';
 
 import {
   isCJK, parseRichText, stripRichMarkers, vlen, plainText, renderInlineMd,
   normText, normInv, normInvCompact,
   estimateTextWidth, estimateBoldWidth, measureTextBlock,
-  labelCoordsToBox, estimateFreeLabelBox, groupLabelBox,
+  labelCoordsToBox, estimateFreeLabelBox, groupLabelBox, resolveBarLabelGeom, barLabelBox,
 } from '../src/core/text.mjs';
 
 import {
@@ -1485,4 +1486,91 @@ test('v3.9 core: camera & pulse constants, validateDiagramRuntime, and schema al
   assert.ok(schema.$defs.cameraSpec);
   assert.ok(Object.hasOwn(schema.$defs.step.properties, 'camera'));
   assert.ok(Object.hasOwn(schema.$defs.step.properties, 'pulse'));
+});
+
+test('v3.10 core: bar primitive, semantic node/group fills, contentAlign, subdiagram members & routing modes', () => {
+  assert.ok(SHAPES.has('bar'));
+  for (const f of ['none', 'tint', 'surface', 'solid']) assert.ok(GROUP_FILLS.has(f));
+  for (const f of ['tint', 'surface', 'solid']) assert.ok(NODE_FILLS.has(f));
+  for (const a of ['center', 'left', 'right', 'top', 'bottom']) assert.ok(GROUP_CONTENT_ALIGNS.has(a));
+  for (const r of ['auto', 'straight', 'orthogonal']) assert.ok(LINK_ROUTING_MODES.has(r));
+  for (const p of ['top', 'bottom', 'left', 'right']) assert.ok(BAR_LABEL_POS.has(p));
+
+  // computeAlignedOffsets
+  assert.deepEqual(computeAlignedOffsets(40, 20, 'left'), { leftExtend: 0, topExtend: 10 });
+  assert.deepEqual(computeAlignedOffsets(40, 20, 'right'), { leftExtend: 40, topExtend: 10 });
+  assert.deepEqual(computeAlignedOffsets(40, 20, 'top'), { leftExtend: 20, topExtend: 0 });
+  assert.deepEqual(computeAlignedOffsets(40, 20, 'bottom'), { leftExtend: 20, topExtend: 20 });
+  assert.deepEqual(computeAlignedOffsets(40, 20, 'center'), { leftExtend: 20, topExtend: 10 });
+
+  // collectSubdiagramMemberIds handles nested groups + cycle protection cleanly
+  const subIds = collectSubdiagramMemberIds([
+    { id: 'gOuter', type: 'group', layout: 'grid', contains: ['gInner', 'n1'] },
+    { id: 'gInner', type: 'group', contains: ['n2', 'gCycle'] },
+    { id: 'gCycle', type: 'group', contains: ['gInner', 'n3'] },
+    { id: 'n1', type: 'node' },
+    { id: 'n2', type: 'node' },
+    { id: 'n3', type: 'node' },
+    { id: 'nFree', type: 'node' },
+  ]);
+  assert.deepEqual([...subIds].sort(), ['gCycle', 'gInner', 'n1', 'n2', 'n3']);
+  assert.equal(subIds.has('gOuter'), false);
+  assert.equal(subIds.has('nFree'), false);
+
+  // Bar label metrics & box
+  const hBar = { id: 'b1', type: 'node', shape: 'bar', x: 50, y: 100, w: 200, h: 6, label: 'Primary Bus', labelPos: 'top' };
+  const hGeom = resolveBarLabelGeom(hBar, 16);
+  assert.equal(hGeom.anchor, 'start');
+  assert.ok(hGeom.box.y + hGeom.box.h < 100);
+  assert.deepEqual(barLabelBox(hBar, 16), hGeom.box);
+
+  const vBar = { id: 'b2', type: 'node', shape: 'bar', x: 300, y: 40, w: 6, h: 160, label: 'AXI', labelPos: 'left' };
+  const vGeom = resolveBarLabelGeom(vBar, 16);
+  assert.equal(vGeom.anchor, 'end');
+  assert.ok(vGeom.box.x + vGeom.box.w < 300);
+
+  // Multi-line groupLabelBox
+  const mlGb = groupLabelBox({ id: 'gMl', type: 'group', x: 50, y: 120, w: 120, h: 80, label: 'Configuration\nRegisters', labelPos: 'top-outside' }, 14);
+  assert.ok(mlGb && mlGb.y + mlGb.h < 120 && mlGb.h > 28);
+
+  // validateDiagramRuntime allows subdiagram waves & new semantic fields, rejects invalid values
+  const okSub = {
+    layout: 'manual',
+    canvas: { w: 600, h: 400 },
+    elements: [
+      { id: 'b1', type: 'node', shape: 'bar', x: 40, y: 40, w: 200, h: 6, label: 'Bus' },
+      { id: 'gSub', type: 'group', layout: { engine: 'grid', colGap: 0 }, sharp: true, fill: 'solid', contentAlign: 'right', contains: ['nSub', 'wSub'] },
+      { id: 'nSub', type: 'node', fill: 'surface', sharp: true, row: 0, col: 0, label: 'Cell' },
+      { id: 'wSub', type: 'wave', row: 1, col: 0, wave: 'p..', label: 'CLK' },
+      { id: 'e1', type: 'link', from: 'b1.bottom:0.5', to: 'nSub.top:0', routing: 'straight' },
+    ],
+    scenes: [{ steps: [{ title: 'Init', say: 'Subdiagram valid.' }] }],
+  };
+  assert.deepEqual(validateDiagramRuntime(okSub), []);
+
+  const badSub = structuredClone(okSub);
+  badSub.elements[1].fill = '#fff';
+  badSub.elements[1].sharp = 'yes';
+  badSub.elements[1].contentAlign = 'diagonal';
+  badSub.elements[1].layout = 'bogus';
+  badSub.elements[2].fill = '#000';
+  badSub.elements[4].routing = 'curved';
+  const badErrs = validateDiagramRuntime(badSub);
+  assert.ok(badErrs.some(e => e.includes('gSub.fill 无效')));
+  assert.ok(badErrs.some(e => e.includes('gSub.sharp 必须是布尔值')));
+  assert.ok(badErrs.some(e => e.includes('gSub.contentAlign 无效')));
+  assert.ok(badErrs.some(e => e.includes('gSub.layout 无效')));
+  assert.ok(badErrs.some(e => e.includes('nSub.fill 无效')));
+  assert.ok(badErrs.some(e => e.includes('e1.routing 无效')));
+
+  // JSON schema checks
+  const schema = JSON.parse(fs.readFileSync(path.join(ROOT, 'schema', 'diagram.schema.json'), 'utf8'));
+  const ep = schema.$defs.element.properties;
+  assert.ok(ep.shape.enum.includes('bar'));
+  assert.deepEqual(ep.fill.enum, ['none', 'tint', 'surface', 'solid']);
+  assert.deepEqual(ep.contentAlign.enum, ['center', 'left', 'right', 'top', 'bottom']);
+  assert.equal(ep.layout.$ref, '#/properties/layout');
+  assert.ok(ep.labelPos.oneOf[0].enum.includes('left') && ep.labelPos.oneOf[0].enum.includes('right'));
+  assert.deepEqual(ep.routing.enum, ['auto', 'straight', 'orthogonal']);
+  assert.ok(Object.hasOwn(ep, 'gap'));
 });

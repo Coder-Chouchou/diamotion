@@ -47,6 +47,7 @@ import {
   parseGraphvizPair,
   parseGraphvizSplinePos,
 } from '../graphviz-helpers.mjs';
+import { resolveStraightLinkRoute } from '../ortho-router.mjs';
 
 let vizInstancePromise = null;
 
@@ -255,6 +256,19 @@ export async function layoutGraphviz(out, _ctx = {}) {
   const nodeObstacles = out.elements
     .filter(e => e.type === 'node' && isFinNum(e.x) && isFinNum(e.y) && isFinNum(e.w) && isFinNum(e.h))
     .map(e => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h }));
+
+  for (const e of out.elements) {
+    if (e && e.type === 'link' && e.routing === 'straight') {
+      const sr = resolveStraightLinkRoute(e, byId);
+      if (sr) {
+        cubicsByLinkId.delete(e.id);
+        rawLpByLinkId.delete(e.id);
+        delete e.path;
+        e.route = sr;
+        sampledLinkPolys.set(e.id, sr);
+      }
+    }
+  }
 
   deconflictBezierSplines(cubicsByLinkId, rawLpByLinkId, nodeObstacles);
 

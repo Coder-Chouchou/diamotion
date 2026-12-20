@@ -1438,3 +1438,126 @@ function gpu2XEnd(el) {
 function round1(v) {
   return Math.round(v * 10) / 10;
 }
+
+test('v3.10 layout: 2-level nested subdiagrams, contentAlign right + outside child title, routing:straight & bar bounds', async () => {
+  // 1. 2-level nested `group.layout` inside root `grid`, plus cross-boundary straight links & outer detached labels
+  const nestedDoc = await layoutDiagram({
+    fontSize: 15,
+    layout: { engine: 'grid', colGap: 80, rowGap: 20, pad: 24 },
+    elements: [
+      {
+        id: 'gBridge',
+        type: 'group',
+        border: 'solid',
+        fill: 'solid',
+        sharp: true,
+        contentAlign: 'right',
+        pad: { top: 14, right: 12, bottom: 40, left: 48 },
+        minW: 200,
+        label: 'Bridge Function',
+        labelPos: 'bottom',
+        row: 0,
+        col: 0,
+        layout: { engine: 'grid', colGap: 0, rowGap: 0 },
+        contains: ['gCfg'],
+      },
+      {
+        id: 'gCfg',
+        type: 'group',
+        border: 'solid',
+        fill: 'surface',
+        sharp: true,
+        pad: 0,
+        label: 'Configuration\nRegisters',
+        labelPos: 'top-outside',
+        row: 0,
+        col: 0,
+        layout: { engine: 'grid', colGap: 0, rowGap: 0, stretchCells: true },
+        contains: ['nHdr', 'nBody'],
+      },
+      { id: 'nHdr', type: 'node', shape: 'box', sharp: true, fill: 'surface', w: 96, h: 28, row: 0, col: 0, label: 'Header' },
+      { id: 'nBody', type: 'node', shape: 'box', sharp: true, fill: 'surface', w: 96, h: 52, row: 1, col: 0, label: '' },
+      { id: 'nBus', type: 'node', shape: 'bar', row: 1, col: 0, label: 'Secondary Bus', labelPos: 'bottom' },
+      {
+        id: 'gTbl',
+        type: 'group',
+        border: 'none',
+        pad: 0,
+        row: 0,
+        col: 1,
+        rowSpan: 2,
+        layout: { engine: 'grid', colGap: 0, rowGap: 0, uniformCols: true, stretchCells: true },
+        contains: ['c00', 'c01', 'c10'],
+      },
+      { id: 'c00', type: 'node', sharp: true, fill: 'surface', row: 0, col: 0, label: 'Device ID' },
+      { id: 'c01', type: 'node', sharp: true, fill: 'surface', row: 0, col: 1, label: 'Vendor ID' },
+      { id: 'c10', type: 'node', sharp: true, fill: 'surface', row: 1, col: 0, colSpan: 2, label: 'BAR0' },
+      { id: 'eTop', type: 'link', from: 'nHdr.right:0', to: 'gTbl.left:0', routing: 'straight', arrow: 'end' },
+      { id: 'eBot', type: 'link', from: 'nHdr.right:1', to: 'gTbl.left:1', routing: 'straight', arrow: 'end' },
+      { id: 'lTitle', type: 'label', text: 'Type 1 Header', strong: true, attach: 'gTbl', side: 'top', labelAt: 0.5, gap: 26 },
+      { id: 'l00h', type: 'label', text: '00h', attach: 'c01', side: 'right', gap: 6 },
+    ],
+  });
+
+  const m = new Map(nestedDoc.elements.map(e => [e.id, e]));
+  const gBr = m.get('gBridge');
+  const gCfg = m.get('gCfg');
+  const nHdr = m.get('nHdr');
+  const nBody = m.get('nBody');
+  const nBus = m.get('nBus');
+  const gTbl = m.get('gTbl');
+  const c01 = m.get('c01');
+  const c10 = m.get('c10');
+  const eTop = m.get('eTop');
+  const eBot = m.get('eBot');
+  const lTitle = m.get('lTitle');
+  const l00h = m.get('l00h');
+
+  // Zero-gap stacking inside nested subdiagram + uniformCols in table subdiagram
+  assert.equal(round1(nHdr.y + nHdr.h), nBody.y);
+  assert.equal(round1(m.get('c00').w + c01.w), c10.w);
+
+  // contentAlign: "right" + top-outside child title enclosed cleanly inside gBridge
+  const leftGap = gCfg.x - gBr.x;
+  const rightGap = (gBr.x + gBr.w) - (gCfg.x + gCfg.w);
+  assert.ok(leftGap > rightGap + 15, `expected contentAlign right: leftGap=${leftGap}, rightGap=${rightGap}`);
+  assert.ok(gCfg.y - gBr.y >= 34, `expected top margin enclosing multi-line outside title, got ${gCfg.y - gBr.y}`);
+
+  // Cross-boundary straight projection arrows hit exact corner coordinates with 2 points
+  assert.deepEqual(eTop.route, [[round1(nHdr.x + nHdr.w), nHdr.y], [gTbl.x, gTbl.y]]);
+  assert.deepEqual(eBot.route, [[round1(nHdr.x + nHdr.w), round1(nHdr.y + nHdr.h)], [gTbl.x, round1(gTbl.y + gTbl.h)]]);
+
+  // Shape bar keeps thin 6px thickness and bounds include outer bar label
+  assert.equal(nBus.h, 6);
+  const bnds = computeDiagramBounds(nestedDoc.elements, nestedDoc.fontSize, { includeGroupLabels: true });
+  assert.ok(bnds.maxY >= nBus.y + nBus.h + 16);
+
+  // Detached outer attached labels placed cleanly inside normalized canvas beside final targets
+  assert.ok(lTitle.y >= 16 && lTitle.y < gTbl.y, `lTitle above gTbl: y=${lTitle.y}, tbl.y=${gTbl.y}`);
+  assert.ok(l00h.x > c01.x + c01.w && l00h.x < nestedDoc.canvas.w);
+
+  // 2. routing: 'straight' across ELK & Graphviz yields direct 2-point straight lines
+  const elkOut = await layoutDiagram({
+    layout: { engine: 'elk', direction: 'RIGHT' },
+    elements: [
+      { id: 'a', type: 'node', label: 'Source' },
+      { id: 'b', type: 'node', label: 'Sink' },
+      { id: 's', type: 'link', from: 'a.right:0.2', to: 'b.left:0.8', routing: 'straight', label: 'direct' },
+    ],
+  });
+  const eElk = elkOut.elements.find(e => e.id === 's');
+  assert.equal(eElk.route.length, 2, 'ELK routing:straight must stay 2 points');
+  assert.ok(Array.isArray(eElk.labelPos) && eElk.labelPos.length === 2);
+
+  const gvOut = await layoutDiagram({
+    layout: { engine: 'graphviz', direction: 'RIGHT' },
+    elements: [
+      { id: 'a', type: 'node', label: 'Source' },
+      { id: 'b', type: 'node', label: 'Sink' },
+      { id: 's', type: 'link', from: 'a.right:0', to: 'b.left:1', routing: 'straight', label: 'direct' },
+    ],
+  });
+  const eGv = gvOut.elements.find(e => e.id === 's');
+  assert.equal(eGv.path, undefined, 'Graphviz routing:straight clears curved SVG path');
+  assert.equal(eGv.route.length, 2, 'Graphviz routing:straight emits 2-point route');
+});

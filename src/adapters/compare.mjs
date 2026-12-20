@@ -5,7 +5,7 @@ import { ROOT } from './fs-loader.mjs';
 
 export function runCompare({ origPath, redrawPath, outPath, title, redrawLabel }) {
   const script = path.join(ROOT, 'tools', 'compare.py');
-  const pyArgs = [script, origPath, redrawPath, '-o', outPath];
+  const pyArgs = ['-B', script, origPath, redrawPath, '-o', outPath];
   if (title) pyArgs.push('--title', title);
   if (redrawLabel) pyArgs.push('--redraw-label', redrawLabel);
 

@@ -272,7 +272,7 @@ export function shapePortPoint(box, side, at = 0.5, shape = 'box', opts = {}) {
     return [cx, cy];
   }
 
-  // box, round, chip, tag, cylinder, brace
+  // box, round, chip, tag, cylinder, brace, bar
   switch (side) {
     case 'top': return [box.x + box.w * t, box.y];
     case 'bottom': return [box.x + box.w * t, box.y + box.h];

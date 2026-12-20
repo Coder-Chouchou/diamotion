@@ -9,6 +9,10 @@ import {
   GROUP_BORDERS,
   GROUP_FILLS,
   GROUP_LABEL_POS,
+  GROUP_CONTENT_ALIGNS,
+  NODE_FILLS,
+  BAR_LABEL_POS,
+  LINK_ROUTING_MODES,
   VERTICAL_DIRS,
   WAVE_SEG_TYPES,
   LINK_STYLES,
@@ -25,6 +29,7 @@ import {
   isFinNum,
   parseEndpoint,
   getLayoutMode,
+  collectSubdiagramMemberIds,
 } from '../core/model.mjs';
 import { estimateTextWidth } from '../core/text.mjs';
 import {
@@ -43,6 +48,55 @@ export const themeAgnosticRootRule = {
   },
 };
 
+function validateLayoutConfig(layout, prefix, ctx, { allowBoolean = false } = {}) {
+  if (layout == null) return;
+  if (typeof layout === 'boolean') {
+    if (!allowBoolean) ctx.fatal(`${prefix} must be an engine string or layout config object`);
+    return;
+  }
+  if (typeof layout === 'string') {
+    if (!LAYOUT_ENGINES.has(layout)) {
+      ctx.fatal(`${prefix} "${layout}" must be one of faithful|elk|grid|sequence|graphviz|manual`);
+    }
+    return;
+  }
+  if (typeof layout !== 'object' || Array.isArray(layout)) {
+    ctx.fatal(`${prefix} must be an engine string or layout config object`);
+    return;
+  }
+  if (layout.engine != null && !LAYOUT_ENGINES.has(layout.engine)) {
+    ctx.fatal(`${prefix}.engine "${layout.engine}" must be one of faithful|elk|grid|sequence|graphviz|manual`);
+  }
+  if (layout.direction != null && !LAYOUT_DIRS.has(layout.direction)) {
+    ctx.fatal(`${prefix}.direction "${layout.direction}" must be one of DOWN|RIGHT|UP|LEFT`);
+  }
+  if (layout.routing != null && !LAYOUT_ROUTING.has(layout.routing)) {
+    ctx.fatal(`${prefix}.routing "${layout.routing}" must be ORTHOGONAL or POLYLINE`);
+  }
+  if (layout.splines != null && !GV_SPLINES.has(layout.splines)) {
+    ctx.fatal(`${prefix}.splines "${layout.splines}" must be one of spline|curved|polyline|ortho|line`);
+  }
+  if (layout.gvEngine != null && !GV_ENGINES.has(layout.gvEngine)) {
+    ctx.fatal(`${prefix}.gvEngine "${layout.gvEngine}" must be one of dot|circo|neato|fdp`);
+  }
+  if (layout.wrapping != null && !LAYOUT_WRAPPING.has(layout.wrapping)) {
+    ctx.fatal(`${prefix}.wrapping "${layout.wrapping}" must be OFF, SINGLE_EDGE, or MULTI_EDGE`);
+  }
+  if (layout.aspectRatio != null && (!isFinNum(layout.aspectRatio) || !(layout.aspectRatio > 0))) {
+    ctx.fatal(`${prefix}.aspectRatio must be a positive number`);
+  }
+  for (const k of ['nodeGap', 'layerGap', 'groupPad', 'edgeGap', 'pad', 'colGap', 'rowGap', 'actorGap', 'stepGap']) {
+    if (layout[k] != null && (!isFinNum(layout[k]) || layout[k] < 0)) {
+      ctx.fatal(`${prefix}.${k} must be a non-negative number`);
+    }
+  }
+  for (const k of ['preserveOrder', 'uniformCols', 'uniformRows', 'stretchCells', 'concentrate']) {
+    if (layout[k] != null && typeof layout[k] !== 'boolean') {
+      ctx.fatal(`${prefix}.${k} must be a boolean`);
+    }
+  }
+}
+
 export const layoutAndCanvasRule = {
   id: 'layout-and-canvas',
   run(ctx) {
@@ -51,42 +105,7 @@ export const layoutAndCanvasRule = {
     const isAutoLayout = AUTO_LAYOUT_ENGINES.has(layoutMode);
     const isFaithful = layoutMode === 'faithful';
 
-    // Validate layout config when present
-    if (typeof d.layout === 'string' && !LAYOUT_ENGINES.has(d.layout)) {
-      ctx.fatal(`layout "${d.layout}" must be one of faithful|elk|grid|sequence|graphviz|manual`);
-    } else if (d.layout && typeof d.layout === 'object') {
-      if (d.layout.engine != null && !LAYOUT_ENGINES.has(d.layout.engine)) {
-        ctx.fatal(`layout.engine "${d.layout.engine}" must be one of faithful|elk|grid|sequence|graphviz|manual`);
-      }
-      if (d.layout.direction != null && !LAYOUT_DIRS.has(d.layout.direction)) {
-        ctx.fatal(`layout.direction "${d.layout.direction}" must be one of DOWN|RIGHT|UP|LEFT`);
-      }
-      if (d.layout.routing != null && !LAYOUT_ROUTING.has(d.layout.routing)) {
-        ctx.fatal(`layout.routing "${d.layout.routing}" must be ORTHOGONAL or POLYLINE`);
-      }
-      if (d.layout.splines != null && !GV_SPLINES.has(d.layout.splines)) {
-        ctx.fatal(`layout.splines "${d.layout.splines}" must be one of spline|curved|polyline|ortho|line`);
-      }
-      if (d.layout.gvEngine != null && !GV_ENGINES.has(d.layout.gvEngine)) {
-        ctx.fatal(`layout.gvEngine "${d.layout.gvEngine}" must be one of dot|circo|neato|fdp`);
-      }
-      if (d.layout.wrapping != null && !LAYOUT_WRAPPING.has(d.layout.wrapping)) {
-        ctx.fatal(`layout.wrapping "${d.layout.wrapping}" must be OFF, SINGLE_EDGE, or MULTI_EDGE`);
-      }
-      if (d.layout.aspectRatio != null && (!isFinNum(d.layout.aspectRatio) || !(d.layout.aspectRatio > 0))) {
-        ctx.fatal('layout.aspectRatio must be a positive number');
-      }
-      for (const k of ['nodeGap', 'layerGap', 'groupPad', 'edgeGap', 'pad', 'colGap', 'rowGap', 'actorGap', 'stepGap']) {
-        if (d.layout[k] != null && (!isFinNum(d.layout[k]) || d.layout[k] < 0)) {
-          ctx.fatal(`layout.${k} must be a non-negative number`);
-        }
-      }
-      for (const k of ['preserveOrder', 'uniformCols', 'uniformRows', 'stretchCells', 'concentrate']) {
-        if (d.layout[k] != null && typeof d.layout[k] !== 'boolean') {
-          ctx.fatal(`layout.${k} must be a boolean`);
-        }
-      }
-    }
+    validateLayoutConfig(d.layout, 'layout', ctx, { allowBoolean: true });
 
     // Canvas checks
     if (d.canvas != null) {
@@ -137,6 +156,7 @@ export const elementsRule = {
     }
 
     const seenIds = new Set();
+    const subMemberIds = collectSubdiagramMemberIds(d.elements);
     for (let ei = 0; ei < d.elements.length; ei++) {
       const e = d.elements[ei];
       if (!e || typeof e !== 'object' || Array.isArray(e)) {
@@ -147,7 +167,7 @@ export const elementsRule = {
       const label = e.id || `elements[${ei}]`;
       ctx.checkForbidden(e, `element "${label}"`, {
         allowStyle: type === 'link',
-        allowFill: type === 'group',
+        allowFill: type === 'group' || type === 'node',
       });
 
       if (!e.id) {
@@ -170,9 +190,10 @@ export const elementsRule = {
       if (e.kind != null && (!Object.hasOwn(kinds, e.kind) || !kinds[e.kind])) {
         ctx.fatal(`${e.id}: kind "${e.kind}" not declared in kinds`);
       }
+      const effectiveAuto = isAutoLayout || subMemberIds.has(e.id);
 
       if (type === 'node' || type === 'group') {
-        if (isAutoLayout) {
+        if (effectiveAuto) {
           for (const k of ['x', 'y']) {
             if (e[k] != null && !isFinNum(e[k])) ctx.fatal(`${e.id}: ${k} must be a number`);
           }
@@ -219,6 +240,15 @@ export const elementsRule = {
           ) {
             ctx.policy(`${e.id}: outside canvas (${e.x},${e.y} ${e.w}x${e.h} vs ${d.canvas.w}x${d.canvas.h})`);
           }
+        } else if (type === 'group' && (e.layout != null || subMemberIds.has(e.id) || (Array.isArray(e.contains) && e.contains.some(cid => subMemberIds.has(cid))))) {
+          for (const k of ['x', 'y']) {
+            if (e[k] != null && !isFinNum(e[k])) ctx.fatal(`${e.id}: ${k} must be a number`);
+          }
+          for (const k of ['w', 'h', 'minW', 'minH']) {
+            if (e[k] != null && (!isFinNum(e[k]) || !(e[k] > 0))) {
+              ctx.fatal(`${e.id}: ${k} must be a positive number`);
+            }
+          }
         } else {
           for (const k of ['x', 'y']) {
             if (!isFinNum(e[k])) ctx.fatal(`${e.id}: ${k} must be a number`);
@@ -241,6 +271,12 @@ export const elementsRule = {
 
       if (type === 'node') {
         if (e.shape && !SHAPES.has(e.shape)) ctx.fatal(`${e.id}: unknown shape "${e.shape}"`);
+        if (e.fill != null && !NODE_FILLS.has(e.fill)) {
+          ctx.fatal(`${e.id}: invalid node fill "${e.fill}" (use tint|surface|solid)`);
+        }
+        if (e.shape === 'bar' && e.labelPos != null && !BAR_LABEL_POS.has(e.labelPos)) {
+          ctx.fatal(`${e.id}: invalid bar labelPos "${e.labelPos}" (use top|bottom|left|right)`);
+        }
         if (e.vertical != null && typeof e.vertical !== 'boolean') {
           ctx.fatal(`${e.id}: vertical must be a boolean`);
         }
@@ -279,7 +315,16 @@ export const elementsRule = {
           ctx.fatal(`${e.id}: invalid group border "${e.border}" (use dashed|solid|none)`);
         }
         if (e.fill != null && !GROUP_FILLS.has(e.fill)) {
-          ctx.fatal(`${e.id}: invalid group fill "${e.fill}" (use none|tint)`);
+          ctx.fatal(`${e.id}: invalid group fill "${e.fill}" (use none|tint|surface|solid)`);
+        }
+        if (e.sharp != null && typeof e.sharp !== 'boolean') {
+          ctx.fatal(`${e.id}: group sharp must be a boolean`);
+        }
+        if (e.contentAlign != null && !GROUP_CONTENT_ALIGNS.has(e.contentAlign)) {
+          ctx.fatal(`${e.id}: invalid group contentAlign "${e.contentAlign}" (use center|left|right|top|bottom)`);
+        }
+        if (e.layout != null) {
+          validateLayoutConfig(e.layout, `${e.id}.layout`, ctx);
         }
         if (e.labelPos != null) {
           const validStr = typeof e.labelPos === 'string' && GROUP_LABEL_POS.has(e.labelPos);
@@ -297,7 +342,7 @@ export const elementsRule = {
       }
 
       if (type === 'wave') {
-        if (isAutoLayout) {
+        if (effectiveAuto) {
           if (e.x != null && !isFinNum(e.x)) ctx.fatal(`${e.id}: wave x must be a number`);
           if (e.y != null && !isFinNum(e.y)) ctx.fatal(`${e.id}: wave y must be a number`);
         } else if (!isFinNum(e.x) || !isFinNum(e.y)) {
@@ -369,7 +414,10 @@ export const elementsRule = {
         if (e.side != null && !LABEL_SIDES.has(e.side)) {
           ctx.fatal(`${e.id}: label side "${e.side}" must be top|bottom|left|right`);
         }
-        const coordsOptional = Boolean(e.attach) || isAutoLayout;
+        if (e.gap != null && (!isFinNum(e.gap) || e.gap < 0)) {
+          ctx.fatal(`${e.id}: label gap must be a non-negative number`);
+        }
+        const coordsOptional = Boolean(e.attach) || effectiveAuto;
         if (coordsOptional) {
           if (e.x != null && !isFinNum(e.x)) ctx.fatal(`${e.id}: label x must be a number`);
           if (e.y != null && !isFinNum(e.y)) ctx.fatal(`${e.id}: label y must be a number`);
@@ -438,6 +486,9 @@ export const referencesRule = {
 
         if (e.style != null && !LINK_STYLES.has(e.style)) {
           ctx.alwaysErr(`${e.id}: invalid link style "${e.style}" (use "line", "bus", "guide", or "block")`);
+        }
+        if (e.routing != null && !LINK_ROUTING_MODES.has(e.routing)) {
+          ctx.fatal(`${e.id}: invalid link routing "${e.routing}" (use auto|straight|orthogonal)`);
         }
         if (e.z != null && !LINK_Z_LAYERS.has(e.z)) {
           ctx.fatal(`${e.id}: invalid link z "${e.z}" (use "auto" or "top")`);
@@ -526,7 +577,7 @@ export const groupCyclesRule = {
 
 function checkNodeLabelFit(e, labelText, subText, base, prefix, ctx) {
   const sh = e.shape || 'box';
-  if (sh === 'brace' || sh === 'dot') return;
+  if (sh === 'brace' || sh === 'dot' || sh === 'bar') return;
   if (!labelText) return;
   if (!isFinNum(e.w) || !isFinNum(e.h)) return;
 

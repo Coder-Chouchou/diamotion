@@ -33,6 +33,7 @@ import {
 } from '../contours.mjs';
 import {
   pushRouteToPlacedWires,
+  resolveStraightLinkRoute,
   routeUnconstrainedLinks,
 } from '../ortho-router.mjs';
 import { repairAndPlaceEdgeLabels } from '../edge-labels.mjs';
@@ -513,7 +514,7 @@ export function layoutGrid(out, _ctx = {}) {
 
     if (e.type === 'node') {
       const sh = e.shape || 'box';
-      const canStretch = STRETCHABLE_SHAPES.has(sh);
+      const canStretch = !e._isSubdiagramProxy && STRETCHABLE_SHAPES.has(sh);
       const isHorizBrace = sh === 'brace' && (e.orient === 'up' || e.orient === 'down' || e.orient === 'top' || e.orient === 'bottom' || (!e.orient && it.colSpan > 1));
       const isVertBrace = sh === 'brace' && !isHorizBrace;
       const wantStretchW = canStretch && !isVertBrace && !isFinNum(e.w) && (stretchCells || colGap === 0 || e.sharp === true || it.colSpan > 1);
@@ -620,6 +621,15 @@ export function layoutGrid(out, _ctx = {}) {
       const ba = { x: ea.x, y: ea.y, w: ea.w, h: ea.h };
       e.route = dedupeRoute(selfLoopPoints(ba, A, B, baseFontSize, ea.shape, ea.orient ? { orient: ea.orient } : undefined));
       if (e.style !== 'guide') pushRouteToPlacedWires(e.route, e.id, A.id, B.id, initialWireSegs);
+      continue;
+    }
+
+    if (e.routing === 'straight') {
+      const r = resolveStraightLinkRoute(e, byId);
+      if (r) {
+        e.route = r;
+        if (e.style !== 'guide') pushRouteToPlacedWires(e.route, e.id, A.id, B.id, initialWireSegs);
+      }
       continue;
     }
 

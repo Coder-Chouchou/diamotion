@@ -1,6 +1,12 @@
 // Static SVG rendering, fallback geometry resolution, group memberships, and tooltips.
-import { arr, clamp, isFinNum, parseEndpoint, round1 } from '../core/model.mjs';
-import { estimateTextWidth, groupLabelBox, stripRichMarkers } from '../core/text.mjs';
+import { arr, clamp, computeAlignedOffsets, isFinNum, parseEndpoint, round1 } from '../core/model.mjs';
+import {
+  barLabelBox,
+  estimateTextWidth,
+  groupLabelBox,
+  resolveBarLabelGeom,
+  stripRichMarkers,
+} from '../core/text.mjs';
 import {
   boxCenter,
   dedupePoints,
@@ -35,8 +41,20 @@ import {
   shouldShowWaveTicks,
 } from '../core/wave.mjs';
 import { drawWave, drawWaveBandsGrid } from './svg-wave.mjs';
+import { computeGroupMemberships, drawGroup, sortGroupsForPaint } from './svg-groups.mjs';
 
-export { SVG_NS, svgEl, kindVar, writeRichSpanContent, writeSvgLines, drawWave, drawWaveBandsGrid };
+export {
+  SVG_NS,
+  svgEl,
+  kindVar,
+  writeRichSpanContent,
+  writeSvgLines,
+  drawWave,
+  drawWaveBandsGrid,
+  drawGroup,
+  computeGroupMemberships,
+  sortGroupsForPaint,
+};
 
 export function resolveFallbackGeometry(data, idx) {
   const hasCanvas =
@@ -73,8 +91,9 @@ export function resolveFallbackGeometry(data, idx) {
     if (e.type === 'node') {
       const sh = e.shape || 'box';
       const isHorizBrace = e.orient === 'up' || e.orient === 'down' || e.orient === 'top' || e.orient === 'bottom';
-      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 64 : 18) : (e.vertical ? 44 : 120);
-      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 18 : 64) : (e.vertical ? 140 : 48);
+      const isVertBar = sh === 'bar' && (Boolean(e.vertical) || (isFinNum(e.h) && isFinNum(e.w) && e.h > e.w));
+      const defW = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 64 : 18) : sh === 'bar' ? (isVertBar ? 6 : 180) : (e.vertical ? 44 : 120);
+      const defH = sh === 'dot' ? 10 : sh === 'xor' ? Math.max(estBase * 2, 28) : sh === 'brace' ? (isHorizBrace ? 18 : 64) : sh === 'bar' ? (isVertBar ? 120 : 6) : (e.vertical ? 140 : 48);
       e._box = {
         x: isFinNum(e.x) ? e.x : 0,
         y: isFinNum(e.y) ? e.y : 0,
@@ -120,7 +139,35 @@ export function resolveFallbackGeometry(data, idx) {
     for (const cid of arr(g.contains)) {
       const child = idx[cid];
       if (!child || child === g) continue;
-      const cb = child.type === 'group' ? resolveGroupBox(child, visiting) : (child._fullBox || child._box);
+      let cb = child.type === 'group' ? resolveGroupBox(child, visiting) : (child._fullBox || child._box);
+      if (cb && child.type === 'group' && child.label && (
+        Array.isArray(child.labelPos) ||
+        (typeof child.labelPos === 'string' && /-outside$/.test(child.labelPos))
+      )) {
+        const cgb = groupLabelBox({ ...child, ...cb }, estBase);
+        if (cgb) {
+          const ux = Math.min(cb.x, cgb.x);
+          const uy = Math.min(cb.y, cgb.y);
+          cb = {
+            x: ux,
+            y: uy,
+            w: Math.max(cb.x + cb.w, cgb.x + cgb.w) - ux,
+            h: Math.max(cb.y + cb.h, cgb.y + cgb.h) - uy,
+          };
+        }
+      } else if (cb && child.type === 'node' && child.shape === 'bar') {
+        const bbb = barLabelBox({ ...child, ...cb }, estBase);
+        if (bbb) {
+          const ux = Math.min(cb.x, bbb.x);
+          const uy = Math.min(cb.y, bbb.y);
+          cb = {
+            x: ux,
+            y: uy,
+            w: Math.max(cb.x + cb.w, bbb.x + bbb.w) - ux,
+            h: Math.max(cb.y + cb.h, bbb.y + bbb.h) - uy,
+          };
+        }
+      }
       if (!cb) continue;
       if (cb.x < minX) minX = cb.x;
       if (cb.y < minY) minY = cb.y;
@@ -149,8 +196,13 @@ export function resolveFallbackGeometry(data, idx) {
     const p = size * 0.7;
     const pos = g.labelPos || 'bottom-left';
     const isTop = /top/.test(pos);
-    const isOutside = /-outside$/.test(pos);
-    const labelBand = (g.label && !isOutside) ? Math.ceil(size * 2.0 + 10) : 0;
+    const isOutside = Array.isArray(pos) || (typeof pos === 'string' && /-outside$/.test(pos));
+    const lines = g.label ? String(g.label).split('\n') : [];
+    const labelBlockH = lines.length > 0
+      ? lines.length * size + Math.max(0, lines.length - 1) * size * 0.22
+      : 0;
+    const widestLbl = lines.length > 0 ? Math.max(...lines.map(l => estimateTextWidth(l, size))) : 0;
+    const labelBand = (g.label && !isOutside) ? Math.ceil(Math.max(size * 2.0 + 10, p + labelBlockH + 8)) : 0;
     const topPad = isTop ? Math.max(padT, labelBand) : padT;
     const botPad = !isTop ? Math.max(padB, labelBand) : padB;
     let x = minX - padL;
@@ -158,12 +210,17 @@ export function resolveFallbackGeometry(data, idx) {
     let w = (maxX - minX) + padL + padR;
     let h = (maxY - minY) + topPad + botPad;
     const needW = Math.max(
-      (g.label && !isOutside) ? estimateTextWidth(g.label, size) + p * 2 + 12 : 0,
+      (g.label && !isOutside) ? widestLbl + p * 2 + 12 : 0,
       isFinNum(g.minW) ? g.minW : 0
     );
     const needH = isFinNum(g.minH) ? g.minH : 0;
-    if (w < needW) { x -= (needW - w) / 2; w = needW; }
-    if (h < needH) { y -= (needH - h) / 2; h = needH; }
+    const slackW = w < needW ? needW - w : 0;
+    const slackH = h < needH ? needH - h : 0;
+    if (slackW > 0 || slackH > 0) {
+      const { leftExtend, topExtend } = computeAlignedOffsets(slackW, slackH, g.contentAlign || 'center');
+      if (slackW > 0) { x -= leftExtend; w = needW; }
+      if (slackH > 0) { y -= topExtend; h = needH; }
+    }
     g._box = { x: round1(x), y: round1(y), w: round1(w), h: round1(h) };
     return g._box;
   };
@@ -200,6 +257,9 @@ export function resolveFallbackGeometry(data, idx) {
   for (const e of data.elements) {
     if (e.type === 'node' || e.type === 'label') {
       addBox(e._box);
+      if (e.type === 'node' && e.shape === 'bar' && e._box) {
+        addBox(barLabelBox({ ...e, ...e._box }, estBase));
+      }
     } else if (e.type === 'wave') {
       addBox(e._fullBox || e._box);
     } else if (e.type === 'group') {
@@ -238,7 +298,11 @@ export function resolveFallbackGeometry(data, idx) {
 export function drawNode(ctx, e) {
   const { layers, kinds, base, gMap, txtMap } = ctx;
   const sh = e.shape || 'box';
+  const kDef = e.kind != null ? kinds[e.kind] : null;
+  const hasColorKind = Boolean(kDef && kDef.slot != null && kDef.slot !== 'neutral');
   const cls = ['el', 'node', `s-${sh}`];
+  if (hasColorKind) cls.push('has-kind');
+  if (e.fill === 'tint' || e.fill === 'surface' || e.fill === 'solid') cls.push(`f-${e.fill}`);
   if (e.sharp) cls.push('is-sharp');
   if (e.dashed) cls.push('is-dashed');
   if (e.double) cls.push('is-double');
@@ -249,7 +313,7 @@ export function drawNode(ctx, e) {
   const { x, y, w, h } = e._box;
 
   // Multi-instance stacked rear cards behind main shape
-  if (e.stack && sh !== 'dot' && sh !== 'brace') {
+  if (e.stack && sh !== 'dot' && sh !== 'brace' && sh !== 'bar') {
     const step = clamp(Math.min(w, h) * 0.08, 3, 5);
     for (const k of [2, 1]) {
       drawShapePrimitive(g, sh, { x: x + step * k, y: y - step * k, w, h }, e, 'stack-card');
@@ -261,7 +325,7 @@ export function drawNode(ctx, e) {
 
   let tx = x + w / 2;
   let ty = y + h / 2;
-  let solid = false;
+  let solid = e.fill === 'solid';
   let anchor = 'middle';
 
   if (sh === 'cylinder') {
@@ -341,13 +405,21 @@ export function drawNode(ctx, e) {
     } else {
       solid = true;
     }
+  } else if (sh === 'bar') {
+    const bg = resolveBarLabelGeom({ ...e, ...e._box }, base);
+    if (bg) {
+      tx = bg.lx;
+      ty = bg.cy;
+      anchor = bg.anchor;
+    }
+    solid = false;
   } else {
     if (lp === 'top') ty = y + size * 1.1;
     else if (lp === 'bottom') ty = y + h - size * 0.9;
   }
 
   const t = svgEl('text', { class: 'lbl' + (solid ? ' on-solid' : ''), 'text-anchor': anchor }, g);
-  if (e.vertical) {
+  if (e.vertical && sh !== 'bar') {
     const deg = e.verticalDir === 'down' ? 90 : -90;
     t.setAttribute('transform', `rotate(${deg} ${round1(tx)} ${round1(ty)})`);
   }
@@ -360,92 +432,6 @@ export function drawNode(ctx, e) {
   const m = Math.min(w, h) * 0.18;
   svgEl('line', { class: 'xmark', x1: round1(x + m), y1: round1(y + m), x2: round1(x + w - m), y2: round1(y + h - m) }, g);
   svgEl('line', { class: 'xmark', x1: round1(x + w - m), y1: round1(y + m), x2: round1(x + m), y2: round1(y + h - m) }, g);
-  gMap[e.id] = g;
-}
-
-export function drawGroup(ctx, e) {
-  const { layers, kinds, base, gMap } = ctx;
-  const kDef = e.kind != null ? kinds[e.kind] : null;
-  const hasColorKind = Boolean(kDef && kDef.slot != null && kDef.slot !== 'neutral');
-  const cls = ['el', 'group'];
-  if (hasColorKind) cls.push('has-kind');
-  if (e.border === 'solid') cls.push('b-solid');
-  else if (e.border === 'none') cls.push('b-none');
-  if (e.fill === 'tint') cls.push('f-tint');
-
-  const hasExactLabelPt = Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1]);
-  const pos = typeof e.labelPos === 'string' ? e.labelPos : 'bottom-left';
-  const containsCsv = Array.isArray(e.contains) && e.contains.length ? e.contains.join(',') : null;
-  const g = svgEl('g', {
-    class: cls.join(' '),
-    'data-id': e.id,
-    'data-label-pos': hasExactLabelPt ? 'point-outside' : pos,
-    'data-contains': containsCsv,
-    'data-overlay': e.overlay ? '1' : null,
-  }, layers.groups);
-  g.style.setProperty('--k', kindVar(kinds, e.kind));
-  const { x, y, w, h } = e._box;
-  if (typeof e.contour === 'string' && e.contour.trim()) {
-    svgEl('path', { class: 'frame', d: e.contour.trim() }, g);
-  } else {
-    svgEl('rect', { class: 'frame', x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, g);
-  }
-  e._glbl = null;
-  e._glblFallback = null;
-  if (e.label) {
-    const size = e.size || base * 0.95;
-    const lines = String(e.label).split('\n');
-    const gw = Math.max(...lines.map(s => estimateTextWidth(s, size)));
-    const gh = lines.length > 1 ? lines.length * size * 1.22 : size * 1.15;
-    if (hasExactLabelPt) {
-      const lx = e.labelPos[0];
-      const cy = e.labelPos[1];
-      const ly = cy + size * 0.34;
-      const t = svgEl('text', {
-        class: 'glbl',
-        'font-size': round1(size),
-        'text-anchor': 'middle',
-      }, g);
-      if (lines.length > 1) {
-        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
-      } else {
-        t.setAttribute('x', round1(lx));
-        t.setAttribute('y', round1(ly));
-        writeRichSpanContent(t, e.label, size);
-      }
-      e._glbl = t;
-      e._glblFallback = { x: lx - gw / 2, y: cy - gh / 2, w: gw, h: gh };
-    } else {
-      const p = size * 0.7;
-      const left = !/right/.test(pos);
-      const top = /top/.test(pos);
-      const outside = /-outside$/.test(pos);
-      const mid = /^(top|bottom)(-outside)?$/.test(pos);
-      const lx = mid ? x + w / 2 : left ? x + p : x + w - p;
-      const ly = outside
-        ? (top ? y - p - size * 0.25 : y + h + p + size * 0.95)
-        : (top ? y + p + size * 0.8 : y + h - p);
-      const anchor = mid ? 'middle' : left ? 'start' : 'end';
-      const t = svgEl('text', {
-        class: 'glbl',
-        'font-size': round1(size),
-        'text-anchor': anchor,
-      }, g);
-      if (lines.length > 1) {
-        const cy = outside
-          ? (top ? y - p - (lines.length * size * 0.6) : y + h + p + (lines.length * size * 0.6))
-          : (top ? y + p + (lines.length * size * 0.55) : y + h - p - (lines.length - 1) * size * 0.6);
-        writeSvgLines(t, e.label, round1(lx), round1(cy), size);
-      } else {
-        t.setAttribute('x', round1(lx));
-        t.setAttribute('y', round1(ly));
-        writeRichSpanContent(t, e.label, size);
-      }
-      const gx = anchor === 'start' ? lx : anchor === 'end' ? lx - gw : lx - gw / 2;
-      e._glbl = t;
-      e._glblFallback = { x: gx, y: ly - size * 0.9, w: gw, h: gh };
-    }
-  }
   gMap[e.id] = g;
 }
 
@@ -737,61 +723,6 @@ export function drawLabel(ctx, e) {
   gMap[e.id] = g;
 }
 
-export function computeGroupMemberships(data, idx, groups) {
-  const eps = 1e-6;
-  const isStrictlyContained = (inner, outer, outerArea) => (
-    inner &&
-    inner.x >= outer.x - eps &&
-    inner.y >= outer.y - eps &&
-    inner.x + inner.w <= outer.x + outer.w + eps &&
-    inner.y + inner.h <= outer.y + outer.h + eps &&
-    inner.w * inner.h < outerArea - eps
-  );
-
-  for (const g of groups) {
-    const m = new Set();
-    if (Array.isArray(g.contains)) {
-      for (const cid of g.contains) {
-        if (cid !== g.id && idx[cid]) m.add(cid);
-      }
-    } else if (g._box) {
-      const gb = g._box;
-      const gArea = gb.w * gb.h;
-      for (const e of data.elements) {
-        if (e === g) continue;
-        if (e.type === 'node' || e.type === 'group' || e.type === 'wave') {
-          if (isStrictlyContained(e._box, gb, gArea)) m.add(e.id);
-        } else if (e.type === 'label' && !e.attach) {
-          if (isStrictlyContained(e._box, gb, gArea)) m.add(e.id);
-        }
-      }
-    }
-    g._members = m;
-  }
-
-  const expandMembers = (g, seen) => {
-    const res = new Set(g._members);
-    seen.add(g.id);
-    for (const mid of [...res]) {
-      const sub = idx[mid];
-      if (sub && sub.type === 'group' && !seen.has(sub.id)) {
-        for (const dm of expandMembers(sub, seen)) res.add(dm);
-      }
-    }
-    seen.delete(g.id);
-    return res;
-  };
-
-  for (const g of groups) {
-    g._members = expandMembers(g, new Set());
-    for (const e of data.elements) {
-      if (e.type === 'link' && e._from && e._to && g._members.has(e._from) && g._members.has(e._to)) {
-        g._members.add(e.id);
-      }
-    }
-  }
-}
-
 export function attachGlossaryTooltips(data, gMap, kinds, gloss, tipEl, placeTip) {
   const normGloss = Object.create(null);
   if (gloss && typeof gloss === 'object') {
@@ -852,10 +783,11 @@ export function renderDiagramSvg({ svg, data, idx, kinds, gloss, vb, base, tipEl
   const wireMap = {};
   const txtMap = {};
   const waves = data.elements.filter(e => e.type === 'wave');
-  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap, waves };
-
   const groups = data.elements.filter(e => e.type === 'group');
-  [...groups].sort((a, b) => (b._box.w * b._box.h) - (a._box.w * a._box.h)).forEach(e => drawGroup(ctx, e));
+  const sortedGroups = sortGroupsForPaint(groups);
+  const ctx = { layers, idx, kinds, base, gMap, wireMap, txtMap, waves, allGroups: sortedGroups };
+
+  sortedGroups.forEach(e => drawGroup(ctx, e));
   if (waves.length) drawWaveBandsGrid(ctx, waves);
   data.elements.forEach(e => { if (e.type === 'node') drawNode(ctx, e); });
   waves.forEach(e => drawWave(ctx, e));

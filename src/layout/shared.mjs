@@ -1,8 +1,9 @@
 // Shared pure layout helpers used across faithful, manual, grid, sequence, graphviz, and ELK engines:
 // intrinsic node sizing, recursive `contains` group wrapping, link geometry, and attached label placement.
 // ZERO node:* imports, ZERO elkjs / @viz-js/viz, ZERO DOM globals.
-import { isFinNum, parseEndpoint, round1 } from '../core/model.mjs';
+import { computeAlignedOffsets, isFinNum, parseEndpoint, round1 } from '../core/model.mjs';
 import {
+  barLabelBox,
   estimateBoldWidth,
   estimateFreeLabelBox,
   groupLabelBox,
@@ -177,6 +178,15 @@ export function estimateNodeSize(e, baseFontSize) {
     const padY = Math.max(10, size * 0.65);
     estW = Math.max(textW + padX * 2, 64);
     estH = Math.max(textH + padY * 2, 32);
+  } else if (sh === 'bar') {
+    const isVert = Boolean(e.vertical) || (isFinNum(e.h) && isFinNum(e.w) && e.h > e.w);
+    if (isVert) {
+      estW = 6;
+      estH = hasLabel ? Math.max(textW + 40, 120) : 120;
+    } else {
+      estW = hasLabel ? Math.max(textW + 60, 180) : 180;
+      estH = 6;
+    }
   } else {
     // Default 'box'
     const padX = Math.max(18, size * 1.15);
@@ -185,7 +195,7 @@ export function estimateNodeSize(e, baseFontSize) {
     estH = Math.max(textH + padY * 2, 42);
   }
 
-  if (hasLabel && sh !== 'brace' && !e.vertical && (e.labelPos === 'top' || e.labelPos === 'bottom')) {
+  if (hasLabel && sh !== 'brace' && sh !== 'bar' && !e.vertical && (e.labelPos === 'top' || e.labelPos === 'bottom')) {
     estH = Math.max(estH, textH + size * 1.9);
   }
   if (e.double && sh !== 'dot' && sh !== 'brace') {
@@ -224,11 +234,14 @@ export function resolveGroupPadding(e, defaultPad, baseFontSize, defaultLabelPos
     if (!isOutside && typeof labelPos === 'string') {
       const gSize = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize * 0.95;
       const labelMargin = gSize * 0.7;
-      const labelBand = Math.ceil(gSize * 2.15 + 12);
+      const lines = String(e.label).split('\n');
+      const widestLine = Math.max(...lines.map(l => estimateBoldWidth(l, gSize)));
+      const textBlockH = lines.length * gSize + Math.max(0, lines.length - 1) * gSize * 0.22;
+      const labelBand = Math.ceil(Math.max(gSize * 2.15 + 12, labelMargin + textBlockH + Math.max(10, gSize * 0.65)));
       const isTop = /top/.test(labelPos);
       if (isTop) top = Math.max(top, labelBand);
       else bottom = Math.max(bottom, labelBand);
-      labelMinW = Math.ceil(estimateBoldWidth(e.label, gSize) + labelMargin * 2 + 18);
+      labelMinW = Math.ceil(widestLine + labelMargin * 2 + 18);
     }
   }
   return { top, right, bottom, left, labelMinW, labelPos };
@@ -269,8 +282,44 @@ export function resolveGroupBoxes(
       let box = null;
       if (ct === 'group') {
         box = resolveOne(child);
+        const isChildOutside = child && child.label && (
+          Array.isArray(child.labelPos) ||
+          (typeof child.labelPos === 'string' && /-outside$/.test(child.labelPos))
+        );
+        if (box && isChildOutside) {
+          const cgb = groupLabelBox(child, baseFontSize);
+          if (cgb) {
+            const uMinX = Math.min(box.x, cgb.x);
+            const uMinY = Math.min(box.y, cgb.y);
+            const uMaxX = Math.max(box.x + box.w, cgb.x + cgb.w);
+            const uMaxY = Math.max(box.y + box.h, cgb.y + cgb.h);
+            box = { x: uMinX, y: uMinY, w: uMaxX - uMinX, h: uMaxY - uMinY };
+          }
+        }
       } else if (ct === 'node' && isFinNum(child.x) && isFinNum(child.y) && isFinNum(child.w) && isFinNum(child.h)) {
         box = { x: child.x, y: child.y, w: child.w, h: child.h };
+        if (child.shape === 'bar') {
+          const bbb = barLabelBox(child, baseFontSize);
+          if (bbb) {
+            const uMinX = Math.min(box.x, bbb.x);
+            const uMinY = Math.min(box.y, bbb.y);
+            const uMaxX = Math.max(box.x + box.w, bbb.x + bbb.w);
+            const uMaxY = Math.max(box.y + box.h, bbb.y + bbb.h);
+            box = { x: uMinX, y: uMinY, w: uMaxX - uMinX, h: uMaxY - uMinY };
+          }
+        }
+        if (child._outsideLabelMargins && typeof child._outsideLabelMargins === 'object') {
+          const m = child._outsideLabelMargins;
+          const ml = isFinNum(m.left) ? m.left : 0;
+          const mt = isFinNum(m.top) ? m.top : 0;
+          const mr = isFinNum(m.right) ? m.right : 0;
+          const mb = isFinNum(m.bottom) ? m.bottom : 0;
+          const uMinX = Math.min(box.x, box.x - ml);
+          const uMinY = Math.min(box.y, box.y - mt);
+          const uMaxX = Math.max(box.x + box.w, box.x + box.w + mr);
+          const uMaxY = Math.max(box.y + box.h, box.y + box.h + mb);
+          box = { x: uMinX, y: uMinY, w: uMaxX - uMinX, h: uMaxY - uMinY };
+        }
       } else if (ct === 'label' && isFinNum(child.x) && isFinNum(child.y)) {
         box = labelCoordsToBox(child, baseFontSize);
       } else if (ct === 'wave' && isFinNum(child.x) && isFinNum(child.y)) {
@@ -294,13 +343,18 @@ export function resolveGroupBoxes(
     let gh = (maxY - minY) + padInfo.top + padInfo.bottom;
     const minW = Math.max(padInfo.labelMinW, isFinNum(g.minW) ? g.minW : 0);
     const minH = isFinNum(g.minH) ? g.minH : 0;
-    if (gw < minW) {
-      gx -= (minW - gw) / 2;
-      gw = minW;
-    }
-    if (gh < minH) {
-      gy -= (minH - gh) / 2;
-      gh = minH;
+    const slackW = gw < minW ? minW - gw : 0;
+    const slackH = gh < minH ? minH - gh : 0;
+    if (slackW > 0 || slackH > 0) {
+      const { leftExtend, topExtend } = computeAlignedOffsets(slackW, slackH, g.contentAlign || 'center');
+      if (slackW > 0) {
+        gx -= leftExtend;
+        gw = minW;
+      }
+      if (slackH > 0) {
+        gy -= topExtend;
+        gh = minH;
+      }
     }
     g.x = round1(gx);
     g.y = round1(gy);
@@ -350,6 +404,10 @@ export function collectFixedObstacles(elements, baseFontSize, { includeLabels = 
     const t = e.type || 'node';
     if (t === 'node' && isFinNum(e.x) && isFinNum(e.y) && isFinNum(e.w) && isFinNum(e.h)) {
       obstacles.push({ x: e.x, y: e.y, w: e.w, h: e.h });
+      if (e.shape === 'bar') {
+        const bb = barLabelBox(e, baseFontSize);
+        if (bb) obstacles.push(bb);
+      }
     } else if (t === 'wave' && isFinNum(e.x) && isFinNum(e.y)) {
       const wb = waveBox(e, baseFontSize);
       if (wb) obstacles.push(wb);
@@ -376,17 +434,24 @@ export function placeAttachedLabels(out, byId, baseFontSize, occupiedBoxes) {
     }
 
     const prefSide = e.side || null;
+    const gap = isFinNum(e.gap) && e.gap >= 0 ? e.gap : Math.max(10, info.size * 0.75);
+    const ox = Array.isArray(e.labelOffset) && isFinNum(e.labelOffset[0])
+      ? e.labelOffset[0]
+      : (isFinNum(e.dx) ? e.dx : 0);
+    const oy = Array.isArray(e.labelOffset) && isFinNum(e.labelOffset[1])
+      ? e.labelOffset[1]
+      : (isFinNum(e.dy) ? e.dy : 0);
     const candidates = [];
     const targetType = target.type || 'node';
     if (targetType === 'link' && Array.isArray(target.route) && target.route.length >= 2) {
       const sampled = sampleRoute(target.route, target.curve, 14);
       const { x, y, nx, ny } = polylinePointAndNormal(sampled, isFinNum(e.labelAt) ? e.labelAt : 0.5);
-      const dist = Math.max(info.h * 0.85, info.size * 1.15);
+      const dist = isFinNum(e.gap) && e.gap >= 0 ? e.gap + info.h * 0.5 : Math.max(info.h * 0.85, info.size * 1.15);
       const sideMap = {
         top: { cx: x, cy: y - dist, side: 'top' },
         bottom: { cx: x, cy: y + dist, side: 'bottom' },
-        right: { cx: x + info.w / 2 + 10, cy: y, side: 'right' },
-        left: { cx: x - info.w / 2 - 10, cy: y, side: 'left' },
+        right: { cx: x + info.w / 2 + gap, cy: y, side: 'right' },
+        left: { cx: x - info.w / 2 - gap, cy: y, side: 'left' },
       };
       if (prefSide && sideMap[prefSide]) candidates.push(sideMap[prefSide]);
       candidates.push(
@@ -398,14 +463,19 @@ export function placeAttachedLabels(out, byId, baseFontSize, occupiedBoxes) {
         sideMap.left
       );
     } else if ((targetType === 'node' || targetType === 'group') && isFinNum(target.x) && isFinNum(target.y)) {
-      const cx = target.x + target.w / 2;
-      const cy = target.y + target.h / 2;
-      const gap = Math.max(10, info.size * 0.75);
+      const t = isFinNum(e.labelAt) ? e.labelAt : 0.5;
+      const anchorX = target.x + target.w * t;
+      const cxH = e.anchor === 'start'
+        ? anchorX + info.w / 2
+        : e.anchor === 'end'
+          ? anchorX - info.w / 2
+          : anchorX;
+      const cyV = target.y + target.h * t;
       const sideMap = {
-        bottom: { cx, cy: target.y + target.h + gap + info.h / 2, side: 'bottom' },
-        top: { cx, cy: target.y - gap - info.h / 2, side: 'top' },
-        right: { cx: target.x + target.w + gap + info.w / 2, cy, side: 'right' },
-        left: { cx: target.x - gap - info.w / 2, cy, side: 'left' },
+        bottom: { cx: cxH, cy: target.y + target.h + gap + info.h / 2, side: 'bottom' },
+        top: { cx: cxH, cy: target.y - gap - info.h / 2, side: 'top' },
+        right: { cx: target.x + target.w + gap + info.w / 2, cy: cyV, side: 'right' },
+        left: { cx: target.x - gap - info.w / 2, cy: cyV, side: 'left' },
       };
       const order = prefSide && sideMap[prefSide]
         ? [prefSide, ...['bottom', 'top', 'right', 'left'].filter(s => s !== prefSide)]
@@ -416,7 +486,6 @@ export function placeAttachedLabels(out, byId, baseFontSize, occupiedBoxes) {
       if (wb) {
         const cx = wb.x + wb.w / 2;
         const cy = wb.y + wb.h / 2;
-        const gap = Math.max(10, info.size * 0.75);
         const sideMap = {
           bottom: { cx, cy: wb.y + wb.h + gap + info.h / 2, side: 'bottom' },
           top: { cx, cy: wb.y - gap - info.h / 2, side: 'top' },
@@ -434,7 +503,7 @@ export function placeAttachedLabels(out, byId, baseFontSize, occupiedBoxes) {
 
     let chosen = candidates[0] || { cx: 0, cy: 0, side: null };
     for (const c of candidates) {
-      const box = { x: c.cx - info.w / 2, y: c.cy - info.h / 2, w: info.w, h: info.h };
+      const box = { x: c.cx + ox - info.w / 2, y: c.cy + oy - info.h / 2, w: info.w, h: info.h };
       if (!occupiedBoxes.some(ob => boxesOverlap(box, ob, 3))) {
         chosen = c;
         break;
@@ -445,12 +514,6 @@ export function placeAttachedLabels(out, byId, baseFontSize, occupiedBoxes) {
       else if (chosen.side === 'left') e.anchor = 'end';
     }
     const anchor = e.anchor || 'middle';
-    const ox = Array.isArray(e.labelOffset) && isFinNum(e.labelOffset[0])
-      ? e.labelOffset[0]
-      : (isFinNum(e.dx) ? e.dx : 0);
-    const oy = Array.isArray(e.labelOffset) && isFinNum(e.labelOffset[1])
-      ? e.labelOffset[1]
-      : (isFinNum(e.dy) ? e.dy : 0);
     const finalCx = chosen.cx + ox;
     const finalCy = chosen.cy + oy;
     e.x = round1(

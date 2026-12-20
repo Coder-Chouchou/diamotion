@@ -32,7 +32,7 @@ export const DOM_REDLINE_CHECKS = [
       for (const node of svg.querySelectorAll('.node')) {
         if (resolveHidden(ctx, node)) continue;
         const cls = node.classList;
-        if (cls && cls.contains('s-brace')) continue;
+        if (cls && (cls.contains('s-brace') || cls.contains('s-bar'))) continue;
         const id = node.getAttribute('data-id') || '?';
         const shapeEl = node.querySelector('.shape');
         if (!shapeEl || resolveHidden(ctx, shapeEl)) continue;
@@ -51,6 +51,37 @@ export const DOM_REDLINE_CHECKS = [
         nodeById.set(id, info);
       }
       if (!nodes.length) return;
+
+      const groupDirectMap = new Map();
+      for (const grp of svg.querySelectorAll('.group')) {
+        const gid = grp.getAttribute('data-id');
+        const csv = grp.getAttribute('data-contains');
+        if (gid && csv) {
+          groupDirectMap.set(gid, csv.split(',').map(s => s.trim()).filter(Boolean));
+        }
+      }
+      const groupMemberCache = new Map();
+      const collectGroupMembers = (gid, seen = new Set()) => {
+        if (groupMemberCache.has(gid)) return groupMemberCache.get(gid);
+        if (seen.has(gid)) return new Set();
+        seen.add(gid);
+        const out = new Set();
+        for (const cid of groupDirectMap.get(gid) || []) {
+          out.add(cid);
+          if (groupDirectMap.has(cid)) {
+            for (const sub of collectGroupMembers(cid, seen)) out.add(sub);
+          }
+        }
+        seen.delete(gid);
+        groupMemberCache.set(gid, out);
+        return out;
+      };
+      const ptDistToBox = (pt, box) => {
+        if (!pt || !box) return Infinity;
+        const dx = pt[0] < box.x ? box.x - pt[0] : pt[0] > box.x + box.w ? pt[0] - (box.x + box.w) : 0;
+        const dy = pt[1] < box.y ? box.y - pt[1] : pt[1] > box.y + box.h ? pt[1] - (box.y + box.h) : 0;
+        return Math.hypot(dx, dy);
+      };
 
       const strictlyContains = (outer, inner) => (
         inner.x >= outer.x - 1 &&
@@ -134,8 +165,16 @@ export const DOM_REDLINE_CHECKS = [
           }
         }
 
+        const fromGroupMembers = fromId && groupDirectMap.has(fromId) ? collectGroupMembers(fromId) : null;
+        const toGroupMembers = toId && groupDirectMap.has(toId) ? collectGroupMembers(toId) : null;
+        const pStartTip = polylines[0][0];
+        const pEndTip = polylines[0][polylines[0].length - 1];
+
         for (const nInfo of nodes) {
-          const isSelfEndpoint = ignoreIds.has(nInfo.id);
+          const isGroupBoundary =
+            (fromGroupMembers && fromGroupMembers.has(nInfo.id) && ptDistToBox(pStartTip, nInfo.box) <= 14) ||
+            (toGroupMembers && toGroupMembers.has(nInfo.id) && ptDistToBox(pEndTip, nInfo.box) <= 14);
+          const isSelfEndpoint = ignoreIds.has(nInfo.id) || isGroupBoundary;
           if (!isOverview && (lnkDim || nInfo.dimmed)) continue;
           let maxPierce = 0;
           for (const pl of polylines) {
@@ -144,7 +183,8 @@ export const DOM_REDLINE_CHECKS = [
               if (len > maxPierce) maxPierce = len;
             }
           }
-          if ((!isSelfEndpoint && maxPierce > 0) || (isSelfEndpoint && maxPierce > 10)) {
+          const maxSelfAllowed = isGroupBoundary ? 12 : 10;
+          if ((!isSelfEndpoint && maxPierce > 0) || (isSelfEndpoint && maxPierce > maxSelfAllowed)) {
             pushFinding(
               ctx,
               'error',
@@ -189,7 +229,7 @@ export const DOM_REDLINE_CHECKS = [
         const box = resolveBBox(ctx, lbl);
         if (!box) continue;
         const node = lbl.closest('.node');
-        const isExternalLbl = Boolean(node?.classList && (node.classList.contains('s-brace') || node.classList.contains('s-dot')));
+        const isExternalLbl = Boolean(node?.classList && (node.classList.contains('s-brace') || node.classList.contains('s-dot') || node.classList.contains('s-bar')));
         unbackedTexts.push({
           kind: 'node',
           id: node?.getAttribute('data-id') || '?',

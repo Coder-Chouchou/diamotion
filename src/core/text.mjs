@@ -239,7 +239,10 @@ export function groupLabelBox(e, baseFontSize) {
   const gSize = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize * 0.95;
   const lines = String(e.label).split('\n');
   const gw = Math.max(...lines.map(l => estimateBoldWidth(l, gSize))) + 6;
-  const gh = lines.length > 1 ? lines.length * gSize * 1.25 : gSize * 1.35;
+  const totalLinesH = lines.length > 1
+    ? lines.length * gSize + (lines.length - 1) * gSize * 0.22
+    : gSize;
+  const gh = lines.length > 1 ? totalLinesH + gSize * 0.25 : gSize * 1.35;
   if (Array.isArray(e.labelPos) && e.labelPos.length === 2 && isFinNum(e.labelPos[0]) && isFinNum(e.labelPos[1])) {
     return { x: e.labelPos[0] - gw / 2, y: e.labelPos[1] - gh / 2, w: gw, h: gh };
   }
@@ -249,12 +252,81 @@ export function groupLabelBox(e, baseFontSize) {
   const top = /top/.test(pos);
   const outside = /-outside$/.test(pos);
   const mid = /^(top|bottom)(-outside)?$/.test(pos);
-  const gx = mid ? e.x + e.w / 2 - gw / 2 : left ? e.x + p - 3 : e.x + e.w - p - gw + 3;
+  const lx = mid ? e.x + e.w / 2 : left ? e.x + p : e.x + e.w - p;
+  const gx = mid ? lx - gw / 2 : left ? lx - 3 : lx - gw + 3;
   let gy;
-  if (outside) {
-    gy = top ? e.y - p - gh : e.y + e.h + p;
+  if (lines.length > 1) {
+    const cy = outside
+      ? (top ? e.y - p - lines.length * gSize * 0.6 : e.y + e.h + p + lines.length * gSize * 0.6)
+      : (top ? e.y + p + lines.length * gSize * 0.55 : e.y + e.h - p - (lines.length - 1) * gSize * 0.6);
+    gy = cy - gh / 2;
   } else {
-    gy = top ? e.y + p - 2 : e.y + e.h - p - gSize - 2;
+    gy = outside
+      ? (top ? e.y - p - gh : e.y + e.h + p)
+      : (top ? e.y + p - 2 : e.y + e.h - p - gSize - 2);
   }
   return { x: gx, y: gy, w: gw, h: gh };
+}
+
+/**
+ * Compute placement and bounding box for an external label of a `shape: "bar"` node.
+ */
+export function resolveBarLabelGeom(e, baseFontSize) {
+  if (!e || (e.type && e.type !== 'node') || e.shape !== 'bar') return null;
+  if (e.label == null || String(e.label).trim() === '') return null;
+  if (!isFinNum(e.x) || !isFinNum(e.y) || !isFinNum(e.w) || !isFinNum(e.h)) return null;
+  const size = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize;
+  const lines = String(e.label).split('\n');
+  let maxW = 0;
+  for (const l of lines) maxW = Math.max(maxW, estimateBoldWidth(l, size));
+  const w = Math.ceil(maxW + 4);
+  const multiLine = lines.length > 1;
+  const totalLinesH = multiLine
+    ? lines.length * size + (lines.length - 1) * size * 0.22
+    : size;
+  const h = multiLine ? Math.ceil(totalLinesH + size * 0.25) : Math.ceil(size * 1.32);
+  const gap = Math.max(6, size * 0.45);
+  const isVert = e.h > e.w;
+  const pos = e.labelPos === 'top' || e.labelPos === 'bottom' || e.labelPos === 'left' || e.labelPos === 'right'
+    ? e.labelPos
+    : 'top';
+  let anchor;
+  let lx;
+  let bx;
+  let cy;
+  if (pos === 'left') {
+    anchor = 'end';
+    lx = e.x - gap;
+    bx = lx - w;
+    cy = e.y + e.h / 2;
+  } else if (pos === 'right') {
+    anchor = 'start';
+    lx = e.x + e.w + gap;
+    bx = lx;
+    cy = e.y + e.h / 2;
+  } else {
+    anchor = e.anchor === 'start' || e.anchor === 'middle' || e.anchor === 'end'
+      ? e.anchor
+      : (isVert ? 'middle' : 'start');
+    lx = anchor === 'middle' ? e.x + e.w / 2 : anchor === 'end' ? e.x + e.w - 2 : e.x + 2;
+    bx = anchor === 'middle' ? lx - w / 2 : anchor === 'end' ? lx - w : lx;
+    cy = pos === 'top' ? e.y - gap - h / 2 : e.y + e.h + gap + h / 2;
+  }
+  const by = cy - h / 2;
+  const baselineY = cy + size * 0.35;
+  return {
+    pos,
+    anchor,
+    size,
+    lx,
+    cy,
+    baselineY,
+    multiLine,
+    box: { x: bx, y: by, w, h },
+  };
+}
+
+export function barLabelBox(e, baseFontSize) {
+  const g = resolveBarLabelGeom(e, baseFontSize);
+  return g ? g.box : null;
 }

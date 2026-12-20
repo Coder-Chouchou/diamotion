@@ -21,6 +21,7 @@ import {
   drawWave,
   renderDiagramSvg,
   resolveFallbackGeometry,
+  sortGroupsForPaint,
   writeRichSpanContent,
   writeSvgLines,
 } from '../src/player/svg-renderer.mjs';
@@ -1669,4 +1670,94 @@ test('v3.9 camera & pulse: adaptive .dots, zero-displacement pulse, computeCamer
       else globalThis.CustomEvent = prevCE;
     }
   });
+});
+
+test('v3.10 player: sortGroupsForPaint depth order, is-sharp, f-surface/f-solid/on-solid, is-focus fill & s-bar', () => {
+  // 1. sortGroupsForPaint guarantees container ancestor paints before nested children regardless of input order
+  const gChild = { id: 'gChild', type: 'group', _box: { x: 40, y: 40, w: 80, h: 60 } };
+  const gParent = { id: 'gParent', type: 'group', contains: ['gChild'], _box: { x: 10, y: 10, w: 140, h: 120 } };
+  const sorted = sortGroupsForPaint([gChild, gParent]);
+  assert.deepEqual(sorted.map(g => g.id), ['gParent', 'gChild']);
+
+  // 2. Render SVG verifying sharp groups, semantic surface/solid fills, nested on-solid outside group title & s-bar
+  withMockDocument(() => {
+    const svg = makeMockEl('svg');
+    const data = {
+      canvas: { w: 500, h: 360, pad: 10 },
+      fontSize: 15,
+      kinds: {
+        bridge: { slot: 4 },
+        neutral: { slot: 'neutral' },
+      },
+      elements: [
+        // Authored inner group BEFORE outer group intentionally to verify paint depth sorting
+        {
+          id: 'gInner',
+          type: 'group',
+          border: 'solid',
+          fill: 'surface',
+          sharp: true,
+          label: 'Configuration\nRegisters',
+          labelPos: 'top-outside',
+          pad: 0,
+          contains: ['n1'],
+        },
+        {
+          id: 'gOuter',
+          type: 'group',
+          kind: 'bridge',
+          border: 'solid',
+          fill: 'solid',
+          sharp: true,
+          contentAlign: 'right',
+          pad: { top: 44, right: 12, bottom: 38, left: 48 },
+          label: 'Bridge Function',
+          labelPos: 'bottom',
+          contains: ['gInner'],
+        },
+        { id: 'n1', type: 'node', shape: 'box', sharp: true, fill: 'solid', kind: 'bridge', label: 'Cell', x: 140, y: 120, w: 90, h: 36 },
+        { id: 'nBus', type: 'node', shape: 'bar', kind: 'neutral', label: 'Primary Bus', labelPos: 'top', x: 60, y: 40, w: 200, h: 6 },
+      ],
+    };
+    const idx = Object.fromEntries(data.elements.map(e => [e.id, e]));
+    const { vb, base } = resolveFallbackGeometry(data, idx);
+    const { layers, gMap } = renderDiagramSvg({
+      svg,
+      data,
+      idx,
+      kinds: data.kinds,
+      gloss: {},
+      vb,
+      base,
+      tipEl: makeMockEl('div'),
+      placeTip: () => {},
+    });
+
+    assert.equal(layers.groups.children[0].getAttribute('data-id'), 'gOuter', 'ancestor gOuter paints before gInner');
+    assert.equal(layers.groups.children[1].getAttribute('data-id'), 'gInner');
+
+    assert.ok(gMap.gOuter.classList.contains('f-solid'));
+    assert.ok(gMap.gOuter.classList.contains('is-sharp'));
+    const outerGlbl = gMap.gOuter.children.find(c => c.getAttribute('class')?.includes('glbl'));
+    assert.ok(outerGlbl.classList.contains('on-solid'));
+
+    assert.ok(gMap.gInner.classList.contains('f-surface'));
+    assert.ok(gMap.gInner.classList.contains('is-sharp'));
+    const innerGlbl = gMap.gInner.children.find(c => c.getAttribute('class')?.includes('glbl'));
+    assert.ok(innerGlbl.classList.contains('on-solid'), 'top-outside label over f-solid ancestor automatically gets on-solid');
+
+    assert.ok(gMap.n1.classList.contains('f-solid'));
+    assert.ok(gMap.n1.classList.contains('is-sharp'));
+    assert.ok(gMap.n1.children.find(c => c.getAttribute('class')?.includes('lbl')).classList.contains('on-solid'));
+
+    assert.ok(gMap.nBus.classList.contains('s-bar'));
+    const busRect = gMap.nBus.children.find(c => c.tagName === 'rect');
+    assert.equal(busRect.getAttribute('rx'), '0');
+  });
+
+  // 3. Styles preserve solid/surface group fills & contrast under .is-focus
+  assert.ok(PLAYER_STYLES.includes('.group.f-surface.is-focus .frame{ fill:var(--_bg); }'));
+  assert.ok(PLAYER_STYLES.includes('.group.f-solid.is-focus .frame{ fill:var(--k); stroke:var(--_accent); }'));
+  assert.ok(PLAYER_STYLES.includes('.group.is-focus .glbl.on-solid{ fill:var(--_on-solid); font-weight:700; }'));
+  assert.ok(PLAYER_STYLES.includes('.node.s-bar .shape{ fill:var(--_ink); stroke:none; rx:0; ry:0; }'));
 });

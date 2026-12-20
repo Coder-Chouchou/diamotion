@@ -36,7 +36,7 @@ Dense protocol specifications, hardware architectures, state machines, timing wa
 **DiaMotion** transforms either a static figure (screenshot / PDF figure + spec text) **or** a pure natural-language / spec-clause prompt into **crisp standalone `.svg` vector diagrams** and an **interactive, step-by-step animated HTML walkthrough**:
 
 - **Two-Stage Static × Story Decoupling** — Lock a figure's topology and geometry once in `static.json` (assisted by pure-Python PDF vector geometry extraction), then attach any number of lightweight `story.json` walkthroughs (`"base": "./static.json"`) without ever touching layout coordinates again. Single-file `diagram.json` is equally supported.
-- **Original-Faithful + 6-Archetype Auto-Layout Suite** — Mirror a real specification figure's exact alignment, symmetry, vertical pipeline strips, curved arcs, and timing tracks with `layout: "faithful"`, or generate clean coordinate-free hardware diagrams directly from spec text / prompts via `graphviz` (smooth cubic-Bezier FSM splines, bidirectional shuttle lenses & teardrop self-loops), `elk` (multi-shape RTL pipelines, explicit ports & crisp 90° rectilinear rounded `group.contour` envelopes for intersecting sets), `grid` (2D protocol stacks, `colGap: 0` register bit-field strips, and WaveDrom-grade `wave` + `data` timing diagrams with true digital square-wave clocks, slew-matched transitions, vertical sampling grids & `<waveId>@<cycle>` causal S-curves), and `sequence` (actor lifelines, time-slotted handshakes & self-calls).
+- **Original-Faithful + 6-Archetype Auto-Layout Suite (with Recursive Subdiagrams)** — Mirror a real specification figure's exact alignment, symmetry, vertical pipeline strips, curved arcs, and timing tracks with `layout: "faithful"`, or generate clean coordinate-free hardware diagrams directly from spec text / prompts via `graphviz` (smooth cubic-Bezier FSM splines, bidirectional shuttle lenses & teardrop self-loops), `elk` (multi-shape RTL pipelines, explicit ports & crisp 90° rectilinear rounded `group.contour` envelopes for intersecting sets), `grid` (2D protocol stacks, `colGap: 0` register bit-field strips, `shape: "bar"` bus rails, and WaveDrom-grade `wave` + `data` timing diagrams), and `sequence` (actor lifelines, time-slotted handshakes & self-calls). Any group can declare an independent nested `group.layout` sub-diagram with semantic `fill: "surface"|"solid"`, `sharp: true`, `contentAlign`, and direct per-link `routing: "straight"` projections.
 - **Dual Standalone `.svg` + Interactive HTML Delivery** — Every `node tools/check.mjs` run automatically bakes computed theme colors into zero-CSS-variable, SVGO-optimized standalone vector files (`diagram.svg` + `diagram.<theme>.svg`, directly editable in PowerPoint, Figma, Illustrator, and Visio) alongside the offline `<dg-player>` HTML walkthrough.
 - **Theme-Agnostic Semantic Data** — JSON files never contain colors, fonts, or inline CSS (strictly enforced by `lint`). Semantic `kinds` bind to palette slots (`1..6` or `neutral`), and any `--dg-*` CSS theme re-skins the entire `<dg-player>` Web Component instantly.
 - **Rich, Restraint-Driven Motion Grammar** — Single-pass stroke draw-in (`trace`), semantic moving `tokens` with synchronized relay chains (`after`) and finite settling (`once`/`repeat`), continuous `flow`, 3-tier history memory (`trail: "auto"`), dynamic `regions` bands, collision-avoidant reading-order `badges`, persistent state diffs (`set`), and declarative `wave` timing rails.
@@ -78,7 +78,7 @@ Dense protocol specifications, hardware architectures, state machines, timing wa
 
 ## Showcase Gallery
 
-All 33 built-in examples are generated from pure semantic JSON (`0 errors / 0 warnings` in `tools/check.mjs`) and rendered by the shared `<dg-player>` Web Component.
+All 34 built-in examples are generated from pure semantic JSON (`0 errors / 0 warnings` in `tools/check.mjs`) and rendered by the shared `<dg-player>` Web Component.
 
 ### 1. Flagship Hardware & Protocol Archetypes ([Interactive Showcase Gallery](examples/showcase-gallery.html))
 
@@ -269,7 +269,7 @@ DiaMotion ships a ready-to-use Agent Skill at [`skills/diamotion/SKILL.md`](skil
 
 ---
 
-## Reference Examples (33 Verified Diagrams)
+## Reference Examples (34 Verified Diagrams)
 
 Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`** and includes pre-exported `diagram.svg` (Paper) and `diagram.midnight.svg` (Midnight) vector files.
 
@@ -277,6 +277,7 @@ Every folder below passes `node tools/check.mjs` with **`0 errors / 0 warnings`*
 
 | Folder | Engine | Key Features Shown |
 |---|---|---|
+| [`examples/pcie-fig-1-12-type1-header/`](examples/pcie-fig-1-12-type1-header/) | Nested `grid` | Recursive `group.layout` subdiagrams, `solid`/`surface` sharp containers, `contentAlign: "right"`, `shape: "bar"` bus rails, `routing: "straight"` projections & 16-row PCIe Type 1 config header |
 | [`examples/showcase-01-link-training-fsm/`](examples/showcase-01-link-training-fsm/) | `graphviz` | 6-state PCIe/UALink link training FSM, clustered `Active & Power Domain`, `L0 ⇄ L0s` shuttle & `Recovery` loop |
 | [`examples/showcase-02-crypto-cutthrough-rtl/`](examples/showcase-02-crypto-cutthrough-rtl/) | `elk` | Multi-shape SmartNIC datapath (`hexagon`/`diamond`/`cylinder`/`mux`/`chip`) + 90° stepped `Cut-Through` contour |
 | [`examples/showcase-03-mesh-noc-routing/`](examples/showcase-03-mesh-noc-routing/) | `grid` | Symmetric 3×3 full-duplex 2D Mesh NoC with 90° L-shaped `Thermal Quarantine Zone` & South-East detour |

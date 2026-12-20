@@ -758,13 +758,13 @@ test('architecture: modular rule registry, custom rules, formatLintReport, pure 
  * 10. All 5 real examples pass lintFile with 0 errors and 0 warnings
  * ========================================================================== */
 
-test('examples: all 33 real examples/* diagrams pass lintFile with 0 errors and 0 warnings', () => {
+test('examples: all 34 real examples/* diagrams pass lintFile with 0 errors and 0 warnings', () => {
   const examplesRoot = path.join(ROOT, 'examples');
   const dirs = fs.readdirSync(examplesRoot, { withFileTypes: true })
     .filter(d => d.isDirectory())
     .map(d => d.name)
     .sort();
-  assert.ok(dirs.length >= 33, `expected >= 33 example directories, found ${dirs.length}`);
+  assert.ok(dirs.length >= 34, `expected >= 34 example directories, found ${dirs.length}`);
 
   for (const name of dirs) {
     const dir = path.join(examplesRoot, name);
@@ -905,7 +905,7 @@ test('structure: validates wave elements, new node/group/link fields, and allows
     layout: 'faithful',
     canvas: undefined,
     elements: [
-      { id: 'n1', type: 'node', shape: 'mux', orient: 'diag', verticalDir: 'side', sharp: 'yes', double: 1, stack: 'no', dashed: 0, fill: 'tint', x: 20, y: 20, w: 80, h: 60 },
+      { id: 'n1', type: 'node', shape: 'mux', orient: 'diag', verticalDir: 'side', sharp: 'yes', double: 1, stack: 'no', dashed: 0, fill: '#123456', x: 20, y: 20, w: 80, h: 60 },
       { id: 'g1', type: 'group', border: 'dotted', fill: '#ff0000', labelPos: 'center-out', x: 10, y: 10, w: 100, h: 80 },
       { id: 'wBad1', type: 'wave', segments: [] },
       { id: 'wBad2', type: 'wave', x: 10, y: 10, h: -5, segments: [{ type: 'sine', w: 0, from: 2, cycles: -1, highlight: 'yes', color: '#000' }] },
@@ -919,7 +919,7 @@ test('structure: validates wave elements, new node/group/link fields, and allows
   assert.ok(badRes.fatalErrors.some(e => e.includes('n1: double must be a boolean')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('n1: stack must be a boolean')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('n1: dashed must be a boolean')));
-  assert.ok(badRes.errors.some(e => e.includes('element "n1": forbidden raw styling key "fill"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('n1: invalid node fill "#123456"')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('g1: invalid group border "dotted"')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('g1: invalid group fill "#ff0000"')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('g1: invalid group labelPos "center-out"')));
@@ -1473,4 +1473,77 @@ test('v3.9 lint: validates scene.camera, step.camera, step.pulse, forbidden keys
   assert.ok(badRes.fatalErrors.some(e => e.includes('camera.dur must be a number in 0..2000')));
   assert.ok(badRes.fatalErrors.some(e => e.includes('camera.target must not be an empty array')));
   assert.ok(badRes.errors.some(e => e.includes('forbidden raw styling key "color"')));
+});
+
+test('v3.10 lint: subdiagram group.layout, node/group semantic fill, sharp, contentAlign, bar, routing & gap', () => {
+  for (const rootMode of ['faithful', 'manual']) {
+    const valid = makeValidDiagram({
+      layout: rootMode,
+      ...(rootMode === 'manual' ? { canvas: { w: 800, h: 480 } } : { canvas: undefined }),
+      prompt: 'Primary Bus feeds Bridge Header into Type 1 Table.',
+      sourceItems: ['Primary Bus', 'Header', 'Reg0', 'Type 1'],
+      kinds: { b: { slot: 4 }, cell: { slot: 1 } },
+      elements: [
+        { id: 'nBus', type: 'node', shape: 'bar', label: 'Primary Bus', labelPos: 'top', x: 20, y: 20, w: 220, h: 6 },
+        {
+          id: 'gBridge',
+          type: 'group',
+          border: 'solid',
+          fill: 'solid',
+          sharp: true,
+          contentAlign: 'right',
+          kind: 'b',
+          layout: { engine: 'grid', colGap: 0, rowGap: 0 },
+          contains: ['gCfg'],
+        },
+        {
+          id: 'gCfg',
+          type: 'group',
+          border: 'solid',
+          fill: 'surface',
+          sharp: true,
+          label: 'Type 1',
+          labelPos: 'top-outside',
+          contains: ['nHdr', 'nReg0'],
+        },
+        { id: 'nHdr', type: 'node', fill: 'surface', sharp: true, kind: 'cell', row: 0, col: 0, label: 'Header' },
+        { id: 'nReg0', type: 'node', fill: 'tint', sharp: true, kind: 'cell', row: 1, col: 0, label: 'Reg0' },
+        { id: 'e1', type: 'link', from: 'nBus.bottom:0.5', to: 'gBridge.top:0.5', arrow: 'none', routing: 'straight' },
+        { id: 'e2', type: 'link', from: 'nHdr.right:0', to: 'nReg0.left:0', routing: 'straight' },
+        { id: 'lBit', type: 'label', text: '31', attach: 'gCfg', side: 'top', labelAt: 0, gap: 4 },
+      ],
+      scenes: [
+        { steps: [
+          { title: 'Overview', say: 'Subdiagram system.' },
+          { title: 'Focus Bus', say: 'Inspect **Primary Bus**.', focus: ['nBus'] },
+          { title: 'Focus Header', say: 'Inspect **Header**.', focus: ['nHdr'], trace: ['e2'] },
+        ] },
+      ],
+    });
+    const res = lint(valid, { sourceText: null });
+    assert.deepEqual(res.errors, [], `${rootMode} subdiagram failed: ${res.errors.join('; ')}`);
+    assert.deepEqual(res.warnings, [], `${rootMode} subdiagram warnings: ${res.warnings.join('; ')}`);
+  }
+
+  const bad = makeValidDiagram({
+    layout: 'grid',
+    prompt: 'Host Switch Target',
+    sourceItems: ['Host', 'Switch', 'Target'],
+    elements: [
+      { id: 'n1', type: 'node', label: 'Host', fill: '#ff0000' },
+      { id: 'n2', type: 'node', shape: 'bar', label: 'Switch', labelPos: 'center' },
+      { id: 'g1', type: 'group', border: 'solid', fill: 'gradient', sharp: 'no', contentAlign: 'bottom-right', layout: { engine: 'badEngine' }, contains: ['n1'] },
+      { id: 'e1', type: 'link', from: 'n1', to: 'n2', routing: 'diagonal' },
+      { id: 'l1', type: 'label', text: 'Target', attach: 'n1', side: 'right', gap: -3 },
+    ],
+  });
+  const badRes = lint(bad, { sourceText: null });
+  assert.ok(badRes.fatalErrors.some(e => e.includes('n1: invalid node fill "#ff0000"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('n2: invalid bar labelPos "center"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('g1: invalid group fill "gradient"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('g1: group sharp must be a boolean')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('g1: invalid group contentAlign "bottom-right"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('g1.layout.engine "badEngine"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('e1: invalid link routing "diagonal"')));
+  assert.ok(badRes.fatalErrors.some(e => e.includes('l1: label gap must be a non-negative number')));
 });

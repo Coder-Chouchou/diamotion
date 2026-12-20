@@ -36,7 +36,7 @@
 **DiaMotion**（*Diagram + Motion*）既能将现有静态技术图（截图 / PDF 插图 + 规范原文）高保真复刻，也能直接从**纯自然语言描述或协议条款（无原图、零手写坐标）**生成**可编辑独立 `.svg` 矢量图**与**单文件离线分步交互 HTML 页面**：
 
 - **静动双阶段解耦（Route 3）** — 先将底图拓扑与版式一次锁定为可复用的 `static.json`（向量 PDF 可借助纯 Python `pdf_geom.py` 提取精确几何锚点），之后按需挂载多份轻量 `story.json`（`"base": "./static.json"`）讲不同分支/场景，**无需反复重画底图**；同时 100% 兼容单文件 `diagram.json`。
-- **保真复刻 + 硬件协议 6 大图种确定性自动布局引擎** — 有原图时用 `layout: "faithful"` 忠实还原原图结构；无原图纯文本/一句话提示词时，内置 `graphviz`（光滑三次贝塞尔曲线 FSM 状态机、双向往返梭形弧与水滴自环）、`elk`（多形状 RTL 框图混排、显式端口与 90° 硬朗圆角正交折线交并集轮廓 `group.contour`）、`grid`（二维矩阵栈、`colGap: 0` 紧凑位域条带与 WaveDrom 紧凑字符语法 `wave` + `data` 真方波时序图、竖向采样虚线标尺与 `<waveId>@<cycle>` 跨轨因果弧线）与 `sequence`（顶部参与方、自动垂直虚线生命线、时间槽握手与自调用回环）。
+- **保真复刻 + 硬件协议 6 大图种嵌套自动布局引擎** — 有原图时用 `layout: "faithful"` 忠实还原；支持任意 `group.layout` 递归独立子图、容器语义实心/反白填充（`fill: "solid"|"surface"`）、锐角 `sharp: true`、`contentAlign` 停靠对齐、`shape: "bar"` 总线母线与逐连线 `routing: "straight"` 直连投影；并内置 `graphviz`、`elk`、`grid`、`sequence` 确定性引擎。
 - **纯净独立 `.svg` 矢量图 + 分步交互动图双产物交付** — 每次执行 `node tools/check.mjs` 默认同步导出经浏览器计算样式烘烤与 `svgo` 精简的独立矢量图（`diagram.svg` + `diagram.<theme>.svg`，零 CSS 变量、零 `color-mix()`，可直接拖入 PPT / Figma / Illustrator / Visio 编辑）与单文件离线 `index.html`。
 - **数据与皮肤彻底分离（Theme-Agnostic）** — JSON 中**严禁出现颜色、字体与内联 CSS**（由 `lint` 强校验）。语义 `kinds` 仅映射到色槽 `1..6` 或 `neutral`，通过 `--dg-*` CSS 变量一键切换任意浅/深色主题。
 - **克制且高效的动效语法** — 单次描边画入（`trace`，不破坏底层虚线）、带语义配色/接力串联（`after`）/有限定格（`once`/`repeat`）的移动 `tokens`、持续流动 `flow`、三层视觉记忆轨迹（`trail: "auto"`）、动态区域高亮带（`regions`）、防遮挡序号角标（`badges`）、持久值变更标注（`set`）与声明式协议时序轨（`wave`）。
@@ -78,7 +78,7 @@
 
 ## 效果示例画廊
 
-仓库内置全部 **33 组示例**均由纯语义 JSON 驱动（100% 通过 `tools/check.mjs` **0 Error / 0 Warning**），共用同一个 `<dg-player>` 组件渲染。
+仓库内置全部 **34 组示例**均由纯语义 JSON 驱动（100% 通过 `tools/check.mjs` **0 Error / 0 Warning**），共用同一个 `<dg-player>` 组件渲染。
 
 ### 1. 八大硬件与协议图种旗舰精修示例（[打开交互画廊](examples/showcase-gallery.html)）
 
@@ -270,7 +270,7 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 
 ---
 
-## 内置参考示例总览（共 33 组）
+## 内置参考示例总览（共 34 组）
 
 以下全部目录均通过 `node tools/check.mjs`（**0 Error / 0 Warning**），并预置浅色 `diagram.svg` 与深色 `diagram.midnight.svg` 独立矢量图。
 
@@ -278,6 +278,7 @@ node tools/check.mjs examples/stress-10-cdc-fifo-hybrid/diagram.json
 
 | 目录 | 布局引擎 | 展示特性 |
 |---|---|---|
+| [`examples/pcie-fig-1-12-type1-header/`](examples/pcie-fig-1-12-type1-header/) | 嵌套 `grid` | `group.layout` 递归子图、`solid`/`surface` 锐角容器、`contentAlign: "right"`、`shape: "bar"` 母线、`routing: "straight"` 投影线与 16 行 PCIe Type 1 配置头 |
 | [`examples/showcase-01-link-training-fsm/`](examples/showcase-01-link-training-fsm/) | `graphviz` | 6 态 PCIe/UALink 链路训练状态机、`Active & Power` 簇、`L0 ⇄ L0s` 双向快切与 `Recovery` 自环 |
 | [`examples/showcase-02-crypto-cutthrough-rtl/`](examples/showcase-02-crypto-cutthrough-rtl/) | `elk` | 多形状异构 SmartNIC 流水线（`hexagon`/`diamond`/`cylinder`/`mux`/`chip`）+ 90° 阶梯式 `Cut-Through` 包络 |
 | [`examples/showcase-03-mesh-noc-routing/`](examples/showcase-03-mesh-noc-routing/) | `grid` | 对称 3×3 全双工 2D Mesh NoC、90° L 形 `Thermal Quarantine Zone` 热点隔离与东南向绕障 |

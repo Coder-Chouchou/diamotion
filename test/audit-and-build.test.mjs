@@ -1965,3 +1965,76 @@ test('audit v3.9: uses fullViewBox for layout bounds, enforces camera-focus-clip
     else globalThis.getComputedStyle = prevCS;
   }
 });
+
+test('audit v3.10: s-bar overflow skip, s-bar wire-text-cross, and group-endpoint boundary-cell tolerance', () => {
+  const svg = createMockElement('svg', {
+    classes: ['dg'],
+    rect: { x: 0, y: 0, width: 640, height: 420 },
+    viewBox: { x: 0, y: 0, width: 640, height: 420 },
+    children: [
+      // s-bar with wide external text must NOT trigger node-text-overflow, but wire crossing its label triggers wire-text-cross
+      createMockElement('g', {
+        classes: ['node', 's-bar'],
+        attrs: { 'data-id': 'nBar' },
+        children: [
+          createMockElement('rect', { classes: ['shape'], bbox: { x: 40, y: 80, w: 180, h: 6 } }),
+          createMockElement('text', { classes: ['lbl'], text: 'Primary System Bus Title Long', bbox: { x: 42, y: 54, w: 220, h: 18 } }),
+        ],
+      }),
+      // Group table containing top-left corner cell c00 and interior cell cMid
+      createMockElement('g', {
+        classes: ['group'],
+        attrs: { 'data-id': 'gTbl', 'data-contains': 'c00,cMid' },
+        children: [createMockElement('rect', { classes: ['frame'], bbox: { x: 340, y: 120, w: 200, h: 120 } })],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'c00' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 340, y: 120, w: 100, h: 60 } })],
+      }),
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'cMid' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 340, y: 180, w: 100, h: 60 } })],
+      }),
+      // Link targeting gTbl touching boundary cell c00 slightly within 12px near its tip -> allowed!
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eProjOk', 'data-from': 'nBar', 'data-to': 'gTbl' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M120 140 L349 124' }, bbox: { x: 120, y: 124, w: 229, h: 16 } }),
+        ],
+      }),
+      // Orthogonal non-endpoint node for crossing test
+      createMockElement('g', {
+        classes: ['node'],
+        attrs: { 'data-id': 'nOther' },
+        children: [createMockElement('rect', { classes: ['shape'], bbox: { x: 80, y: 20, w: 40, h: 20 } })],
+      }),
+      // Link from nOther crossing nBar's external label -> catches wire-text-cross!
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eCrossBar', 'data-from': 'nOther', 'data-to': 'c00' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M100 40 L100 78' }, bbox: { x: 99, y: 40, w: 2, h: 38 } }),
+        ],
+      }),
+      // Link piercing deeply through interior cell cMid even though targeting gTbl -> MUST catch wire-node-pierce!
+      createMockElement('g', {
+        classes: ['link'],
+        attrs: { 'data-id': 'eDeepPierce', 'data-from': 'nBar', 'data-to': 'gTbl' },
+        children: [
+          createMockElement('path', { classes: ['wire'], attrs: { d: 'M200 210 L460 210' }, bbox: { x: 200, y: 209, w: 260, h: 2 } }),
+        ],
+      }),
+    ],
+  });
+
+  const root = createMockElement('shadow-root', { children: [svg] });
+  const res = runDomChecks(root, 0);
+  const keys = res.findings.map(f => f.key);
+  assert.equal(keys.some(k => k === 'node-overflow|nBar'), false, 's-bar skips internal node-text-overflow');
+  assert.equal(keys.some(k => k === 'wire-node-pierce|eProjOk|c00'), false, 'group endpoint allows shallow boundary-cell tip touch');
+  assert.ok(keys.includes('wire-text-cross|eCrossBar|node:nBar'), `expected wire crossing s-bar label to fail wire-text-cross, got: ${keys.join(', ')}`);
+  assert.ok(keys.includes('wire-node-pierce|eDeepPierce|cMid'), `expected deep interior pierce through group member to fail wire-node-pierce, got: ${keys.join(', ')}`);
+});

@@ -2,6 +2,7 @@
 // Built-ins ('faithful', 'manual', 'elk', 'grid', 'sequence', 'graphviz') are registered by default;
 // ONLY 'elk' loads elkjs lazily on demand, and ONLY 'graphviz' loads @viz-js/viz lazily on demand.
 import { getLayoutMode, needsLayout } from '../core/model.mjs';
+import { hasSubdiagramGroups, layoutWithSubdiagrams } from './subdiagram.mjs';
 import { layoutFaithful } from './engines/faithful.mjs';
 import { layoutManual } from './engines/manual.mjs';
 import { layoutElk } from './engines/elk.mjs';
@@ -46,16 +47,7 @@ function resolveEngineName(d) {
   return getLayoutMode(d);
 }
 
-/**
- * Deep-clones `d` and dispatches to the resolved layout engine ('faithful', 'manual', 'elk',
- * or any custom engine registered via `registerLayoutEngine`).
- * Returns a resolved diagram object directly consumable by dg-player.js.
- */
-export async function layoutDiagram(d, ctx = {}) {
-  if (!d || typeof d !== 'object') {
-    throw new Error('layoutDiagram: input must be an object');
-  }
-  const out = structuredClone(d);
+async function runSingleEngine(out, ctx = {}) {
   const engineName = resolveEngineName(out);
   const engine = engines.get(engineName);
   if (!engine) {
@@ -69,4 +61,21 @@ export async function layoutDiagram(d, ctx = {}) {
     ...ctx,
   };
   return await engine(out, layoutCtx);
+}
+
+/**
+ * Deep-clones `d` and dispatches to the resolved layout engine ('faithful', 'manual', 'elk',
+ * or any custom engine registered via `registerLayoutEngine`).
+ * Supports recursive nested `group.layout` sub-diagrams.
+ * Returns a resolved diagram object directly consumable by dg-player.js.
+ */
+export async function layoutDiagram(d, ctx = {}) {
+  if (!d || typeof d !== 'object') {
+    throw new Error('layoutDiagram: input must be an object');
+  }
+  const out = structuredClone(d);
+  if (hasSubdiagramGroups(out)) {
+    return await layoutWithSubdiagrams(out, ctx, runSingleEngine);
+  }
+  return await runSingleEngine(out, ctx);
 }

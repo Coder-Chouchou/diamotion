@@ -192,6 +192,9 @@ export function drawShapePrimitive(parent, sh, box, e, clsName) {
     const cls = clsName === 'shape' ? 'shape brace-path' : clsName;
     return svgEl('path', { class: cls, d: buildBracePath(box, e.orient) }, parent);
   }
+  if (sh === 'bar') {
+    return svgEl('rect', { class: clsName, x: round1(x), y: round1(y), width: round1(w), height: round1(h), rx: 0, ry: 0 }, parent);
+  }
   const r = svgEl('rect', { class: clsName, x: round1(x), y: round1(y), width: round1(w), height: round1(h) }, parent);
   if (sh === 'pill' && !e.sharp) r.style.rx = round1(h / 2) + 'px';
   return r;

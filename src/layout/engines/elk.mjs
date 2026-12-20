@@ -49,6 +49,7 @@ import {
 } from '../elk-helpers.mjs';
 import {
   pushRouteToPlacedWires,
+  resolveStraightLinkRoute,
   routeUnconstrainedLinks,
 } from '../ortho-router.mjs';
 import { repairAndPlaceEdgeLabels } from '../edge-labels.mjs';
@@ -573,6 +574,7 @@ export async function layoutElk(out, _ctx = {}) {
         e.y = round1(b.y + b.h / 2 + info.size * 0.35);
       }
     } else if (e.type === 'link') {
+      if (e.routing === 'straight') continue;
       const res = laidEdges.get(e.id);
       if (res) {
         if (res.route && res.route.length >= 2) {
@@ -603,10 +605,10 @@ export async function layoutElk(out, _ctx = {}) {
     .filter(e => e.type === 'node' && isFinNum(e.x) && isFinNum(e.y))
     .map(e => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h }));
 
-  const brokenElkLinks = findBrokenElkLinks(elkLinks, byId);
+  const brokenElkLinks = findBrokenElkLinks(elkLinks.filter(lk => lk.el.routing !== 'straight'), byId);
   const brokenSet = new Set(brokenElkLinks.map(lk => lk.el.id));
   for (const lk of elkLinks) {
-    if (brokenSet.has(lk.el.id) || lk.src === lk.tgt) continue;
+    if (brokenSet.has(lk.el.id) || lk.el.routing === 'straight' || lk.src === lk.tgt) continue;
     const r = lk.el.route;
     if (!Array.isArray(r) || r.length < 2) continue;
     const ignore = new Set([lk.src, lk.tgt]);
@@ -618,6 +620,14 @@ export async function layoutElk(out, _ctx = {}) {
 
   const elkPlacedWires = [];
   for (const lk of elkLinks) {
+    if (lk.el.routing === 'straight') {
+      const sr = resolveStraightLinkRoute(lk.el, byId);
+      if (sr) lk.el.route = sr;
+      if (lk.el.style !== 'guide' && Array.isArray(lk.el.route) && lk.el.route.length >= 2) {
+        pushRouteToPlacedWires(lk.el.route, lk.el.id, lk.src, lk.tgt, elkPlacedWires);
+      }
+      continue;
+    }
     if (brokenSet.has(lk.el.id)) continue;
     if (!Array.isArray(lk.el.route) || lk.el.route.length < 2) continue;
 

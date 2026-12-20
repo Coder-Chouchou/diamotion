@@ -2,6 +2,7 @@
 // ZERO node:* imports, ZERO elkjs / @viz-js/viz, ZERO DOM globals.
 import { arr, isFinNum, round1 } from '../core/model.mjs';
 import {
+  barLabelBox,
   estimateBoldWidth,
   groupLabelBox,
   labelCoordsToBox,
@@ -91,6 +92,19 @@ export function computeDiagramBounds(
     const t = e.type || 'node';
     if ((t === 'node' || t === 'group') && isFinNum(e.x) && isFinNum(e.y) && isFinNum(e.w) && isFinNum(e.h)) {
       expand(e.x, e.y, e.x + e.w, e.y + e.h);
+      if (t === 'node' && e.shape === 'bar') {
+        const bb = barLabelBox(e, baseFontSize);
+        if (bb) expand(bb.x, bb.y, bb.x + bb.w, bb.y + bb.h);
+      }
+      if (e._outsideLabelMargins && typeof e._outsideLabelMargins === 'object') {
+        const m = e._outsideLabelMargins;
+        expand(
+          e.x - (isFinNum(m.left) ? m.left : 0),
+          e.y - (isFinNum(m.top) ? m.top : 0),
+          e.x + e.w + (isFinNum(m.right) ? m.right : 0),
+          e.y + e.h + (isFinNum(m.bottom) ? m.bottom : 0)
+        );
+      }
       if (t === 'node' && e.shape === 'brace' && e.label != null && String(e.label).trim() !== '') {
         const bSz = isFinNum(e.size) && e.size > 0 ? e.size : baseFontSize;
         const bLines = String(e.label).split('\n');

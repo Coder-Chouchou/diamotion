@@ -6,6 +6,7 @@ import {
   routeHitsObstacles,
   segHitsBox,
   shapePortPoint,
+  shapeRayPoint,
 } from '../core/geometry.mjs';
 import { dedupeRoute, estimateEdgeLabelSize } from './bounds.mjs';
 import {
@@ -26,6 +27,35 @@ export {
   simplifyOrthogonalDoglegs,
   routeOrthogonalCorridorFallback,
 };
+
+/**
+ * Compute a direct 2-point straight segment between two positioned nodes/groups
+ * using exact specified endpoint ports (unclamped so `:0` and `:1` hit corners)
+ * or perimeter ray intersections when a side is omitted.
+ */
+export function resolveStraightLinkRoute(e, byId) {
+  if (!e || e.type !== 'link' || e.from == null || e.to == null) return null;
+  const A = parseEndpoint(e.from);
+  const B = parseEndpoint(e.to);
+  const ea = byId.get(A.id);
+  const eb = byId.get(B.id);
+  if (!ea || !eb || ea.type === 'wave' || eb.type === 'wave') return null;
+  if (!isFinNum(ea.x) || !isFinNum(ea.y) || !isFinNum(eb.x) || !isFinNum(eb.y)) return null;
+  const ba = { x: ea.x, y: ea.y, w: ea.w, h: ea.h };
+  const bb = { x: eb.x, y: eb.y, w: eb.w, h: eb.h };
+  const optA = ea.orient ? { orient: ea.orient } : undefined;
+  const optB = eb.orient ? { orient: eb.orient } : undefined;
+  const tbCenter = [bb.x + bb.w / 2, bb.y + bb.h / 2];
+  const taCenter = [ba.x + ba.w / 2, ba.y + ba.h / 2];
+  const targetA = B.side ? shapePortPoint(bb, B.side, B.at, eb.shape, optB) : tbCenter;
+  const pa = A.side
+    ? shapePortPoint(ba, A.side, A.at, ea.shape, optA)
+    : shapeRayPoint(ba, targetA, ea.shape, optA);
+  const pb = B.side
+    ? shapePortPoint(bb, B.side, B.at, eb.shape, optB)
+    : shapeRayPoint(bb, A.side ? pa : taCenter, eb.shape, optB);
+  return dedupeRoute([pa, pb]);
+}
 
 /**
  * Orthogonal obstacle-avoiding router for `constraint: false` lateral links, grid links, and repaired ELK edges.
@@ -199,6 +229,12 @@ export function routeUnconstrainedLinks(freeLinks, byId, nodeBoxes, baseFontSize
 
   for (const r of orderedEnds) {
     const { item, fSpec, tSpec, sb, tb, sSide, tSide } = r;
+    const isStraight = item.el.routing === 'straight';
+    let cleanRoute = null;
+    if (isStraight) {
+      cleanRoute = resolveStraightLinkRoute(item.el, byId);
+    }
+    if (!cleanRoute) {
     const sAt = r._effSAt;
     const tAt = r._effTAt;
     const p0 = shapePortPoint(sb, sSide, sAt, sb.shape, {
@@ -415,8 +451,11 @@ export function routeUnconstrainedLinks(freeLinks, byId, nodeBoxes, baseFontSize
       item.src,
       item.tgt
     );
-    const cleanRoute = dedupeRoute(doglegCleaned);
-    pushRouteToPlacedWires(cleanRoute, item.el.id, item.src, item.tgt, placedWireSegs);
+    cleanRoute = dedupeRoute(doglegCleaned);
+    }
+    if (item.el.style !== 'guide') {
+      pushRouteToPlacedWires(cleanRoute, item.el.id, item.src, item.tgt, placedWireSegs);
+    }
 
     const recStart = (sSide === 'top' || sSide === 'bottom') ? cleanRoute[0][0] : cleanRoute[0][1];
     const recEnd = (tSide === 'top' || tSide === 'bottom')
